@@ -39,7 +39,14 @@ public class RemoveCommandHandler implements CommandHandler {
         List<Friend> friends = friendService.getFriendsSortedByDayMonth(userId);
 
         if (friends.isEmpty()) {
-            return MessageBuilder.html(chatId, Messages.get(lang, Messages.FRIENDS_EMPTY));
+            InlineKeyboardMarkup addButton = InlineKeyboardMarkup.builder()
+                    .keyboard(List.of(new InlineKeyboardRow(
+                            InlineKeyboardButton.builder()
+                                    .text(Messages.get(lang, Messages.REMOVE_EMPTY_ADD))
+                                    .callbackData("ACTION_ADD")
+                                    .build())))
+                    .build();
+            return MessageBuilder.html(chatId, Messages.get(lang, Messages.FRIENDS_EMPTY), addButton);
         }
 
         List<InlineKeyboardRow> rows = friends.stream()
