@@ -2,7 +2,6 @@ package com.festiva.command.handler;
 
 import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
-import com.festiva.friend.api.FriendService;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.UserStateService;
@@ -16,7 +15,6 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 public class StartCommandHandler implements CommandHandler {
 
     private final UserStateService userStateService;
-    private final FriendService friendService;
 
     @Override
     public String command() { return "/start"; }
@@ -26,11 +24,7 @@ public class StartCommandHandler implements CommandHandler {
         long chatId = update.getMessage().getChatId();
         long userId = update.getMessage().getFrom().getId();
         Lang lang = userStateService.getLanguage(userId);
-        String welcome = Messages.get(lang, Messages.WELCOME);
-
-        if (friendService.getFriends(userId).isEmpty()) {
-            return MessageBuilder.html(chatId, welcome, MessageBuilder.mainMenu());
-        }
-        return MessageBuilder.html(chatId, welcome, MessageBuilder.mainMenu());
+        String text = Messages.get(lang, Messages.WELCOME) + "\n\n" + Messages.get(lang, Messages.MENU);
+        return MessageBuilder.html(chatId, text, MessageBuilder.mainMenu(lang));
     }
 }
