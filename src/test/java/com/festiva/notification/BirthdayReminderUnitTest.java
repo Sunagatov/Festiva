@@ -22,6 +22,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -60,5 +63,31 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
 
         verify(notificationSender).send(org.mockito.ArgumentMatchers.eq(userId), contains("Leap"));
         verify(userPreferenceService).markLastNotifiedDate(userId, observedBirthday);
+    }
+
+    @Test
+    void blockedRecipientIsSkippedWithoutRetryingOrMarkingAsNotified() {
+        long blockedUser = 1L;
+        long otherUser = 2L;
+        LocalDate today = LocalDate.of(2026, 11, 28);
+        ZonedDateTime utcNow = today.atTime(9, 0).atZone(ZoneId.of("UTC"));
+        List<Long> users = List.of(blockedUser, otherUser);
+        Friend first = new Friend("First", today.minusYears(25));
+        Friend second = new Friend("Second", today.minusYears(25));
+        when(friendService.getAllUserIds()).thenReturn(users);
+        when(userPreferenceService.findByUserIds(users)).thenReturn(Map.of());
+        when(friendService.getFriendsByUserIds(users))
+                .thenReturn(Map.of(blockedUser, List.of(first, second), otherUser, List.of(second)));
+        when(notificationSender.send(eq(blockedUser), anyString()))
+                .thenThrow(new NotificationSender.RecipientUnavailableException());
+        when(notificationSender.send(eq(otherUser), anyString())).thenReturn(true);
+
+        reminder.checkBirthdaysForHour(utcNow);
+
+        verify(notificationSender).send(eq(blockedUser), anyString());
+        verify(userPreferenceService, never()).markLastNotifiedDate(blockedUser, today);
+        verify(userPreferenceService).markLastNotifiedDate(otherUser, today);
+        verify(reminderMetrics).recordUnavailableRecipient();
+        verify(reminderMetrics).complete(null, true, 1, 0);
     }
 }

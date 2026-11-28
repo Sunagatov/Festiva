@@ -46,4 +46,16 @@ class ReminderMetricsTest {
         assertThat(registry.get("festiva.reminders.deliveries").tag("outcome", "failure").counter().count()).isEqualTo(1);
         assertThat(registry.get("festiva.reminders.last.success.seconds").gauge().value()).isZero();
     }
+
+    @Test void unavailableRecipientCounterIsExportedBeforeFirstOccurrence() {
+        var registry = new SimpleMeterRegistry();
+        var metrics = new ReminderMetrics(registry);
+        var unavailable = registry.get("festiva.reminders.deliveries")
+                .tag("outcome", "recipient_unavailable").counter();
+
+        assertThat(unavailable.count()).isZero();
+        metrics.recordUnavailableRecipient();
+        assertThat(unavailable.count()).isEqualTo(1);
+        assertThat(registry.get("festiva.reminders.deliveries").tag("outcome", "failure").counter().count()).isZero();
+    }
 }

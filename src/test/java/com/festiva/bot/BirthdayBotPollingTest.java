@@ -4,13 +4,16 @@ import com.festiva.command.CommandRouter;
 import com.festiva.abuse.BotAbuseGuard;
 import com.festiva.i18n.Lang;
 import com.festiva.metrics.MetricsSender;
+import com.festiva.notification.NotificationSender.RecipientUnavailableException;
 import com.festiva.user.api.UserPreferenceService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
+import org.telegram.telegrambots.meta.api.objects.ApiResponse;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.User;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
+import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
 import static org.mockito.Mockito.mock;
@@ -21,6 +24,23 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.reset;
 
 class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
+    @Test
+    void explicitlyBlockedRecipientIsUnavailableButOtherForbiddenErrorsStillFail() throws Exception {
+        var client = mock(TelegramClient.class);
+        var bot = new BirthdayBot(null, null, client, "unused", null,
+                null, null, null, new BotAbuseGuard(30, 300, 3, 20),
+                io.micrometer.observation.ObservationRegistry.NOOP);
+        var response = new ApiResponse<>(false, 403, "Forbidden: bot was blocked by the user", null, null);
+        when(client.execute(org.mockito.ArgumentMatchers.any(SendMessage.class)))
+                .thenThrow(new TelegramApiRequestException("send failed", response))
+                .thenThrow(new TelegramApiRequestException("send failed",
+                        new ApiResponse<>(false, 403, "Forbidden: bot is not a member", null, null)));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> bot.send(42L, "Reminder"))
+                .isInstanceOf(RecipientUnavailableException.class);
+        org.assertj.core.api.Assertions.assertThat(bot.send(42L, "Reminder")).isFalse();
+    }
+
     @Test
     void telegramProcessingCreatesAnObservationAndMarksCaughtFailures() throws Exception {
         var registry = io.micrometer.observation.ObservationRegistry.create();

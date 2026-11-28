@@ -22,6 +22,7 @@ import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
+import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -215,6 +216,11 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
             telegramClient.execute(SendMessage.builder().chatId(telegramUserId).parseMode("HTML").text(text).build());
             return true;
         } catch (TelegramApiException | RuntimeException e) {
+            if (e instanceof TelegramApiRequestException requestFailure
+                    && Integer.valueOf(403).equals(requestFailure.getErrorCode())
+                    && "Forbidden: bot was blocked by the user".equalsIgnoreCase(requestFailure.getApiResponse())) {
+                throw new RecipientUnavailableException();
+            }
             log.atError()
                     .setMessage("telegram_notification_send_failed")
                     .addKeyValue("userId", telegramUserId)

@@ -142,6 +142,10 @@ public class BirthdayReminder {
         int sent = 0;
         for (Friend friend : friends) {
             DeliveryResult result = checkAndNotify(userId, friend, today, lang, stats);
+            if (result == DeliveryResult.RECIPIENT_UNAVAILABLE) {
+                reminderMetrics.recordUnavailableRecipient();
+                return;
+            }
             if (result != DeliveryResult.NOT_DUE) {
                 due++;
             }
@@ -193,46 +197,33 @@ public class BirthdayReminder {
             return DeliveryResult.NOT_DUE;
         }
 
+        RuntimeException failure = null;
         try {
             String message = buildReminderMessage(friend, today, lang, key);
-            boolean sent = notificationSender.send(userId, message);
-            if (!sent) {
-                sent = notificationSender.send(userId, message);
-            }
-            if (!sent) {
-                stats.notificationFailures++;
-                log.atError()
-                        .setMessage("birthday_reminder_notification_failed")
-                        .addKeyValue("userId", userId)
-                        .addKeyValue("friendId", friend.getId())
-                        .addKeyValue("daysUntil", daysUntil)
-                        .log();
-            } else {
-                stats.notificationsSent++;
-            }
-            return sent ? DeliveryResult.SENT : DeliveryResult.FAILED;
-        } catch (RuntimeException e) {
-            try {
-                String message = buildReminderMessage(friend, today, lang, key);
-                if (notificationSender.send(userId, message)) {
-                    stats.notificationsSent++;
-                    return DeliveryResult.SENT;
-                }
-            } catch (RuntimeException retryError) {
-                if (retryError != e) {
-                    e.addSuppressed(retryError);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try {
+                    if (notificationSender.send(userId, message)) {
+                        stats.notificationsSent++;
+                        return DeliveryResult.SENT;
+                    }
+                } catch (NotificationSender.RecipientUnavailableException blocked) {
+                    return DeliveryResult.RECIPIENT_UNAVAILABLE;
+                } catch (RuntimeException retryable) {
+                    failure = retryable;
                 }
             }
-            stats.notificationFailures++;
-            log.atError()
-                    .setMessage("birthday_reminder_notification_failed")
-                    .addKeyValue("userId", userId)
-                    .addKeyValue("friendId", friend.getId())
-                    .addKeyValue("daysUntil", daysUntil)
-                    .setCause(e)
-                    .log();
-            return DeliveryResult.FAILED;
+        } catch (RuntimeException renderingFailure) {
+            failure = renderingFailure;
         }
+        stats.notificationFailures++;
+        log.atError()
+                .setMessage("birthday_reminder_notification_failed")
+                .addKeyValue("userId", userId)
+                .addKeyValue("friendId", friend.getId())
+                .addKeyValue("daysUntil", daysUntil)
+                .setCause(failure)
+                .log();
+        return DeliveryResult.FAILED;
     }
 
     private String buildReminderMessage(Friend friend, LocalDate today, Lang lang, String key) {
@@ -273,6 +264,7 @@ public class BirthdayReminder {
     private enum DeliveryResult {
         NOT_DUE,
         SENT,
+        RECIPIENT_UNAVAILABLE,
         FAILED
     }
 }
