@@ -56,7 +56,7 @@ ai:
   enabled: ${AI_ENABLED:false}
   api-key: ${OPENAI_API_KEY:}
   base-url: ${AI_BASE_URL:https://api.openai.com/v1}
-  model-name: ${AI_MODEL_NAME:gpt-4o-mini}
+  model-name: ${AI_MODEL_NAME:gpt-6-luna}
   daily-call-limit: ${AI_DAILY_CALL_LIMIT:100}
 
 festiva:

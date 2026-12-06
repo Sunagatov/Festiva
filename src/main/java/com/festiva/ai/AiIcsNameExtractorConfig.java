@@ -18,15 +18,19 @@ class AiIcsNameExtractorConfig {
             @Value("${ai.api-key}") String apiKey,
             @Value("${ai.base-url}") String baseUrl,
             @Value("${ai.model-name}") String modelName) {
-        return OpenAiChatModel.builder()
+        var builder = OpenAiChatModel.builder()
                 .apiKey(apiKey)
                 .baseUrl(baseUrl)
                 .modelName(modelName)
-                .temperature(0.0)
                 .maxCompletionTokens(64)
-                .timeout(Duration.ofSeconds(2))
-                .maxRetries(0)
-                .build();
+                .timeout(Duration.ofSeconds(10))
+                .maxRetries(0);
+        if (modelName.startsWith("gpt-6")) {
+            builder.reasoningEffort("none");
+        } else {
+            builder.temperature(0.0);
+        }
+        return builder.build();
     }
 
     @Bean
