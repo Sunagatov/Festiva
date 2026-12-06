@@ -12,7 +12,7 @@
 Allows a user to upload a `.ics` file exported from Google Calendar (or any iCalendar-compatible app).
 The bot parses the file, extracts events that repeat yearly (`RRULE:FREQ=YEARLY`) — treating them as birthdays — and bulk-imports them as friends.
 
-Because Google Calendar birthday events often have summaries like `"День рождения Даши"` or `"Birthday of John"` instead of just the person's name, the bot uses an optional AI step (LangChain4j + OpenAI `gpt-4o-mini`) to extract the clean name from the summary. If AI is disabled or unavailable, the raw `SUMMARY` value is used as-is.
+Because Google Calendar birthday events often have summaries like `"День рождения Даши"` or `"Birthday of John"` instead of just the person's name, the bot uses an optional AI step (LangChain4j + OpenAI `gpt-6-luna`) to extract the clean name from the summary. If AI is disabled or unavailable, the raw `SUMMARY` value is used as-is.
 
 ---
 
@@ -222,7 +222,7 @@ New constants must be added to `Messages.java` and corresponding keys to both `m
 
 Google Calendar exports birthday event summaries in natural language (e.g. `"День рождения Юли"`, `"Birthday of John"`, `"Happy birthday!"`). Stripping these prefixes reliably across languages is not feasible with regex.
 
-**Approach:** Use LangChain4j + OpenAI `gpt-4o-mini` (same stack as Iced-Latte) to extract just the person's name.
+**Approach:** Use LangChain4j + OpenAI `gpt-6-luna` (same stack as Iced-Latte) to extract just the person's name.
 
 **Implementation plan:**
 1. Add `langchain4j-open-ai` dependency to `pom.xml` (version `1.11.0`, same as Iced-Latte).
@@ -238,7 +238,7 @@ Google Calendar exports birthday event summaries in natural language (e.g. `"Д�
 |---|---|---|
 | `OPENAI_API_KEY` | only if `ai.enabled=true` | OpenAI API key |
 | `ai.enabled` | ❌ | `true` to enable AI name extraction (default: `false`) |
-| `ai.model-name` | ❌ | Defaults to `gpt-4o-mini` |
+| `ai.model-name` | ❌ | Defaults to `gpt-6-luna` |
 | `ai.base-url` | ❌ | Defaults to `https://api.openai.com/v1` |
 
 **Fallback behaviour:** If AI is disabled, unavailable, or throws, the raw `SUMMARY` is used — import never fails due to AI.
