@@ -100,6 +100,15 @@ public class BirthdayReminder {
                 MDC.put("userId", String.valueOf(userId));
                 try {
                     processUser(userId, prefByUser.get(userId), friendsByUser.getOrDefault(userId, List.of()), utcNow, stats);
+                } catch (RuntimeException failure) {
+                    // A malformed retained record or one user's persistence
+                    // failure must not suppress reminders for every later user.
+                    stats.processingFailures++;
+                    log.atError()
+                            .setMessage("birthday_reminder_user_processing_failed")
+                            .addKeyValue("userId", userId)
+                            .addKeyValue("reason", failure.getClass().getSimpleName())
+                            .log();
                 } finally {
                     MDC.remove("userId");
                 }
@@ -113,12 +122,13 @@ public class BirthdayReminder {
                     .addKeyValue("notifiedUsers", stats.notifiedUsers)
                     .addKeyValue("notificationsSent", stats.notificationsSent)
                     .addKeyValue("notificationFailures", stats.notificationFailures)
+                    .addKeyValue("processingFailures", stats.processingFailures)
                     .addKeyValue("invalidTimezones", stats.invalidTimezones)
                     .addKeyValue("durationMs", ChronoUnit.MILLIS.between(startedAt, Instant.now()))
                     .log();
             completed = true;
         } finally {
-            reminderMetrics.complete(sample, completed && stats.notificationFailures == 0 && stats.invalidTimezones == 0,
+            reminderMetrics.complete(sample, completed && stats.notificationFailures == 0 && stats.invalidTimezones == 0 && stats.processingFailures == 0,
                     stats.notificationsSent, stats.notificationFailures);
         }
     }
@@ -258,6 +268,7 @@ public class BirthdayReminder {
         private int notifiedUsers;
         private int notificationsSent;
         private int notificationFailures;
+        private int processingFailures;
         private int invalidTimezones;
     }
 

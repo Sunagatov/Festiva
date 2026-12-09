@@ -238,3 +238,9 @@ Reads from `friends`. Reads and writes `user_preferences`.
 | Date | Change |
 |---|---|
 | 2025-07-14 | Initial spec created |
+## Failure isolation
+
+A per-user processing or preference-write failure does not stop the scan for
+other users. The run is still reported as failed, with a separate
+`processingFailures` count. The scheduler, timezone rules and delivery retries
+are unchanged; a failed completion write is not treated as a delivery receipt.

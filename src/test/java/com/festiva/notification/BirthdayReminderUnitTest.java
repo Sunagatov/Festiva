@@ -27,6 +27,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.Mockito.doThrow;
 
 @DisplayName("BirthdayReminder unit behaviour")
 @ExtendWith(MockitoExtension.class)
@@ -89,5 +91,24 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         verify(userPreferenceService).markLastNotifiedDate(otherUser, today);
         verify(reminderMetrics).recordUnavailableRecipient();
         verify(reminderMetrics).complete(null, true, 1, 0);
+    }
+
+    @Test
+    void oneUsersPreferenceWriteFailureDoesNotSuppressOtherUsersReminders() {
+        LocalDate today = LocalDate.of(2026, 12, 9);
+        List<Long> users = List.of(1L, 2L);
+        Friend friend = new Friend("Reminder", today.minusYears(25));
+        when(friendService.getAllUserIds()).thenReturn(users);
+        when(userPreferenceService.findByUserIds(users)).thenReturn(Map.of());
+        when(friendService.getFriendsByUserIds(users)).thenReturn(Map.of(1L, List.of(friend), 2L, List.of(friend)));
+        when(notificationSender.send(org.mockito.ArgumentMatchers.anyLong(), anyString())).thenReturn(true);
+        doThrow(new IllegalStateException("Synthetic persistence failure"))
+                .when(userPreferenceService).markLastNotifiedDate(1L, today);
+
+        assertDoesNotThrow(() -> reminder.checkBirthdaysForHour(today.atTime(9, 0).atZone(ZoneId.of("UTC"))));
+
+        verify(notificationSender).send(eq(2L), contains("Reminder"));
+        verify(userPreferenceService).markLastNotifiedDate(2L, today);
+        verify(reminderMetrics).complete(null, false, 2, 0);
     }
 }
