@@ -238,6 +238,35 @@ class ImportIcsCommandHandlerTest {
                 .isEqualTo("Smith, Alice; birthday");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"n", "N"})
+    void escapedBackslashBeforeLetterIsNotDecodedAgain(String letter) {
+        var entries = ImportIcsCommandHandler.extractYearlyEntries(List.of(
+                "BEGIN:VEVENT",
+                "SUMMARY:Alice\\\\" + letter + " birthday",
+                "DTSTART;VALUE=DATE:19900315",
+                "RRULE:FREQ=YEARLY",
+                "END:VEVENT"));
+
+        assertThat(entries).singleElement()
+                .extracting(ImportIcsCommandHandler.IcsEntry::summary)
+                .isEqualTo("Alice\\" + letter + " birthday");
+    }
+
+    @Test
+    void textEscapesAreDecodedOnceAndUnknownEscapesArePreserved() {
+        var entries = ImportIcsCommandHandler.extractYearlyEntries(List.of(
+                "BEGIN:VEVENT",
+                "SUMMARY:Alice birthday\\nBob\\NCarol\\\\\\, Dave\\; Eve\\x\\",
+                "DTSTART;VALUE=DATE:19900315",
+                "RRULE:FREQ=YEARLY",
+                "END:VEVENT"));
+
+        assertThat(entries).singleElement()
+                .extracting(ImportIcsCommandHandler.IcsEntry::summary)
+                .isEqualTo("Alice birthday Bob Carol\\, Dave; Eve\\x\\");
+    }
+
     @Test
     @DisplayName("generic recurring birthday date does not claim a trusted birth year")
     void genericRecurringBirthday_yearIsNotTrusted() {

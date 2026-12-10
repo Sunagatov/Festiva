@@ -344,6 +344,26 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.SESSION_EXPIRED));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void expiredPendingDataIsRejectedEvenIfSessionRemainsActive(Lang lang) {
+        var repository = mock(com.festiva.importing.PendingIcsImportRepository.class);
+        var pending = new com.festiva.importing.PendingIcsImport(1L, List.of(
+                new com.festiva.friend.entity.Friend("Alice", java.time.LocalDate.of(1990, 1, 1))));
+        pending.setCreatedAt(java.time.LocalDateTime.now().minusHours(2));
+        when(repository.findByUserId(1L)).thenReturn(java.util.Optional.of(pending));
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "pendingIcsImportService",
+                new PendingIcsImportService(repository));
+        when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ICS_CONFIRM);
+        when(userPreferenceService.getLanguage(1L)).thenReturn(lang);
+
+        var response = handler.handle(callback("ICS_CONFIRM"));
+
+        verifyNoInteractions(friendService);
+        verify(userStateService).clearState(1L);
+        assertThat(response.getText()).isEqualTo(Messages.get(lang, Messages.SESSION_EXPIRED));
+    }
+
     @Test
     void completedIcsBatchShowsOneCoffeeButton() {
         when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ICS_CONFIRM);

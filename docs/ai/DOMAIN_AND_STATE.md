@@ -97,6 +97,11 @@ Be careful with:
 - expiring stale sessions
 - deleting pending ICS import data during state reset
 
+Pending ICS previews expire one hour after creation, even when continued activity
+keeps the conversational state cached. Confirmation checks the stored creation
+time; MongoDB's asynchronous TTL deletion is storage cleanup, not authorization
+to import an expired preview. Records without a creation time are rejected.
+
 ## Reminder invariants
 
 The reminder scheduler checks every hour in UTC, then decides per user whether to send.

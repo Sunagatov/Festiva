@@ -334,11 +334,21 @@ public class ImportIcsCommandHandler implements StatefulCommandHandler {
     }
 
     private static String unescapeIcsText(String value) {
-        return value.replace("\\n", " ")
-                .replace("\\N", " ")
-                .replace("\\,", ",")
-                .replace("\\;", ";")
-                .replace("\\\\", "\\");
+        StringBuilder decoded = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch == '\\' && i + 1 < value.length()) {
+                char escaped = value.charAt(++i);
+                switch (escaped) {
+                    case 'n', 'N' -> decoded.append(' ');
+                    case '\\', ',', ';' -> decoded.append(escaped);
+                    default -> decoded.append('\\').append(escaped);
+                }
+            } else {
+                decoded.append(ch);
+            }
+        }
+        return decoded.toString();
     }
 
     private static LocalDate parseIcsDate(String value) {
