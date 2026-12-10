@@ -20,6 +20,10 @@ import java.util.stream.Collectors;
 @SuppressWarnings("unused")
 public class UserPreferenceService {
 
+    private static final String LANGUAGE_FIELD = "lang";
+    private static final String NOTIFY_HOUR_FIELD = "notifyHour";
+    private static final String TIMEZONE_FIELD = "timezone";
+
     private final UserPreferenceRepository userPreferenceRepository;
     private final MongoTemplate mongo;
 
@@ -30,7 +34,7 @@ public class UserPreferenceService {
     }
 
     public void setLanguage(long userId, Lang lang) {
-        updatePreference(userId, "lang", lang);
+        updatePreference(userId, LANGUAGE_FIELD, lang);
     }
 
     public int getNotifyHour(long userId) {
@@ -40,7 +44,7 @@ public class UserPreferenceService {
     }
 
     public void setNotifyHour(long userId, int hour) {
-        updatePreference(userId, "notifyHour", hour);
+        updatePreference(userId, NOTIFY_HOUR_FIELD, hour);
     }
 
     public String getTimezone(long userId) {
@@ -50,7 +54,7 @@ public class UserPreferenceService {
     }
 
     public void setTimezone(long userId, String timezone) {
-        updatePreference(userId, "timezone", timezone);
+        updatePreference(userId, TIMEZONE_FIELD, timezone);
     }
 
     public Map<Long, UserPreference> findByUserIds(List<Long> userIds) {
@@ -70,9 +74,9 @@ public class UserPreferenceService {
         // The settings worker and reminder scheduler run independently. Saving a
         // whole snapshot can overwrite a concurrent setting or completion marker.
         Update update = new Update().set(field, value);
-        if (!"lang".equals(field)) update.setOnInsert("lang", UserPreference.DEFAULT_LANG);
-        if (!"notifyHour".equals(field)) update.setOnInsert("notifyHour", 9);
-        if (!"timezone".equals(field)) update.setOnInsert("timezone", UserPreference.DEFAULT_TIMEZONE);
+        if (!LANGUAGE_FIELD.equals(field)) update.setOnInsert(LANGUAGE_FIELD, UserPreference.DEFAULT_LANG);
+        if (!NOTIFY_HOUR_FIELD.equals(field)) update.setOnInsert(NOTIFY_HOUR_FIELD, 9);
+        if (!TIMEZONE_FIELD.equals(field)) update.setOnInsert(TIMEZONE_FIELD, UserPreference.DEFAULT_TIMEZONE);
         mongo.upsert(Query.query(Criteria.where("telegramUserId").is(userId)), update, UserPreference.class);
     }
 }
