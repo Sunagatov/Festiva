@@ -138,7 +138,9 @@ public class DatePickerCallbackHandler {
             }
         } else {
             try {
-                java.time.MonthDay.of(month, day);
+                java.time.MonthDay birthday = java.time.MonthDay.of(month, day);
+                month = birthday.getMonthValue();
+                day = birthday.getDayOfMonth();
             } catch (java.time.DateTimeException e) {
                 log.atDebug()
                         .setMessage("callback_month_day_invalid")

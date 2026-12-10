@@ -147,8 +147,8 @@ public final class BulkAddParser {
                 if (parts.length == 2) {
                     int day = Integer.parseInt(parts[0]);
                     int month = Integer.parseInt(parts[1]);
-                    java.time.MonthDay.of(month, day);
-                    return new DateParseResult(null, month, day);
+                    java.time.MonthDay birthday = java.time.MonthDay.of(month, day);
+                    return new DateParseResult(null, birthday.getMonthValue(), birthday.getDayOfMonth());
                 }
             }
 
