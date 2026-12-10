@@ -96,6 +96,19 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         assertThat(result.getText()).doesNotContain("/settings");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "UTC+25:00", "!", "X"})
+    void malformedTimezoneCallbackIsRejectedWithoutChangingPreferences(String timezone) {
+        for (Lang lang : Lang.values()) {
+            when(userPreferenceService.getLanguage(1L)).thenReturn(lang);
+            var response = org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                    () -> handler.handle(callback("SETTINGS_TZ_" + timezone)));
+
+            verify(userPreferenceService, never()).setTimezone(anyLong(), anyString());
+            assertThat(response.getText()).isEqualTo(Messages.get(lang, Messages.SESSION_EXPIRED));
+        }
+    }
+
     @Test
     @DisplayName("SETTINGS_TZ_REGION_ callback → re-renders settings with filtered timezone choices")
     void settingsTzRegionCallback_rerendersFilteredTimezoneChoices() {

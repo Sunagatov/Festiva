@@ -82,7 +82,7 @@ mvn test
 
 Festiva is a Telegram bot that helps you manage and receive birthday reminders for your friends. Add friends with their birthdates, get notified on the day, the day before, and a week in advance. Supports Russian and English, milestone (jubilee) birthday highlights, optional birth year, and month-by-month birthday browsing.
 
-**🔔 Automatic reminders** are checked hourly in UTC and sent using each user's timezone, configured notify hour, and last notification date.
+**🔔 Automatic reminders** are checked every 15 minutes in UTC and sent at each user's selected local hour boundary, using their timezone and last notification date.
 
 ---
 
@@ -103,7 +103,7 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 
 ## ✨ Features
 
-- 🔔 **Automatic reminders** — checked hourly in UTC and delivered at each user's local notify hour for birthdays today, tomorrow, and in 7 days
+- 🔔 **Automatic reminders** — checked every 15 minutes in UTC and delivered at each user's local notify-hour boundary for birthdays today, tomorrow, and in 7 days
 - 🎉 **Milestone highlights** — jubilee birthdays (multiples of 5) are called out specially
 - 📅 **Month-by-month browsing** — scroll through birthdays by month
 - 🌍 **Bilingual** — full support for 🇬🇧 English and 🇷🇺 Russian

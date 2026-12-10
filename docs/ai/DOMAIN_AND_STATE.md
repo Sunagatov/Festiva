@@ -104,7 +104,10 @@ to import an expired preview. Records without a creation time are rejected.
 
 ## Reminder invariants
 
-The reminder scheduler checks every hour in UTC, then decides per user whether to send.
+The reminder scheduler checks every 15 minutes in UTC and sends at the selected
+local hour boundary. This covers current IANA offsets ending in :30 or :45 as
+well as whole hours. Scheduled checks at other local minutes do not send; an
+enabled startup catch-up retains the existing selected-hour window.
 
 Decision inputs:
 
