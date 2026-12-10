@@ -29,7 +29,7 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         var client = mock(TelegramClient.class);
         var bot = new BirthdayBot(null, null, client, "unused", null,
                 null, null, null, new BotAbuseGuard(30, 300, 3, 20),
-                io.micrometer.observation.ObservationRegistry.NOOP);
+                io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
         var response = new ApiResponse<>(false, 403, "Forbidden: bot was blocked by the user", null, null);
         when(client.execute(org.mockito.ArgumentMatchers.any(SendMessage.class)))
                 .thenThrow(new TelegramApiRequestException("send failed", response))
@@ -55,7 +55,7 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         when(preferences.getLanguage(42L)).thenReturn(Lang.EN);
         var bot = new BirthdayBot(router, mock(CallbackQueryHandler.class), mock(TelegramClient.class), "unused",
                 mock(MetricsSender.class), mock(BotCommandsService.class), null, preferences,
-                new BotAbuseGuard(30, 300, 3, 20), registry);
+                new BotAbuseGuard(30, 300, 3, 20), registry, pollingMetrics());
         User user = mock(User.class);
         when(user.getId()).thenReturn(42L);
         Message message = mock(Message.class);
@@ -86,7 +86,7 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         });
         BirthdayBot bot = new BirthdayBot(router, mock(CallbackQueryHandler.class), client, "unused", metrics,
                 mock(BotCommandsService.class), null, mock(UserPreferenceService.class),
-                new BotAbuseGuard(2000, 2000, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP);
+                new BotAbuseGuard(2000, 2000, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
         User user = mock(User.class);
         when(user.getId()).thenReturn(42L);
         Message message = mock(Message.class);
@@ -111,7 +111,7 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         MetricsSender metrics = mock(MetricsSender.class);
         UserPreferenceService preferences = mock(UserPreferenceService.class);
         BirthdayBot bot = new BirthdayBot(router, callbacks, client, "unused", metrics,
-                mock(BotCommandsService.class), null, preferences, new BotAbuseGuard(1, 100, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP);
+                mock(BotCommandsService.class), null, preferences, new BotAbuseGuard(1, 100, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
         User user = mock(User.class);
         when(user.getId()).thenReturn(42L);
         Message message = mock(Message.class);
@@ -137,7 +137,7 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
     void disabledPollingDoesNotRegisterWithTelegram() {
         TelegramClient client = mock(TelegramClient.class);
         BotCommandsService commands = mock(BotCommandsService.class);
-        BirthdayBot bot = new BirthdayBot(null, null, client, "unused", null, commands, null, null, new BotAbuseGuard(30, 300, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP);
+        BirthdayBot bot = new BirthdayBot(null, null, client, "unused", null, commands, null, null, new BotAbuseGuard(30, 300, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
         ReflectionTestUtils.setField(bot, "pollingEnabled", false);
         bot.start();
         verifyNoInteractions(client, commands);
@@ -151,7 +151,7 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         UserPreferenceService preferences = mock(UserPreferenceService.class);
         when(preferences.getLanguage(42L)).thenReturn(Lang.EN);
         BirthdayBot bot = new BirthdayBot(router, mock(CallbackQueryHandler.class), client,
-                "unused", metrics, mock(BotCommandsService.class), null, preferences, new BotAbuseGuard(30, 300, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP);
+                "unused", metrics, mock(BotCommandsService.class), null, preferences, new BotAbuseGuard(30, 300, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
 
         User user = mock(User.class);
         when(user.getId()).thenReturn(42L);
@@ -168,5 +168,9 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         var captor = org.mockito.ArgumentCaptor.forClass(SendMessage.class);
         verify(client).execute(captor.capture());
         org.assertj.core.api.Assertions.assertThat(captor.getValue().getText()).contains("private chat");
+    }
+    private static com.festiva.metrics.TelegramPollingMetrics pollingMetrics() {
+        return new com.festiva.metrics.TelegramPollingMetrics(
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 }
