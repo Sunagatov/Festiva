@@ -5,6 +5,7 @@ import com.festiva.abuse.BotAbuseGuard;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.metrics.MetricsSender;
+import com.festiva.metrics.TelegramPollingMetrics;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import com.festiva.notification.NotificationSender;
@@ -16,6 +17,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication;
+import org.telegram.telegrambots.longpolling.util.ExponentialBackOff;
+import org.telegram.telegrambots.longpolling.util.TelegramOkHttpClientFactory;
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
@@ -29,6 +32,8 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Executors;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 
 @Slf4j
@@ -48,6 +53,7 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
     private final UserPreferenceService userPreferenceService;
     private final BotAbuseGuard abuseGuard;
     private final ObservationRegistry observationRegistry;
+    private final TelegramPollingMetrics pollingMetrics;
     private final ThreadPoolExecutor updates = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(32), Thread.ofPlatform().name("festiva-updates-", 0).factory());
 
@@ -60,7 +66,8 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
                        UserStateService userStateService,
                        UserPreferenceService userPreferenceService,
                        BotAbuseGuard abuseGuard,
-                       ObservationRegistry observationRegistry) {
+                       ObservationRegistry observationRegistry,
+                       TelegramPollingMetrics pollingMetrics) {
         this.botToken = botToken;
         this.telegramClient = telegramClient;
         this.commandRouter = commandRouter;
@@ -70,6 +77,7 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
         this.userPreferenceService = userPreferenceService;
         this.abuseGuard = abuseGuard;
         this.observationRegistry = observationRegistry;
+        this.pollingMetrics = pollingMetrics;
     }
 
     @PostConstruct
@@ -79,7 +87,10 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
             return;
         }
         try {
-            botsApplication = new TelegramBotsLongPollingApplication();
+            botsApplication = new TelegramBotsLongPollingApplication(ObjectMapper::new,
+                    new TelegramOkHttpClientFactory.DefaultOkHttpClientCreator(),
+                    Executors::newSingleThreadScheduledExecutor,
+                    () -> pollingMetrics.observe(new ExponentialBackOff()));
             botsApplication.registerBot(botToken, this);
             log.atInfo()
                     .setMessage("telegram_bot_started")
