@@ -25,7 +25,9 @@ import java.util.Set;
 public final class BulkAddParser {
 
     public static final int MAX_ENTRIES = 50;
-    private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
+    private static final DateTimeFormatter FMT = new java.time.format.DateTimeFormatterBuilder()
+            .appendPattern("dd.MM.yyyy").parseDefaulting(java.time.temporal.ChronoField.ERA, 1)
+            .toFormatter(Locale.ROOT).withResolverStyle(java.time.format.ResolverStyle.STRICT);
 
     private BulkAddParser() {}
 

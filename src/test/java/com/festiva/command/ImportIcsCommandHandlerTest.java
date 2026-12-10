@@ -11,6 +11,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("ImportIcsCommandHandler — ICS parsing")
 @SuppressWarnings("unused")
 class ImportIcsCommandHandlerTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"20230229", "20240230", "20260431", "19000229", "00000228"})
+    void impossibleCalendarDatesAreRejectedInsteadOfNormalized(String date) {
+        assertThat(ImportIcsCommandHandler.extractYearlyEntries(List.of(
+                "BEGIN:VEVENT", "SUMMARY:Alice birthday", "DTSTART;VALUE=DATE:" + date,
+                "RRULE:FREQ=YEARLY", "END:VEVENT"))).isEmpty();
+    }
+
+    @Test
+    void aRealLeapDayKeepsItsCalendarDate() {
+        assertThat(extract("BEGIN:VEVENT", "SUMMARY:Alice birthday", "DTSTART;VALUE=DATE:20000229",
+                "RRULE:FREQ=YEARLY", "END:VEVENT")).containsExactly("Alice birthday,29.02.2000");
+    }
+
     @Test
     void excessiveEventsAndFoldedLinesAreRejectedBeforeConversion() {
         var events = new java.util.ArrayList<String>();

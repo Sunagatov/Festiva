@@ -43,7 +43,9 @@ public class ImportIcsCommandHandler implements StatefulCommandHandler {
     public static final String CALLBACK_ICS_CONFIRM = "ICS_CONFIRM";
     public static final String CALLBACK_ICS_CANCEL  = "ICS_CANCEL";
 
-    private static final DateTimeFormatter ICS_DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.ROOT);
+    private static final DateTimeFormatter ICS_DATE_FMT = new java.time.format.DateTimeFormatterBuilder()
+            .appendPattern("yyyyMMdd").parseDefaulting(java.time.temporal.ChronoField.ERA, 1)
+            .toFormatter(Locale.ROOT).withResolverStyle(java.time.format.ResolverStyle.STRICT);
     private static final DateTimeFormatter CSV_DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
     private static final int MAX_ICS_FILE_SIZE_BYTES = 512 * 1024;
     private static final int PREVIEW_LIMIT = 10;
