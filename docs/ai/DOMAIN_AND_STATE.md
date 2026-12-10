@@ -62,6 +62,10 @@ When changing name-related behavior, preserve:
 
 These settings affect reminders and language behavior.
 
+Each preference mutation uses an atomic field update with insert-only defaults.
+The settings worker and reminder scheduler run independently; neither may save a
+whole stale preference snapshot over the other's setting or completion marker.
+
 ## Conversational / session state
 
 `BotState` includes:

@@ -18,6 +18,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("BulkAddParser")
 @SuppressWarnings("unused")
 class BulkAddParserTest extends MessagesTestSupport {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"29.02.2023", "30.02.2024", "31.04.2000", "29.02.1900", "28.02.0000"})
+    void impossibleFullDatesAreRejectedInsteadOfNormalized(String date) {
+        for (Lang lang : Lang.values()) {
+            var result = BulkAddParser.parse(List.of("Alice," + date), Set.of(), lang,
+                    LocalDate.of(2026, 12, 10));
+            assertThat(result.valid()).isEmpty();
+            assertThat(result.errors()).hasSize(1);
+        }
+    }
+
+    @Test
+    void validLeapDaysKeepKnownAndUnknownYears() {
+        var result = parse(List.of("Alice,29.02.2000", "Bob,29.02."), Set.of());
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.valid()).hasSize(2);
+        assertThat(result.valid().get(0).getBirthDate()).isEqualTo(LocalDate.of(2000, 2, 29));
+        assertThat(result.valid().get(1).hasYear()).isFalse();
+        assertThat(result.valid().get(1).getBirthMonthDay()).isEqualTo(java.time.MonthDay.of(2, 29));
+    }
+
 
     private static final LocalDate TODAY = LocalDate.of(2024, 3, 15);
 

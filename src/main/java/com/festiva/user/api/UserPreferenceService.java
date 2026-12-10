@@ -5,6 +5,10 @@ import com.festiva.user.UserPreference;
 import com.festiva.user.UserPreferenceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -17,6 +21,7 @@ import java.util.stream.Collectors;
 public class UserPreferenceService {
 
     private final UserPreferenceRepository userPreferenceRepository;
+    private final MongoTemplate mongo;
 
     public Lang getLanguage(long userId) {
         return userPreferenceRepository.findById(userId)
@@ -25,9 +30,7 @@ public class UserPreferenceService {
     }
 
     public void setLanguage(long userId, Lang lang) {
-        UserPreference pref = getOrCreatePref(userId);
-        pref.setLang(lang);
-        userPreferenceRepository.save(pref);
+        updatePreference(userId, "lang", lang);
     }
 
     public int getNotifyHour(long userId) {
@@ -37,9 +40,7 @@ public class UserPreferenceService {
     }
 
     public void setNotifyHour(long userId, int hour) {
-        UserPreference pref = getOrCreatePref(userId);
-        pref.setNotifyHour(hour);
-        userPreferenceRepository.save(pref);
+        updatePreference(userId, "notifyHour", hour);
     }
 
     public String getTimezone(long userId) {
@@ -49,9 +50,7 @@ public class UserPreferenceService {
     }
 
     public void setTimezone(long userId, String timezone) {
-        UserPreference pref = getOrCreatePref(userId);
-        pref.setTimezone(timezone);
-        userPreferenceRepository.save(pref);
+        updatePreference(userId, "timezone", timezone);
     }
 
     public Map<Long, UserPreference> findByUserIds(List<Long> userIds) {
@@ -60,17 +59,20 @@ public class UserPreferenceService {
     }
 
     public void markLastNotifiedDate(long userId, LocalDate date) {
-        UserPreference pref = getOrCreatePref(userId);
-        pref.setLastNotifiedDate(date);
-        userPreferenceRepository.save(pref);
+        updatePreference(userId, "lastNotifiedDate", date);
     }
 
     public void deletePreferences(long userId) {
         userPreferenceRepository.deleteById(userId);
     }
 
-    private UserPreference getOrCreatePref(long userId) {
-        return userPreferenceRepository.findById(userId)
-                .orElse(new UserPreference(userId, UserPreference.DEFAULT_LANG, 9, UserPreference.DEFAULT_TIMEZONE, null));
+    private void updatePreference(long userId, String field, Object value) {
+        // The settings worker and reminder scheduler run independently. Saving a
+        // whole snapshot can overwrite a concurrent setting or completion marker.
+        Update update = new Update().set(field, value);
+        if (!"lang".equals(field)) update.setOnInsert("lang", UserPreference.DEFAULT_LANG);
+        if (!"notifyHour".equals(field)) update.setOnInsert("notifyHour", 9);
+        if (!"timezone".equals(field)) update.setOnInsert("timezone", UserPreference.DEFAULT_TIMEZONE);
+        mongo.upsert(Query.query(Criteria.where("telegramUserId").is(userId)), update, UserPreference.class);
     }
 }
