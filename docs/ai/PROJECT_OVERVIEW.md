@@ -23,7 +23,7 @@ Core capabilities:
 - text and document messages are routed through `CommandRouter`
 - inline button clicks are routed through `CallbackQueryHandler`
 - user conversational state is persisted via `UserStateService`
-- reminders are scheduled hourly in UTC, then filtered by user timezone + notify hour
+- reminders are checked every 15 minutes in UTC, then filtered to the selected local hour boundary (including fractional-offset timezones)
 
 ## Main technology choices
 

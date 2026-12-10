@@ -4,8 +4,10 @@ Status: Stable. Background job; no user command.
 
 ## Current contract
 
-`BirthdayReminder` schedules `checkBirthdays()` hourly at minute zero in UTC
-(`0 0 * * * *`). `festiva.reminder.schedule.enabled` controls scheduled scans;
+`BirthdayReminder` schedules `checkBirthdays()` every 15 minutes in UTC
+(`0 */15 * * * *`). These ticks reach the local hour boundary in all current
+IANA zones, including Kolkata, Kathmandu and Chatham.
+`festiva.reminder.schedule.enabled` controls scheduled scans;
 `festiva.reminder.startup-check.enabled` separately controls the startup scan.
 Both default to true in source. Vault owns the installed production values;
 do not assume startup catch-up is enabled because the scheduler is enabled.
@@ -16,9 +18,11 @@ user's local date/hour comes from the stored timezone. Missing preferences use
 Invalid/out-of-range hours fall back to 9. A malformed timezone skips that user,
 logs `birthday_reminder_timezone_invalid` and makes the run unsuccessful.
 
-A user is eligible only during their configured local hour and when
-`lastNotifiedDate` differs from their current local date. Enabled friends are
-considered for birthdays exactly today, tomorrow or seven days away. Leap-day
+A scheduled send is eligible only at minute zero of the configured local hour
+and when `lastNotifiedDate` differs from the current local date. The other
+quarter-hour ticks do not retry or resend within that hour. An enabled startup
+scan retains its existing catch-up window anywhere within the selected hour.
+Enabled friends are considered for birthdays exactly today, tomorrow or seven days away. Leap-day
 birthdays are observed on 28 February in non-leap years. Unknown-year birthdays
 do not acquire an invented age. Message templates support English and Russian;
 friend names are HTML-escaped and the bot link uses its public username.
@@ -83,7 +87,10 @@ production poller to populate monitoring evidence.
 `BirthdayReminderTest` covers today/tomorrow/week selection, wrong hour, mute,
 deduplication, English/Russian rendering, final failure, immediate retry and
 partial failure without completion marking. `BirthdayReminderUnitTest` covers
-leap day, blocked-recipient isolation and per-user preference-write failures.
+leap day, blocked-recipient isolation, per-user preference-write failures,
+fractional-offset local sends, non-due tick rejection and startup catch-up.
+`BirthdayReminderScheduleTest` checks the actual Spring cron against 09:00 in
+every runtime IANA zone in both January and July.
 `ReminderMetricsTest` covers empty successful scans, failed database reads,
 failed deliveries and export of the unavailable-recipient counter before use.
 These are mocked/disposable-database checks, not a live Telegram delivery test.

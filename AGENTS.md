@@ -50,7 +50,7 @@ Avoid `target/`, generated outputs, and unrelated handlers.
 - Bot supports English and Russian.
 - `Friend` may have a known year or unknown year.
 - Duplicate friend names are prevented per user by normalized name.
-- Reminder scheduler runs hourly in UTC and applies user timezone, notify hour,
+- Reminder scheduler scans every 15 minutes in UTC and applies user timezone, notify hour,
   and `lastNotifiedDate`.
 
 ## High-Signal Hotspots

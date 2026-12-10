@@ -46,6 +46,63 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         ReflectionTestUtils.setField(reminder, "botUsername", "festiva_test_bot");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"UTC", "Asia/Kolkata", "Asia/Kathmandu"})
+    void additionalScheduledTicksDoNotSendAfterTheSelectedLocalMinute(String timezone) {
+        var today = LocalDate.of(2026, 12, 10);
+        var users = List.of(1L);
+        when(friendService.getAllUserIds()).thenReturn(users);
+        when(userPreferenceService.findByUserIds(users))
+                .thenReturn(Map.of(1L, new UserPreference(1L, Lang.EN, 9, timezone, null)));
+        when(friendService.getFriendsByUserIds(users))
+                .thenReturn(Map.of(1L, List.of(new Friend("Synthetic reminder", today.minusYears(25)))));
+
+        for (int minute : new int[]{15, 30, 45}) {
+            reminder.checkBirthdaysForHour(today.atTime(9, minute).atZone(ZoneId.of(timezone))
+                    .withZoneSameInstant(ZoneId.of("UTC")), "scheduled");
+        }
+
+        verify(notificationSender, never()).send(eq(1L), anyString());
+        verify(userPreferenceService, never()).markLastNotifiedDate(1L, today);
+    }
+
+    @Test
+    void startupCatchUpStillWorksWithinTheSelectedLocalHour() {
+        var today = LocalDate.of(2026, 12, 10);
+        var users = List.of(1L);
+        when(friendService.getAllUserIds()).thenReturn(users);
+        when(userPreferenceService.findByUserIds(users)).thenReturn(Map.of());
+        when(friendService.getFriendsByUserIds(users))
+                .thenReturn(Map.of(1L, List.of(new Friend("Startup reminder", today.minusYears(25)))));
+        when(notificationSender.send(eq(1L), anyString())).thenReturn(true);
+
+        reminder.checkBirthdaysForHour(today.atTime(9, 30).atZone(ZoneId.of("UTC")), "startup");
+
+        verify(notificationSender).send(eq(1L), contains("Startup reminder"));
+        verify(userPreferenceService).markLastNotifiedDate(1L, today);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "UTC", "Asia/Kolkata", "Asia/Kathmandu", "Australia/Darwin", "America/St_Johns", "Pacific/Chatham"
+    })
+    void scheduledTickAtTheSelectedLocalTimeSendsAndMarksThatLocalDate(String timezone) {
+        var today = LocalDate.of(2026, 12, 10);
+        var users = List.of(1L);
+        when(friendService.getAllUserIds()).thenReturn(users);
+        when(userPreferenceService.findByUserIds(users))
+                .thenReturn(Map.of(1L, new UserPreference(1L, Lang.EN, 9, timezone, null)));
+        when(friendService.getFriendsByUserIds(users))
+                .thenReturn(Map.of(1L, List.of(new Friend("Local reminder", today.minusYears(25)))));
+        when(notificationSender.send(eq(1L), anyString())).thenReturn(true);
+
+        reminder.checkBirthdaysForHour(today.atTime(9, 0).atZone(ZoneId.of(timezone))
+                .withZoneSameInstant(ZoneId.of("UTC")), "scheduled");
+
+        verify(notificationSender).send(eq(1L), contains("Local reminder"));
+        verify(userPreferenceService).markLastNotifiedDate(1L, today);
+    }
+
     @Test
     @DisplayName("known-year Feb 29 birthday is reminded on Feb 28 in a non-leap year")
     void leapDayBirthday_nonLeapYear_sendsOnFebruary28() {

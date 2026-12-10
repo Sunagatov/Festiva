@@ -232,7 +232,7 @@ public class CallbackQueryHandler {
         try {
             @SuppressWarnings("unused")
             java.time.ZoneId validatedZone = java.time.ZoneId.of(tz);
-        } catch (java.time.zone.ZoneRulesException e) {
+        } catch (java.time.DateTimeException e) {
             log.atDebug()
                     .setMessage("callback_settings_timezone_invalid")
                     .addKeyValue("userId", userId)

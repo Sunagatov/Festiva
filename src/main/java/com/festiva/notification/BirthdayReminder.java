@@ -71,7 +71,7 @@ public class BirthdayReminder {
         }
     }
 
-    @Scheduled(cron = "0 0 * * * *", zone = "UTC")
+    @Scheduled(cron = "0 */15 * * * *", zone = "UTC")
     public void checkBirthdays() {
         if (!scheduleEnabled) {
             return;
@@ -99,7 +99,8 @@ public class BirthdayReminder {
             userIds.forEach(userId -> {
                 MDC.put("userId", String.valueOf(userId));
                 try {
-                    processUser(userId, prefByUser.get(userId), friendsByUser.getOrDefault(userId, List.of()), utcNow, stats);
+                    processUser(userId, prefByUser.get(userId), friendsByUser.getOrDefault(userId, List.of()),
+                            utcNow, "scheduled".equals(trigger), stats);
                 } catch (RuntimeException failure) {
                     // A malformed retained record or one user's persistence
                     // failure must not suppress reminders for every later user.
@@ -133,14 +134,17 @@ public class BirthdayReminder {
         }
     }
 
-    private void processUser(long userId, UserPreference pref, List<Friend> friends, ZonedDateTime utcNow, ReminderRunStats stats) {
+    private void processUser(long userId, UserPreference pref, List<Friend> friends, ZonedDateTime utcNow,
+                             boolean scheduledRun, ReminderRunStats stats) {
         ZoneId zone = resolveZone(userId, pref, stats);
         if (zone == null) {
             return;
         }
 
         ZonedDateTime userNow = utcNow.withZoneSameInstant(zone);
-        if (!shouldNotify(pref, userNow)) {
+        // Quarter-hour UTC ticks cover current IANA offsets, including :30 and :45.
+        // Only the local hour boundary sends; startup catch-up retains its existing hour window.
+        if ((scheduledRun && userNow.getMinute() != 0) || !shouldNotify(pref, userNow)) {
             return;
         }
         stats.processedUsers++;
@@ -173,7 +177,7 @@ public class BirthdayReminder {
         String tz = pref != null && pref.getTimezone() != null ? pref.getTimezone() : UserPreference.DEFAULT_TIMEZONE;
         try {
             return ZoneId.of(tz);
-        } catch (java.time.zone.ZoneRulesException e) {
+        } catch (java.time.DateTimeException e) {
             stats.invalidTimezones++;
             log.atWarn()
                     .setMessage("birthday_reminder_timezone_invalid")
