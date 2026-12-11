@@ -135,8 +135,8 @@ class BirthdayReminderTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("all sends fail → lastNotifiedDate not persisted, retry allowed")
-    void allSendsFail_lastNotifiedDateNotPersisted_retryAllowed() {
+    @DisplayName("uncertain send → day not marked, no blind resend")
+    void uncertainSend_dayNotMarked_noBlindResend() {
         savePrefs(21L);
         friendService.addFriend(21L, new Friend("RetryFriend", LocalDate.now().minusYears(30)));
         when(birthdayBot.send(eq(21L), anyString())).thenReturn(false);
@@ -148,16 +148,16 @@ class BirthdayReminderTest extends IntegrationTestBase {
                 .as("lastNotifiedDate must NOT be set when all sends failed")
                 .isNull();
 
-        // Reset the mock to allow send, simulate a retry in the same hour
+        // An uncertain result cannot be retried, including after a restart.
         org.mockito.Mockito.reset(birthdayBot);
         when(birthdayBot.send(eq(21L), anyString())).thenReturn(true);
         birthdayReminder.checkBirthdaysForHour(UTC_9);
-        verify(birthdayBot).send(eq(21L), contains("RetryFriend"));
+        verify(birthdayBot, never()).send(eq(21L), anyString());
     }
 
     @Test
-    @DisplayName("partial send failure → failed notification is retried and day is not marked complete")
-    void partialSendFailure_retriedAndNotMarkedComplete() {
+    @DisplayName("partial failure → each occurrence attempted once, day not complete")
+    void partialSendFailure_onceAndNotMarkedComplete() {
         savePrefs(31L);
         friendService.addFriend(31L, new Friend("SentFriend", LocalDate.now().minusYears(30)));
         friendService.addFriend(31L, new Friend("FailedFriend", LocalDate.now().minusYears(28)));
@@ -168,7 +168,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
 
         UserPreference pref = userPreferenceRepository.findById(31L).orElseThrow();
         assertThat(pref.getLastNotifiedDate()).isNull();
-        verify(birthdayBot, org.mockito.Mockito.times(2)).send(eq(31L), contains("FailedFriend"));
+        verify(birthdayBot, org.mockito.Mockito.times(1)).send(eq(31L), contains("FailedFriend"));
     }
 
     @Test

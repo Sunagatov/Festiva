@@ -224,19 +224,19 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
     @Override
     public boolean send(long telegramUserId, String text) {
         try {
-            telegramClient.execute(SendMessage.builder().chatId(telegramUserId).parseMode("HTML").text(text).build());
-            return true;
+            var accepted = telegramClient.execute(SendMessage.builder().chatId(telegramUserId).parseMode("HTML").text(text).build());
+            return accepted != null && accepted.getMessageId() != null && accepted.getMessageId() > 0;
         } catch (TelegramApiException | RuntimeException e) {
             if (e instanceof TelegramApiRequestException requestFailure
                     && Integer.valueOf(403).equals(requestFailure.getErrorCode())
                     && "Forbidden: bot was blocked by the user".equalsIgnoreCase(requestFailure.getApiResponse())) {
                 throw new RecipientUnavailableException();
             }
-            log.atError()
-                    .setMessage("telegram_notification_send_failed")
-                    .addKeyValue("userId", telegramUserId)
-                    .setCause(e)
-                    .log();
+            if (e instanceof TelegramApiRequestException rejected && rejected.getErrorCode() != null
+                    && rejected.getErrorCode() >= 400 && rejected.getErrorCode() < 500) {
+                throw new RejectedException();
+            }
+            log.error("telegram_notification_send_uncertain");
             return false;
         }
     }

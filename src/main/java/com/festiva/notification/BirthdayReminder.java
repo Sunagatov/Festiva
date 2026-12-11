@@ -10,7 +10,6 @@ import com.festiva.util.HtmlEscaper;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -54,6 +53,7 @@ public class BirthdayReminder {
     private final NotificationSender notificationSender;
     private final UserPreferenceService userPreferenceService;
     private final ReminderMetrics reminderMetrics;
+    private final ReminderJournal journal;
 
     @PostConstruct
     public void checkBirthdaysOnStartup() {
@@ -66,7 +66,6 @@ public class BirthdayReminder {
         } catch (Exception e) {
             log.atWarn()
                     .setMessage("birthday_reminder_startup_check_failed")
-                    .setCause(e)
                     .log();
         }
     }
@@ -88,6 +87,12 @@ public class BirthdayReminder {
         var sample = reminderMetrics.start();
         ReminderRunStats stats = new ReminderRunStats();
         boolean completed = false;
+        String scan;
+        try { scan = journal.start(trigger, utcNow.toInstant()); }
+        catch (RuntimeException unavailable) {
+            reminderMetrics.complete(sample, false, 0, 0);
+            throw new IllegalStateException("REMINDER_JOURNAL_UNAVAILABLE");
+        }
         try {
             Instant startedAt = Instant.now();
             List<Long> userIds = friendService.getAllUserIds();
@@ -97,21 +102,17 @@ public class BirthdayReminder {
             Map<Long, List<Friend>> friendsByUser = friendService.getFriendsByUserIds(userIds);
 
             userIds.forEach(userId -> {
-                MDC.put("userId", String.valueOf(userId));
                 try {
                     processUser(userId, prefByUser.get(userId), friendsByUser.getOrDefault(userId, List.of()),
-                            utcNow, "scheduled".equals(trigger), stats);
+                            utcNow, "scheduled".equals(trigger), stats, scan);
                 } catch (RuntimeException failure) {
                     // A malformed retained record or one user's persistence
                     // failure must not suppress reminders for every later user.
                     stats.processingFailures++;
                     log.atError()
                             .setMessage("birthday_reminder_user_processing_failed")
-                            .addKeyValue("userId", userId)
-                            .addKeyValue("reason", failure.getClass().getSimpleName())
+                            .addKeyValue("reason", "processing_failure")
                             .log();
-                } finally {
-                    MDC.remove("userId");
                 }
             });
 
@@ -129,13 +130,22 @@ public class BirthdayReminder {
                     .log();
             completed = true;
         } finally {
-            reminderMetrics.complete(sample, completed && stats.notificationFailures == 0 && stats.invalidTimezones == 0 && stats.processingFailures == 0,
-                    stats.notificationsSent, stats.notificationFailures);
+            boolean success = completed && stats.notificationFailures == 0 && stats.invalidTimezones == 0 && stats.processingFailures == 0;
+            try {
+                journal.complete(scan, success, stats.expected, stats.notificationsSent,
+                        stats.notificationFailures + stats.invalidTimezones + stats.processingFailures);
+            } catch (RuntimeException unavailable) {
+                success = false;
+                log.error("birthday_reminder_journal_completion_failed");
+                throw new IllegalStateException("REMINDER_JOURNAL_UNAVAILABLE");
+            } finally {
+                reminderMetrics.complete(sample, success, stats.notificationsSent, stats.notificationFailures);
+            }
         }
     }
 
     private void processUser(long userId, UserPreference pref, List<Friend> friends, ZonedDateTime utcNow,
-                             boolean scheduledRun, ReminderRunStats stats) {
+                             boolean scheduledRun, ReminderRunStats stats, String scan) {
         ZoneId zone = resolveZone(userId, pref, stats);
         if (zone == null) {
             return;
@@ -144,9 +154,18 @@ public class BirthdayReminder {
         ZonedDateTime userNow = utcNow.withZoneSameInstant(zone);
         // Quarter-hour UTC ticks cover current IANA offsets, including :30 and :45.
         // Only the local hour boundary sends; startup catch-up retains its existing hour window.
-        if ((scheduledRun && userNow.getMinute() != 0) || !shouldNotify(pref, userNow)) {
-            return;
+        String suppression = (scheduledRun && userNow.getMinute() != 0) || userNow.getHour() !=
+                (pref != null && pref.getNotifyHour() >= 0 && pref.getNotifyHour() <= 23 ? pref.getNotifyHour() : 9)
+                ? "NOT_DUE_HOUR" : !shouldNotify(pref, userNow) ? "DAY_SUPPRESSED" : null;
+        // Persist the entire expected set before the first external send. A crash leaves explicit unfinished work.
+        for (Friend friend : friends) {
+            long lead = ChronoUnit.DAYS.between(userNow.toLocalDate(), friend.nextBirthday(userNow.toLocalDate()));
+            String reason = suppression != null ? suppression : !friend.isNotifyEnabled() ? "DISABLED"
+                    : !TEMPLATE_KEYS.containsKey(lead) ? "NOT_DUE_DATE" : "EXPECTED";
+            journal.decision(scan, userId, friend, userNow.toLocalDate(), zone.getId(), reason);
+            if ("EXPECTED".equals(reason)) stats.expected++;
         }
+        if (suppression != null) return;
         stats.processedUsers++;
 
         LocalDate today = userNow.toLocalDate();
@@ -181,10 +200,7 @@ public class BirthdayReminder {
             stats.invalidTimezones++;
             log.atWarn()
                     .setMessage("birthday_reminder_timezone_invalid")
-                    .addKeyValue("userId", userId)
-                    .addKeyValue("timezone", tz)
-                    .setCause(e)
-                    .log();
+                                                            .log();
             return null;
         }
     }
@@ -211,33 +227,37 @@ public class BirthdayReminder {
             return DeliveryResult.NOT_DUE;
         }
 
-        RuntimeException failure = null;
+        String occurrence = ReminderJournal.occurrence(userId, friend.getId(), friend.nextBirthday(today), daysUntil);
+        if ("ACCEPTED".equals(journal.state(occurrence))) return DeliveryResult.SENT;
+        String message;
+        try { message = buildReminderMessage(friend, today, lang, key); }
+        catch (RuntimeException renderingFailure) {
+            stats.notificationFailures++;
+            return DeliveryResult.FAILED;
+        }
+        if (!journal.claim(occurrence)) {
+            stats.notificationFailures++;
+            return DeliveryResult.FAILED;
+        }
+        String outcome;
         try {
-            String message = buildReminderMessage(friend, today, lang, key);
-            for (int attempt = 0; attempt < 2; attempt++) {
-                try {
-                    if (notificationSender.send(userId, message)) {
-                        stats.notificationsSent++;
-                        return DeliveryResult.SENT;
-                    }
-                } catch (NotificationSender.RecipientUnavailableException blocked) {
-                    return DeliveryResult.RECIPIENT_UNAVAILABLE;
-                } catch (RuntimeException retryable) {
-                    failure = retryable;
-                }
-            }
-        } catch (RuntimeException renderingFailure) {
-            failure = renderingFailure;
+            outcome = notificationSender.send(userId, message) ? "ACCEPTED" : "UNKNOWN";
+        } catch (NotificationSender.RecipientUnavailableException blocked) {
+            outcome = "BLOCKED";
+        } catch (NotificationSender.RejectedException rejected) {
+            outcome = "FAILED";
+        } catch (RuntimeException uncertain) {
+            outcome = "UNKNOWN";
+        }
+        // If this write fails, SENDING remains unresolved and is never automatically reclaimed.
+        journal.outcome(occurrence, outcome);
+        if ("ACCEPTED".equals(outcome)) {
+            stats.notificationsSent++;
+            return DeliveryResult.SENT;
         }
         stats.notificationFailures++;
-        log.atError()
-                .setMessage("birthday_reminder_notification_failed")
-                .addKeyValue("userId", userId)
-                .addKeyValue("friendId", friend.getId())
-                .addKeyValue("daysUntil", daysUntil)
-                .setCause(failure)
-                .log();
-        return DeliveryResult.FAILED;
+        log.error("birthday_reminder_delivery_unresolved outcome={}", outcome);
+        return "BLOCKED".equals(outcome) ? DeliveryResult.RECIPIENT_UNAVAILABLE : DeliveryResult.FAILED;
     }
 
     private String buildReminderMessage(Friend friend, LocalDate today, Lang lang, String key) {
@@ -267,6 +287,7 @@ public class BirthdayReminder {
     }
 
     private static final class ReminderRunStats {
+        private int expected;
         private int scannedUsers;
         private int processedUsers;
         private int notifiedUsers;

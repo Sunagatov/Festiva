@@ -21,7 +21,7 @@ class ReminderMetricsTest {
         when(friends.getAllUserIds()).thenReturn(List.of());
         when(preferences.findByUserIds(List.of())).thenReturn(Map.of());
         when(friends.getFriendsByUserIds(List.of())).thenReturn(Map.of());
-        new BirthdayReminder(friends, mock(NotificationSender.class), preferences, metrics)
+        new BirthdayReminder(friends, mock(NotificationSender.class), preferences, metrics, mock(ReminderJournal.class))
                 .checkBirthdaysForHour(ZonedDateTime.now());
         assertThat(registry.get("festiva.reminders.runs").tag("outcome", "success").counter().count()).isEqualTo(1);
         assertThat(registry.get("festiva.reminders.last.success.seconds").gauge().value()).isPositive();
@@ -32,7 +32,7 @@ class ReminderMetricsTest {
         var metrics = new ReminderMetrics(registry);
         var friends = mock(FriendService.class);
         when(friends.getAllUserIds()).thenThrow(new IllegalStateException("unavailable"));
-        var reminder = new BirthdayReminder(friends, mock(NotificationSender.class), mock(UserPreferenceService.class), metrics);
+        var reminder = new BirthdayReminder(friends, mock(NotificationSender.class), mock(UserPreferenceService.class), metrics, mock(ReminderJournal.class));
         assertThatThrownBy(() -> reminder.checkBirthdaysForHour(ZonedDateTime.now())).isInstanceOf(IllegalStateException.class);
         assertThat(registry.get("festiva.reminders.runs").tag("outcome", "failure").counter().count()).isEqualTo(1);
         assertThat(registry.get("festiva.reminders.last.success.seconds").gauge().value()).isZero();
