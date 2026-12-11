@@ -25,6 +25,20 @@ import static org.mockito.Mockito.reset;
 
 class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
     @Test
+    void providerAcceptanceRequiresAValidMessageAndUncertainFailureReturnsFalse() throws Exception {
+        var client = mock(TelegramClient.class);
+        var bot = new BirthdayBot(null,null,client,"unused",null,null,null,null,
+                new BotAbuseGuard(30,300,3,20),io.micrometer.observation.ObservationRegistry.NOOP,pollingMetrics());
+        var message = mock(Message.class);
+        when(message.getMessageId()).thenReturn(123);
+        when(client.execute(org.mockito.ArgumentMatchers.any(SendMessage.class))).thenReturn(message)
+                .thenReturn(null).thenThrow(new org.telegram.telegrambots.meta.exceptions.TelegramApiException("private transport details"));
+        org.assertj.core.api.Assertions.assertThat(bot.send(42L,"private body")).isTrue();
+        org.assertj.core.api.Assertions.assertThat(bot.send(42L,"private body")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(bot.send(42L,"private body")).isFalse();
+    }
+
+    @Test
     void explicitlyBlockedRecipientIsUnavailableButOtherForbiddenErrorsStillFail() throws Exception {
         var client = mock(TelegramClient.class);
         var bot = new BirthdayBot(null, null, client, "unused", null,
@@ -38,7 +52,8 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> bot.send(42L, "Reminder"))
                 .isInstanceOf(RecipientUnavailableException.class);
-        org.assertj.core.api.Assertions.assertThat(bot.send(42L, "Reminder")).isFalse();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> bot.send(42L, "Reminder"))
+                .isInstanceOf(com.festiva.notification.NotificationSender.RejectedException.class);
     }
 
     @Test
