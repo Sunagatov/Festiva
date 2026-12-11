@@ -43,8 +43,17 @@ public class BotEvidenceEndpoint {
             result.put("scanStartedAt", latest == null ? 0 : latest.get("startedAt"));
             result.put("scanCompletedAt", latest == null ? 0 : latest.getOrDefault("completedAt", 0));
             result.put("scanSuccess", latest != null && "SUCCESS".equals(latest.getString("state")));
+            result.put("unresolvedFailedScans", mongo.getCollection("reminder_scans").countDocuments(
+                    and(eq("state", "FAILED"), ne("reconciled", true))));
             result.put("scanCoverageGaps", mongo.getCollection("reminder_scans").countDocuments(eq("coverageGap", true)));
             result.put("unfinishedScans", mongo.getCollection("reminder_scans").countDocuments(eq("state", "RUNNING")));
+            Document missing = mongo.getCollection("reminder_decisions").aggregate(java.util.List.of(
+                    new Document("$match", new Document("reason", "EXPECTED")),
+                    new Document("$lookup", new Document("from", "reminder_occurrences").append("localField", "occurrence")
+                            .append("foreignField", "_id").append("as", "receipt")),
+                    new Document("$match", new Document("receipt", new Document("$size", 0))),
+                    new Document("$count", "count"))).first();
+            result.put("missingReminders", missing == null ? 0L : ((Number) missing.get("count")).longValue());
             result.put("unresolvedReminders", mongo.getCollection("reminder_occurrences").countDocuments(ne("state", "ACCEPTED")));
         } catch (RuntimeException unavailable) {
             // Exception/provider text may contain database addresses or private record contents.

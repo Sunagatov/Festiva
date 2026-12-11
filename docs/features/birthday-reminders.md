@@ -80,6 +80,8 @@ quarter-hour scheduled coverage. Ticks are normalized to the scheduled boundary 
 jitter does not create gaps. RUNNING records survive interruption. `reminder_decisions`
 preserves private per-scan decisions. `reminder_occurrences` preserves expected identities,
 claims and outcomes, including whether a provider attempt began. No TTL discards this evidence.
+Failed scans remain unresolved until privately reconciled, including failures before the expected
+set was fully recorded; a later quiet scan cannot prove missed work was resolved.
 Scan success can be quiet; success never includes a final failure or invalid timezone.
 
 The private opt-in Actuator `botevidence` endpoint performs an actual birthday-data/domain read

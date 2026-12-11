@@ -116,6 +116,22 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
         assertThat(d.getString("localDate")).isEqualTo("2026-10-25");
         assertThat(d.getString("zone")).isEqualTo("Europe/London");
     }
+    @Test void missingOccurrenceIsUnknownEvidenceEvenAfterPreviouslyAcceptedSend() {
+        when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L,List.of(friend("a"))));
+        when(sender.send(anyLong(),anyString())).thenReturn(true);
+        scan();
+        mongo.getCollection("reminder_occurrences").deleteMany(new Document());
+        assertThat(evidence()).containsEntry("scanSuccess",true).containsEntry("missingReminders",1L);
+    }
+    @Test void laterQuietSuccessCannotRecoverAFailedScanWhoseExpectedSetWasIncomplete() {
+        when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L,List.of(friend("a"))));
+        when(prefs.findByUserIds(anyList())).thenReturn(Map.of(1L,new UserPreference(1,Lang.EN,9,"Bad/Zone",null)));
+        scan();
+        when(prefs.findByUserIds(anyList())).thenReturn(Map.of());
+        reminder.checkBirthdaysForHour(date.atTime(9,15).atZone(ZoneOffset.UTC),"scheduled");
+        assertThat(evidence()).containsEntry("scanSuccess",true).containsEntry("unresolvedFailedScans",1L);
+        verifyNoInteractions(sender);
+    }
     @Test void scheduledJitterDoesNotCreateFalseMissingTicks() {
         String first = journal.start("scheduled", Instant.parse("2026-12-11T09:00:00.001Z"));
         journal.complete(first,true,0,0,0);
