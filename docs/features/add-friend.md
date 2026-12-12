@@ -23,6 +23,29 @@ names and CSV uses their lowercase forms (for example `fiancee`, `family_friend`
 
 ---
 
+## Quick add and birthday cards
+
+Type a name alone to use the picker. Type a single line after `/add` or at the
+name prompt to preview a birthday. Examples include `Alex 15.03.1995 friend`,
+`Sam 25 December` and `Анна 14 декабря подруга детства`. Use day first and a
+four-digit year if known. English and Russian month and relationship labels
+work in both interfaces. Invalid dates, future dates and unknown relationships
+require correction. Edit returns to text entry. Save requires the current
+owner's matching preview token. Cancel or a new command invalidates the draft.
+
+Name buttons open cards in place. A date distinguishes people with the same name.
+Back restores the list page and relationship filters. The card supports notes up
+to 500 characters and an optional Telegram username under Edit. The Message
+button opens the supplied t.me link. Verify the handle yourself before writing.
+Notes and usernames stay out of CSV and reminder text. Notes are visible in the
+private bot chat and stored in MongoDB.
+
+The existing unique owner and normalizedName index remains in use. An additional
+namesake gets a normalized key with a reserved NUL separator and birth date suffix.
+The display name is unchanged. Adding or editing dates checks the owner's matching
+display names. Imports and renames keep conservative name-only duplicate checks.
+A CSV reimport may therefore skip namesakes. Use the MongoDB backup for recovery.
+
 ## 2. User Stories
 
 - As a user, I want to add a friend with their birthdate so that I receive birthday reminders for them.
@@ -36,7 +59,7 @@ names and CSV uses their lowercase forms (for example `fiancee`, `family_friend`
 1. User must not exceed the friend cap of **100 friends**.
 2. Friend name must not be blank.
 3. Friend name must not exceed **100 characters**.
-4. Friend name must be unique per user (case-insensitive).
+4. People with the same name can have distinct birthdays. Reject a matching month and day when the years agree or either year is unknown.
 5. Birthdate must not be in the future.
 6. Relationship is optional — user may skip it.
 7. After a friend is added, the user is offered two quick actions: **List** and **Add another**.
@@ -148,7 +171,7 @@ User taps a relationship (e.g. "👫 Friend") or taps "⏭ Skip"
 |---|---|---|---|
 | `id` | `String` | ✅ | MongoDB auto-generated `_id` |
 | `telegramUserId` | `long` | ✅ | Scopes the friend to its owner |
-| `name` | `String` | ✅ | Max 100 chars, unique per user (case-insensitive) |
+| `name` | `String` | ✅ | Max 100 characters |
 | `birthDate` | `LocalDate` | ✅ | Must not be in the future |
 | `relationship` | `Relationship` | ❌ | Enum, nullable |
 | `notifyEnabled` | `boolean` | ✅ | Defaults to `true` |

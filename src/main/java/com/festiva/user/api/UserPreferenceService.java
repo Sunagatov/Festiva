@@ -1,14 +1,15 @@
 package com.festiva.user.api;
 
 import com.festiva.i18n.Lang;
+import com.festiva.notification.ReminderInterval;
 import com.festiva.user.UserPreference;
 import com.festiva.user.UserPreferenceRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -41,6 +42,14 @@ public class UserPreferenceService {
         return userPreferenceRepository.findById(userId)
                 .map(UserPreference::getNotifyHour)
                 .orElse(9);
+    }
+
+    public Integer reminderMask(long userId) {
+        return userPreferenceRepository.findById(userId).map(UserPreference::getReminderMask).orElse(null);
+    }
+
+    public void setReminderMask(long userId, int mask) {
+        updatePreference(userId, "reminderMask", ReminderInterval.checked(mask));
     }
 
     public void setNotifyHour(long userId, int hour) {

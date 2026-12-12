@@ -13,6 +13,7 @@ import java.time.MonthDay;
 import java.util.Locale;
 
 @Data
+@lombok.ToString(onlyExplicitlyIncluded = true)
 @Document(collection = "friends")
 @NoArgsConstructor
 @CompoundIndex(name = "user_normalized_name", def = "{'telegramUserId': 1, 'normalizedName': 1}", unique = true)
@@ -32,6 +33,10 @@ public class Friend {
 
     private boolean notifyEnabled = true;
     private Relationship relationship;
+    private String note;
+    private String telegramUsername;
+    // null inherits the owner's intervals. notifyEnabled is still the per-person master switch.
+    private Integer reminderMask;
 
     public Friend(String name, LocalDate birthDate) {
         this(name, birthDate.getYear(), birthDate.getMonthValue(), birthDate.getDayOfMonth());

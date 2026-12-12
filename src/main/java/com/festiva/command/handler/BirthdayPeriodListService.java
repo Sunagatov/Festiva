@@ -5,6 +5,7 @@ import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
 import com.festiva.friend.entity.Relationship;
+import com.festiva.friend.handler.FriendCards;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.user.api.UserDateService;
@@ -68,7 +69,10 @@ public class BirthdayPeriodListService {
             text.append("\n").append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages));
         }
 
-        return new View(text.toString(), keyboard(lang, period, byDate, page, totalPages, filter.move(filter.value(), page)));
+        var current = filter.move(filter.value(), page);
+        var controls = keyboard(lang, period, byDate, page, totalPages, current);
+        return new View(text.toString(), FriendCards.buttons(controls,
+                pageEntries.stream().map(Entry::friend).toList(), current.data()));
     }
 
     public CallbackResult handleCallback(String data, long userId, Lang lang) {

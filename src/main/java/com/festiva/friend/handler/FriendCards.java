@@ -1,0 +1,85 @@
+package com.festiva.friend.handler;
+
+import com.festiva.friend.api.FriendService;
+import com.festiva.friend.entity.Friend;
+import com.festiva.i18n.Lang;
+import com.festiva.i18n.Messages;
+import com.festiva.util.HtmlEscaper;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
+
+import java.time.format.TextStyle;
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.festiva.command.handler.BirthdayView.button;
+
+public final class FriendCards {
+    public static final String LIST = "BV:LIST:DATE:0:0";
+
+    private FriendCards() {}
+
+    public static String summary(Friend friend, Lang lang) {
+        var date = friend.getBirthMonthDay();
+        return "👤 <b>" + HtmlEscaper.escape(friend.getName()) + "</b>"
+                + (friend.getRelationship() == null ? "" : "\n" + friend.getRelationship().label(lang))
+                + "\n🎂 " + date.getDayOfMonth() + " " + date.getMonth().getDisplayName(TextStyle.FULL, lang.locale())
+                + (friend.hasYear() ? " " + friend.getBirthYear() : "") + " · " + friend.getZodiac();
+    }
+
+    public static String label(Friend friend) {
+        String name = friend.getName().replaceAll("\\s+", " ");
+        if (name.codePointCount(0, name.length()) > 22)
+            name = name.substring(0, name.offsetByCodePoints(0, 21)) + "…";
+        return "👤 " + name + " · %02d.%02d".formatted(friend.getBirthDay(), friend.getBirthMonth())
+                + (friend.hasYear() ? "." + friend.getBirthYear() : "");
+    }
+
+    public static boolean selectable(Friend friend) {
+        return friend.getId() != null && friend.getId().matches("[a-zA-Z0-9_-]{1,24}");
+    }
+
+    /** Keep the text fallback for non-interactive records without a stable button target. */
+    public static String headline(String header, List<Friend> page, Lang lang, int index, int pages, String detailed) {
+        if (page.isEmpty() || page.stream().anyMatch(f -> !selectable(f))) return detailed;
+        return header + "\n" + Messages.get(lang, "pick_card")
+                + (pages > 1 ? "\n" + Messages.get(lang, Messages.LIST_PAGE, index + 1, pages) : "");
+    }
+
+    public static InlineKeyboardMarkup overview(InlineKeyboardMarkup controls, List<Friend> page, String origin, Lang lang) {
+        if (page.isEmpty() || page.stream().anyMatch(f -> !selectable(f))) return controls;
+        var rows = new ArrayList<>(buttons(controls, page, origin).getKeyboard());
+        var details = button(Messages.get(lang, "card_details"), "FD:" + origin);
+        var last = rows.getLast();
+        if (last.size() == 1 && last.getFirst().getCallbackData() != null && last.getFirst().getCallbackData().startsWith("BV:"))
+            rows.set(rows.size() - 1, new InlineKeyboardRow(last.getFirst(), details));
+        else rows.add(new InlineKeyboardRow(details));
+        return InlineKeyboardMarkup.builder().keyboard(rows).build();
+    }
+
+    public static InlineKeyboardMarkup back(String origin, Lang lang) {
+        var row = new InlineKeyboardRow(button(Messages.get(lang, Messages.MORE_BACK_BTN), origin));
+        return InlineKeyboardMarkup.builder().keyboard(List.of(row)).build();
+    }
+
+    public static InlineKeyboardMarkup buttons(InlineKeyboardMarkup controls, List<Friend> page, String origin) {
+        var rows = new ArrayList<InlineKeyboardRow>();
+        for (Friend friend : page) {
+            if (selectable(friend))
+                rows.add(new InlineKeyboardRow(button(label(friend), open(friend, origin))));
+        }
+        rows.addAll(controls.getKeyboard());
+        return InlineKeyboardMarkup.builder().keyboard(rows).build();
+    }
+
+    public static String open(Friend friend, String origin) {
+        return "FC:open:" + friend.getId() + ":" + origin;
+    }
+
+    public static void addChat(InlineKeyboardRow row, Friend friend, Lang lang) {
+        if (FriendService.validUsername(friend.getTelegramUsername()))
+            row.add(InlineKeyboardButton.builder().text(Messages.get(lang, "write"))
+                    .url("https://t.me/" + friend.getTelegramUsername()).build());
+    }
+}

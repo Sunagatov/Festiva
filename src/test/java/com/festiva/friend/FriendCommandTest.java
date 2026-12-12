@@ -206,6 +206,168 @@ class FriendCommandTest extends IntegrationTestBase {
                 .isEqualTo(Messages.get(lang, Messages.SESSION_EXPIRED));
     }
 
+    private String action(InlineKeyboardMarkup markup, String prefix) {
+        return markup.getKeyboard().stream().flatMap(java.util.List::stream)
+                .map(b -> b.getCallbackData()).filter(d -> d != null && d.startsWith(prefix)).findFirst().orElseThrow();
+    }
+
+    private EditMessageText click(long user, String data) {
+        assertThat(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)).hasSizeBetween(1, 64);
+        return callbackQueryHandler.handle(callback(user, data));
+    }
+
+    private InlineKeyboardMarkup send(long user, String text) {
+        return (InlineKeyboardMarkup) commandRouter.route(update(user, text)).getReplyMarkup();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void quickPreviewIsSingleUseScopedAndEditableAndCardsSupportPrivateNotesAndUsername(Lang lang) {
+        long user = 801;
+        userPreferenceService.setLanguage(user, lang);
+        var old = send(user, "/add Test 14.12.1995 friend");
+        String save = action(old, "QA:save:");
+        assertThat(friendService.getFriends(user)).isEmpty();
+        click(user + 1, save);
+        click(user, action(old, "QA:edit:"));
+        var preview = send(user, "A & B 14.12.1995 подруга детства");
+        click(user, save);
+        assertThat(friendService.getFriends(user)).isEmpty();
+        var done = click(user, action(preview, "QA:save:"));
+        click(user, action(preview, "QA:save:"));
+        assertThat(friendService.getFriends(user)).hasSize(1);
+        var friend = friendService.getFriends(user).getFirst();
+        assertThat(friend.getRelationship()).isEqualTo(Relationship.CHILDHOOD_FRIEND);
+        assertThat(friend.getBirthDate()).isEqualTo(LocalDate.of(1995, 12, 14));
+        String open = action(done.getReplyMarkup(), "FC:open:");
+        assertThat(click(user + 1, open).getText()).doesNotContain("A &amp; B");
+        var card = click(user, open);
+        assertThat(card.getText()).contains("A &amp; B").doesNotContain("A & B");
+        String note = action(card.getReplyMarkup(), "FC:note:");
+        click(user, note);
+        assertThat(commandRouter.route(update(user, "x".repeat(501))).getText()).contains("500");
+        var saved = commandRouter.route(update(user, "<secret> & private"));
+        assertThat(saved.getText()).doesNotContain("secret");
+        assertThat(click(user + 1, note).getText()).doesNotContain("secret");
+        var shown = click(user, note);
+        assertThat(shown.getText()).contains("&lt;secret&gt; &amp; private");
+        var edit = click(user, action(card.getReplyMarkup(), "FC:edit:"));
+        click(user, action(edit.getReplyMarkup(), "FC:user:"));
+        assertThat(commandRouter.route(update(user, "@bad/name")).getText()).contains("/cancel");
+        var linked = send(user, "@example_user");
+        assertThat(linked.getKeyboard().getFirst().getFirst().getUrl()).isEqualTo("https://t.me/example_user");
+        click(user, action(shown.getReplyMarkup(), "FC:erase:"));
+        assertThat(friendService.getFriends(user).getFirst().getNote()).isNull();
+        assertThat(friendService.getFriends(user).getFirst().getTelegramUsername()).isEqualTo("example_user");
+    }
+
+    @Test
+    void rejectsInvalidQuickInputAndAllowsLeapDayWithoutYear() {
+        long user = 802;
+        for (String bad : java.util.List.of("Example 29.02.2001", "Example 01.01.9999", "Example 12.02 unknown",
+                "Example 01/02/03", "Example 01.02.03")) {
+            assertThat(commandRouter.route(update(user, "/add " + bad)).getText()).contains("Check the date");
+        }
+        var preview = send(user, "/add Example 29 February");
+        click(user, action(preview, "QA:cancel:"));
+        click(user, action(preview, "QA:save:"));
+        assertThat(friendService.getFriends(user)).isEmpty();
+        click(user, action(send(user, "/add Example 29 февраля"), "QA:save:"));
+        var friend = friendService.getFriends(user).getFirst();
+        assertThat(friend.getBirthYear()).isNull();
+        assertThat(friend.getBirthMonthDay()).isEqualTo(java.time.MonthDay.of(2, 29));
+    }
+
+    @Test
+    void namesakesRemainDistinctOnSearchEditAndDeletionEvenAfterFirstIsRemoved() {
+        long user = 803;
+        friendService.addFriend(user, new Friend("Test", 1990, 2, 3));
+        send(user, "/add");
+        send(user, "TEST");
+        click(user, DatePickerKeyboard.DATE_SKIP_YEAR);
+        click(user, DatePickerKeyboard.DATE_MONTH_PREFIX + "4");
+        click(user, DatePickerKeyboard.DATE_DAY_PREFIX + "15");
+        click(user, "RELATIONSHIP_FRIEND");
+        friendService.deleteFriend(user, "test");
+        var all = friendService.getFriendsSortedByDayMonth(user);
+        assertThat(all).hasSize(2);
+        var second = all.getLast();
+        friendService.updateFriendNameById(second.getId(), user, "Test");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> friendService.updateFriendDateById(
+                second.getId(), user, null, 2, 3)).isInstanceOf(IllegalArgumentException.class);
+        send(user, "/search");
+        var results = send(user, "test");
+        assertThat(results.getKeyboard().getFirst().getFirst().getText()).contains("03.02.1990");
+        var open = results.getKeyboard().get(1).getFirst();
+        assertThat(open.getText()).contains("15.04");
+        var card = click(user, open.getCallbackData());
+        assertThat(card.getText()).contains("April").doesNotContain("1990", "Turns");
+        assertThat(click(user, action(card.getReplyMarkup(), "SEARCH_PAGE_")).getReplyMarkup()).isEqualTo(results);
+        var confirm = click(user, "REMOVE_" + all.getFirst().getId());
+        assertThat(confirm.getText()).contains("1990");
+        click(user, action(confirm.getReplyMarkup(), "CONFIRM_REMOVE_"));
+        assertThat(friendService.friendExists(user, "test")).isTrue();
+        assertThat(friendService.getFriends(user)).singleElement().extracting(Friend::getId).isEqualTo(second.getId());
+        var dup = click(user, action(send(user, "/add test 15.04.2000"), "QA:save:"));
+        assertThat(dup.getText()).contains("already saved");
+        assertThat(friendService.getFriends(user)).hasSize(1);
+    }
+
+    @Test
+    void multiSelectOnlySavesOnConfirmAndKeepsSettingsAndFilteredPage() {
+        long user = 804;
+        userPreferenceService.setTimezone(user, "Asia/Kathmandu");
+        userPreferenceService.setNotifyHour(user, 13);
+        var settings = send(user, "/settings");
+        var global = click(user, action(settings, "FC:times:"));
+        var draft = tap(user, global, "3 days before");
+        assertThat(userPreferenceService.reminderMask(user)).isNull();
+        tap(user, draft, "✅ Save");
+        assertThat(userPreferenceService.reminderMask(user)).isEqualTo(15);
+        assertThat(userPreferenceService.getNotifyHour(user)).isEqualTo(13);
+        assertThat(userPreferenceService.getTimezone(user)).isEqualTo("Asia/Kathmandu");
+        for (int i = 0; i < 11; i++)
+            friendService.addFriend(user, new Friend("Item" + i, null, 12, i + 1, Relationship.DAD));
+        String origin = "BV:LIST:NAME:1:2";
+        var page = click(user, origin);
+        assertThat(page.getText()).contains("2 / 2").doesNotContain("Item");
+        var details = tap(user, page, "📋 Details");
+        assertThat(details.getText()).contains("Item9").doesNotContain("Item1");
+        assertThat(tap(user, details, "← Back").getReplyMarkup()).isEqualTo(page.getReplyMarkup());
+        var card = click(user, action(page.getReplyMarkup(), "FC:open:"));
+        assertThat(card.getText()).contains("Item9");
+        assertThat(tap(user, card, "← Back").getReplyMarkup()).isEqualTo(page.getReplyMarkup());
+        var personal = tap(user, card, "🔔 Reminders");
+        var custom = tap(user, personal, "✅ 7 days before");
+        String save = action(custom.getReplyMarkup(), "FC:s");
+        click(user + 1, save);
+        assertThat(friendService.getFriends(user)).allMatch(f -> f.getReminderMask() == null);
+        click(user, save);
+        assertThat(friendService.getFriends(user)).filteredOn(f -> f.getReminderMask() != null)
+                .singleElement().satisfies(f -> assertThat(f.getReminderMask()).isEqualTo(11));
+        assertThat(userPreferenceService.reminderMask(user)).isEqualTo(15);
+        tap(user, personal, "↩ Use defaults");
+        assertThat(friendService.getFriends(user)).allMatch(f -> f.getReminderMask() == null);
+        for (String bad : java.util.List.of("FC:s0:-:MORE_SETTINGS", "FC:s65:-:MORE_SETTINGS",
+                "FC:reset:-:MORE_SETTINGS", "FC:open:abc:CONFIRM_REMOVE_xyz", "FC:open:", "FC:open:abc:BV:LIST")) {
+            assertThat(click(user, bad).getText()).isEqualTo(Messages.get(Lang.EN, Messages.SESSION_EXPIRED));
+        }
+    }
+
+    @Test
+    void upcomingButtonsOpenTheRightCardAndDetailsWithoutLosingTheSelectedRange() {
+        long user = 805;
+        var today = LocalDate.now(java.time.ZoneOffset.UTC);
+        friendService.addFriend(user, new Friend("Test", null, today.getMonthValue(), today.getDayOfMonth()));
+        var page = click(user, "UPCOMING_DAYS_7");
+        var card = click(user, action(page.getReplyMarkup(), "FC:open:"));
+        assertThat(card.getText()).contains("Test", "Today");
+        assertThat(tap(user, card, "← Back").getReplyMarkup()).isEqualTo(page.getReplyMarkup());
+        var detail = tap(user, page, "📋 Details");
+        assertThat(detail.getText()).contains("Test");
+        assertThat(tap(user, detail, "← Back").getReplyMarkup()).isEqualTo(page.getReplyMarkup());
+    }
+
     private Update update(long userId, String text) {
         User user = mock(User.class);
         when(user.getId()).thenReturn(userId);

@@ -53,4 +53,13 @@ class ApplicationMetricsSenderTest {
         assertThat(registry.get("festiva.telegram.updates").tags("type", "callback", "status", "error").timer().count()).isEqualTo(1);
         verify(kafka).sendMetrics(update, "ERROR", 40);
     }
+    @Test
+    void optionalTelemetryNeverInspectsPrivateTextOrCallbackPayloads() {
+        Update update = mock(Update.class);
+        when(update.hasCallbackQuery()).thenReturn(true);
+        assertThat(FestivaMetricsSender.buildJson(update, "private", 10))
+                .contains("callback", "OTHER").doesNotContain("private", "userId", "userName");
+        verify(update, never()).getCallbackQuery();
+        verify(update, never()).getMessage();
+    }
 }

@@ -1,5 +1,6 @@
 package com.festiva.friend.workflow;
 
+import com.festiva.friend.entity.Friend;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,9 @@ public class FriendWorkflowSessionService {
     public void clear(long userId) {
         FriendWorkflowSession session = session(userId);
         session.setPendingName(null);
+        session.setDraft(null);
+        session.setDraftToken(null);
+        session.setCardOrigin(null);
         session.setPendingId(null);
         session.setPendingYear(null);
         session.setPendingMonth(null);
@@ -54,6 +58,29 @@ public class FriendWorkflowSessionService {
         cache.invalidate(userId);
         repository.deleteById(userId);
     }
+
+    public String preview(long user, Friend draft) {
+        String token = java.util.UUID.randomUUID().toString();
+        var session = session(user);
+        session.setDraftToken(token);
+        session.setDraft(draft);
+        save(user);
+        return token;
+    }
+
+    public Friend draft(long user, String token) {
+        var session = session(user);
+        return token.equals(session.getDraftToken()) ? session.getDraft() : null;
+    }
+
+    public void startCardInput(long user, String id, String origin) {
+        var session = session(user);
+        session.setPendingId(id);
+        session.setCardOrigin(origin);
+        save(user);
+    }
+
+    public String origin(long user) { return session(user).getCardOrigin(); }
 
     public void setPendingName(long userId, String name) {
         session(userId).setPendingName(name);

@@ -2,9 +2,9 @@ package com.festiva.i18n;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
+import org.springframework.stereotype.Component;
 
 import java.util.Objects;
-import org.springframework.stereotype.Component;
 
 @Component
 @SuppressWarnings("unused")
@@ -243,6 +243,15 @@ public final class Messages {
     public static String get(Lang lang, String key, Object... args) {
         String pattern = Objects.requireNonNullElse(messageSource.getMessage(key, null, key, lang.locale()), key).replace("\\n", "\n");
         return String.format(pattern, args);
+    }
+
+    public static String dayUnit(Lang lang, long days) {
+        long last = days % 10;
+        if (days % 100 < 11 || days % 100 > 14) {
+            if (last == 1) return Messages.get(lang, Messages.STATS_DAY_ONE);
+            if (last >= 2 && last <= 4) return Messages.get(lang, Messages.STATS_DAY_FEW);
+        }
+        return Messages.get(lang, Messages.STATS_DAY_MANY);
     }
 
     /** Russian plural form for age/year words. */

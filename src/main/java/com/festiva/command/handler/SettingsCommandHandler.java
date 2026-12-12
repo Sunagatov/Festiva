@@ -150,6 +150,7 @@ public class SettingsCommandHandler implements CommandHandler {
 
     public static InlineKeyboardMarkup combined(int activeHour, String activeTz, Lang lang, String expandedRegion) {
         List<InlineKeyboardRow> rows = new ArrayList<>(hourKeyboard(activeHour).getKeyboard());
+        rows.addFirst(new InlineKeyboardRow(BirthdayView.button(Messages.get(lang, "all_intervals"), "FC:times:-:MORE_SETTINGS")));
         rows.addAll(tzRegionKeyboard(lang, expandedRegion).getKeyboard());
         if (expandedRegion != null) {
             rows.addAll(tzKeyboard(expandedRegion, activeTz).getKeyboard());

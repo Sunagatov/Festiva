@@ -23,4 +23,9 @@ public class UserPreference {
     private int notifyHour = 9;
     private String timezone = DEFAULT_TIMEZONE;
     private java.time.LocalDate lastNotifiedDate;
+    private Integer reminderMask;
+
+    public UserPreference(long user, Lang lang, int hour, String zone, java.time.LocalDate last) {
+        this(user, lang, hour, zone, last, null);
+    }
 }

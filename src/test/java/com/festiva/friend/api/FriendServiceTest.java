@@ -29,13 +29,12 @@ class FriendServiceTest {
     @Test
     @DisplayName("addFriend when cap reached → throws and does not save")
     void addFriend_whenCapReached_throws() {
-        when(friendRepository.existsByTelegramUserIdAndNormalizedName(1L, "alice")).thenReturn(false);
         when(friendRepository.countByTelegramUserId(1L)).thenReturn((long) FriendService.FRIEND_CAP);
 
         assertThatThrownBy(() -> friendService.addFriend(1L, new Friend("Alice", LocalDate.of(1990, 3, 15))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Friend cap");
 
-        verify(friendRepository, never()).save(any());
+        verify(friendRepository, never()).insert(any(Friend.class));
     }
 }

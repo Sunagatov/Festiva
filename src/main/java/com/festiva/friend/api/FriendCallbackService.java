@@ -1,13 +1,14 @@
 package com.festiva.friend.api;
 
-import com.festiva.command.handler.BirthdayView;
 import com.festiva.bot.CallbackResult;
 import com.festiva.command.MessageBuilder;
+import com.festiva.command.handler.BirthdayView;
 import com.festiva.friend.entity.Friend;
 import com.festiva.friend.handler.DatePickerCallbackHandler;
 import com.festiva.friend.handler.DatePickerKeyboard;
 import com.festiva.friend.handler.EditCallbackHandler;
 import com.festiva.friend.handler.EditFriendCommandHandler;
+import com.festiva.friend.handler.FriendCards;
 import com.festiva.friend.handler.ListCommandHandler;
 import com.festiva.friend.handler.RemoveCommandHandler;
 import com.festiva.friend.workflow.FriendWorkflowSessionService;
@@ -15,8 +16,8 @@ import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.BotState;
 import com.festiva.state.UserStateService;
-import com.festiva.util.HtmlEscaper;
 import com.festiva.user.api.UserDateService;
+import com.festiva.util.HtmlEscaper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -75,6 +76,17 @@ public class FriendCallbackService {
     }
 
     private CallbackResult dispatchDatePicker(String data, long userId, Lang lang) {
+        if (data.startsWith(DatePickerCallbackHandler.RELATIONSHIP_PREFIX)
+                && userStateService.getState(userId) != BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP)
+            return sessionExpired(lang);
+        if (data.startsWith(DatePickerCallbackHandler.EDIT_REL_PREFIX)
+                && userStateService.getState(userId) != BotState.WAITING_FOR_EDIT_RELATIONSHIP)
+            return sessionExpired(lang);
+        if (data.startsWith("DATE_")) {
+            BotState state = userStateService.getState(userId);
+            if (state != BotState.WAITING_FOR_ADD_FRIEND_DATE && state != BotState.WAITING_FOR_EDIT_DATE)
+                return sessionExpired(lang);
+        }
         if (data.startsWith(DatePickerKeyboard.DATE_YEAR_PAGE_PREFIX)) {
             return datePickerHandler.handleYearPage(data, userId, lang);
         }
@@ -164,7 +176,7 @@ public class FriendCallbackService {
 
         var friends = friendService.getFriendsSortedByDayMonth(userId);
         return new CallbackResult(listHandler.buildText(friends, lang, byDate, page, userId),
-                listHandler.keyboard(lang, byDate, page, friends.size()));
+                listHandler.pageKeyboard(lang, byDate, page, friends, 0));
     }
 
     private CallbackResult handleListPage(String data, long userId, Lang lang) {
@@ -177,7 +189,6 @@ public class FriendCallbackService {
         } else {
             log.atDebug()
                     .setMessage("callback_list_page_mode_invalid")
-                    .addKeyValue("data", data)
                     .log();
             return sessionExpired(lang);
         }
@@ -189,7 +200,7 @@ public class FriendCallbackService {
 
         var friends = friendService.getFriendsSortedByDayMonth(userId);
         return new CallbackResult(listHandler.buildText(friends, lang, byDate, page, userId),
-                listHandler.keyboard(lang, byDate, page, friends.size()));
+                listHandler.pageKeyboard(lang, byDate, page, friends, 0));
     }
 
     private Integer parsePageSuffix(String data) {
@@ -198,7 +209,6 @@ public class FriendCallbackService {
             log.atDebug()
                     .setMessage("callback_page_parse_failed")
                     .addKeyValue("reason", "missing_suffix")
-                    .addKeyValue("data", data)
                     .log();
             return null;
         }
@@ -209,7 +219,6 @@ public class FriendCallbackService {
                 log.atDebug()
                         .setMessage("callback_page_parse_failed")
                         .addKeyValue("reason", "negative_page")
-                        .addKeyValue("data", data)
                         .log();
                 return null;
             }
@@ -218,7 +227,6 @@ public class FriendCallbackService {
             log.atDebug()
                     .setMessage("callback_page_parse_failed")
                     .addKeyValue("reason", "number_format")
-                    .addKeyValue("data", data)
                     .log();
             return null;
         }
@@ -241,7 +249,6 @@ public class FriendCallbackService {
         } catch (NumberFormatException e) {
             log.atDebug()
                     .setMessage("callback_remove_page_parse_failed")
-                    .addKeyValue("data", data)
                     .log();
             return sessionExpired(lang);
         }
@@ -264,7 +271,6 @@ public class FriendCallbackService {
         } catch (NumberFormatException e) {
             log.atDebug()
                     .setMessage("callback_edit_page_parse_failed")
-                    .addKeyValue("data", data)
                     .log();
             return sessionExpired(lang);
         }
@@ -281,7 +287,7 @@ public class FriendCallbackService {
         friendWorkflowSessionService.setPendingName(userId, name);
         friendWorkflowSessionService.setPendingId(userId, id);
         userStateService.setState(userId, BotState.WAITING_FOR_REMOVE_CONFIRM);
-        return new CallbackResult(Messages.get(lang, Messages.CONFIRM_REMOVE_ASK, HtmlEscaper.escape(name)), confirmKeyboard(id, lang));
+        return new CallbackResult(Messages.get(lang, Messages.CONFIRM_REMOVE_ASK, HtmlEscaper.escape(name)) + "\n" + formatMonthCardDate(friend, lang), confirmKeyboard(id, lang));
     }
 
     private CallbackResult handleConfirmRemove(long userId, String id, Lang lang) {
@@ -323,7 +329,6 @@ public class FriendCallbackService {
             } catch (NumberFormatException e) {
                 log.atDebug()
                         .setMessage("callback_month_parse_failed")
-                        .addKeyValue("data", data)
                         .log();
                 return new CallbackResult(Messages.get(lang, Messages.MONTH_PARSE_ERROR), null);
             }
@@ -332,8 +337,6 @@ public class FriendCallbackService {
         if (month < 1 || month > 12) {
             log.atDebug()
                     .setMessage("callback_month_invalid")
-                    .addKeyValue("data", data)
-                    .addKeyValue("month", month)
                     .log();
             return new CallbackResult(Messages.get(lang, Messages.MONTH_PARSE_ERROR), null);
         }
@@ -405,7 +408,7 @@ public class FriendCallbackService {
             sb.append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages)).append("\n");
         }
         InlineKeyboardMarkup markup = current.paginate(browse, MONTH_PREFIX + month + "_PAGE_", totalPages);
-        return new CallbackResult(sb.toString(), markup);
+        return new CallbackResult(sb.toString(), FriendCards.buttons(markup, pageFriends, current.data()));
     }
 
     private static String formatMonthCardDate(Friend friend, Lang lang) {

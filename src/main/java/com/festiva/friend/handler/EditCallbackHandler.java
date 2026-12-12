@@ -2,6 +2,7 @@ package com.festiva.friend.handler;
 
 import com.festiva.bot.CallbackResult;
 import com.festiva.command.MessageBuilder;
+import com.festiva.command.handler.BirthdayView;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
 import com.festiva.friend.workflow.FriendWorkflowSessionService;
@@ -74,6 +75,11 @@ public class EditCallbackHandler {
         String id = data.substring(EDIT_PREFIX.length());
         Friend found = friendService.findOwnedFriend(id, userId).orElse(null);
         if (found == null) return new CallbackResult(Messages.get(lang, Messages.SESSION_EXPIRED), null);
+        return menu(found, lang, FriendCards.LIST);
+    }
+
+    CallbackResult menu(Friend found, Lang lang, String origin) {
+        String id = found.getId();
         String name = found.getName();
         String currentDate = found.hasYear()
                 ? found.getBirthDate().format(MessageBuilder.DATE_FORMATTER)
@@ -87,6 +93,11 @@ public class EditCallbackHandler {
                 new InlineKeyboardRow(
                         InlineKeyboardButton.builder().text(Messages.get(lang, Messages.EDIT_FIELD_REL_BTN)).callbackData(EDIT_FIELD_REL + id).build(),
                         InlineKeyboardButton.builder().text(notifyOn ? Messages.get(lang, Messages.EDIT_NOTIFS_ON) : Messages.get(lang, Messages.EDIT_NOTIFS_OFF)).callbackData(EDIT_FIELD_NOTIFY + id).build()),
+                new InlineKeyboardRow(BirthdayView.button(
+                        FriendService.validUsername(found.getTelegramUsername()) ? "@" + found.getTelegramUsername()
+                                : Messages.get(lang, "username"), "FC:user:" + id + ":" + origin),
+                        BirthdayView.button(Messages.get(lang, "card"),
+                                FriendCards.open(found, origin))),
                 MessageBuilder.backToMoreRow(lang)
         )).build();
         String summary = lang == Lang.RU

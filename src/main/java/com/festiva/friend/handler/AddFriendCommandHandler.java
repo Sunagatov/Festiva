@@ -1,21 +1,28 @@
 package com.festiva.friend.handler;
 
+import com.festiva.bot.CallbackResult;
 import com.festiva.command.MessageBuilder;
 import com.festiva.command.StatefulCommandHandler;
 import com.festiva.friend.api.FriendService;
+import com.festiva.friend.entity.Friend;
 import com.festiva.friend.workflow.FriendWorkflowSessionService;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.BotState;
 import com.festiva.state.UserStateService;
-import com.festiva.util.HtmlEscaper;
+import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
+import com.festiva.util.HtmlEscaper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.Update;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 
 import java.util.Set;
+
+import static com.festiva.command.handler.BirthdayView.button;
 
 @Component
 @RequiredArgsConstructor
@@ -23,6 +30,7 @@ import java.util.Set;
 public class AddFriendCommandHandler implements StatefulCommandHandler {
 
     private final FriendService friendService;
+    private final UserDateService dates;
     private final UserStateService userStateService;
     private final FriendWorkflowSessionService friendWorkflowSessionService;
     private final UserPreferenceService userPreferenceService;
@@ -48,6 +56,9 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
         }
 
         userStateService.setState(userId, BotState.WAITING_FOR_ADD_FRIEND_NAME);
+        String input = update.getMessage().getText();
+        if (input != null && input.startsWith("/add ") && !input.substring(5).isBlank())
+            return accept(chatId, userId, lang, input.substring(5).trim());
         return MessageBuilder.html(chatId, Messages.get(lang, Messages.ENTER_NAME));
     }
 
@@ -62,7 +73,31 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.USE_BUTTONS));
         }
 
-        String name = update.getMessage().getText().trim();
+        String input = update.getMessage().getText();
+        return input == null ? MessageBuilder.html(chatId, Messages.get(lang, Messages.ENTER_NAME))
+                : accept(chatId, userId, lang, input.trim());
+    }
+
+    private SendMessage accept(long chatId, long userId, Lang lang, String name) {
+        if (name.matches("(?s).*\\d.*")) {
+            if (name.length() > 180) return MessageBuilder.html(chatId, Messages.get(lang, "quick_invalid"));
+            try {
+                Friend draft = QuickBirthday.parse(name, dates.todayFor(userId));
+                if (draft != null) {
+                    String token = friendWorkflowSessionService.preview(userId, draft);
+                    userStateService.setState(userId, BotState.WAITING_FOR_QUICK_CONFIRM);
+                    String preview = Messages.get(lang, "quick_preview") + "\n\n" + FriendCards.summary(draft, lang);
+                    if (friendService.friendExists(userId, draft.getName()))
+                        preview += "\n" + Messages.get(lang, "namesake");
+                    return MessageBuilder.html(chatId, preview, InlineKeyboardMarkup.builder().keyboard(java.util.List.of(
+                            new InlineKeyboardRow(button(Messages.get(lang, "save"), "QA:save:" + token)),
+                            new InlineKeyboardRow(button(Messages.get(lang, "change"), "QA:edit:" + token),
+                                    button(Messages.get(lang, "cancel_btn"), "QA:cancel:" + token)))).build());
+                }
+            } catch (IllegalArgumentException invalid) {
+                return MessageBuilder.html(chatId, Messages.get(lang, "quick_invalid"));
+            }
+        }
 
         if (name.isBlank()) {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.NAME_EMPTY));
@@ -70,15 +105,40 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
         if (name.length() > 100) {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.NAME_TOO_LONG));
         }
-        if (friendService.friendExists(userId, name)) {
-            return MessageBuilder.html(chatId, Messages.get(lang, Messages.NAME_EXISTS, HtmlEscaper.escape(name)));
-        }
+        String warning = friendService.friendExists(userId, name)
+                ? Messages.get(lang, Messages.NAME_EXISTS, HtmlEscaper.escape(name)) + "\n" + Messages.get(lang, "namesake") + "\n" : "";
 
         friendWorkflowSessionService.setPendingName(userId, name);
         friendWorkflowSessionService.setYearPageOffset(userId, DatePickerKeyboard.DEFAULT_YEAR_OFFSET);
         userStateService.setState(userId, BotState.WAITING_FOR_ADD_FRIEND_DATE);
         return MessageBuilder.html(chatId,
-                Messages.get(lang, Messages.DATE_PICK_YEAR, HtmlEscaper.escape(name)),
+                warning + Messages.get(lang, Messages.DATE_PICK_YEAR, HtmlEscaper.escape(name)),
                 DatePickerKeyboard.yearKeyboard(DatePickerKeyboard.DEFAULT_YEAR_OFFSET, lang));
+    }
+
+    public CallbackResult confirm(String data, long user, Lang lang) {
+        String[] parts = data.split(":", -1);
+        if (parts.length != 3 || userStateService.getState(user) != BotState.WAITING_FOR_QUICK_CONFIRM)
+            return new CallbackResult(Messages.get(lang, Messages.SESSION_EXPIRED), null);
+        Friend draft = friendWorkflowSessionService.draft(user, parts[2]);
+        if (draft == null || !Set.of("edit", "cancel", "save").contains(parts[1]))
+            return new CallbackResult(Messages.get(lang, Messages.SESSION_EXPIRED), null);
+        userStateService.clearState(user);
+        if ("cancel".equals(parts[1])) return new CallbackResult(Messages.get(lang, Messages.CANCEL_ACTIVE), null);
+        if ("edit".equals(parts[1])) {
+            userStateService.setState(user, BotState.WAITING_FOR_ADD_FRIEND_NAME);
+            return new CallbackResult(Messages.get(lang, Messages.ENTER_NAME), null);
+        }
+        if (draft.hasYear() && draft.getBirthDate().isAfter(dates.todayFor(user)))
+            return new CallbackResult(Messages.get(lang, Messages.DATE_FUTURE_ERROR), null);
+        if (friendService.getFriends(user).size() >= FriendService.FRIEND_CAP)
+            return new CallbackResult(Messages.get(lang, Messages.FRIEND_CAP, FriendService.FRIEND_CAP), null);
+        try {
+            friendService.addBirthday(user, draft);
+        } catch (IllegalArgumentException duplicate) {
+            return new CallbackResult(Messages.get(lang, "duplicate_birthday"), MessageBuilder.addAndListMarkup(lang));
+        }
+        return new CallbackResult(Messages.get(lang, "saved") + "\n" + FriendCards.summary(draft, lang),
+                FriendCards.buttons(MessageBuilder.addAndListMarkup(lang), java.util.List.of(draft), FriendCards.LIST));
     }
 }
