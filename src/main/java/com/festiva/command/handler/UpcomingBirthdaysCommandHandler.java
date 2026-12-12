@@ -52,15 +52,18 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
     }
 
     public String buildText(List<Friend> friends, Lang lang, int daysLimit, long userId) {
-        return buildView(friends, lang, daysLimit, userId, 0).text();
+        return buildView(friends, lang, daysLimit, userDateService.todayFor(userId), 0, 0).text();
     }
 
     public View view(long userId, Lang lang, int daysLimit, int requestedPage) {
-        return buildView(friendService.getFriends(userId), lang, daysLimit, userId, requestedPage);
+        return buildView(friendService.getFriends(userId), lang, daysLimit, userDateService.todayFor(userId), requestedPage, 0);
     }
 
-    private View buildView(List<Friend> friends, Lang lang, int daysLimit, long userId, int requestedPage) {
-        LocalDate today = userDateService.todayFor(userId);
+    View filteredView(List<Friend> friends, Lang lang, BirthdayView view, LocalDate today) {
+        return buildView(friends, lang, Integer.parseInt(view.value()), today, view.page(), view.mask());
+    }
+
+    private View buildView(List<Friend> friends, Lang lang, int daysLimit, LocalDate today, int requestedPage, int mask) {
         record Entry(Friend friend, LocalDate next, long days) {}
 
         List<Entry> upcoming = friends.stream()
@@ -72,12 +75,13 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
                 .sorted(Comparator.comparing(Entry::next))
                 .toList();
 
-        if (upcoming.isEmpty()) {
-            return new View(Messages.get(lang, Messages.UPCOMING_NONE, daysLimit), filterKeyboard(lang, daysLimit));
-        }
-
-        int totalPages = (int) Math.ceil((double) upcoming.size() / PAGE_SIZE);
+        int totalPages = Math.ceilDiv(upcoming.size(), PAGE_SIZE);
         int page = Math.max(0, Math.min(requestedPage, totalPages - 1));
+        var view = new BirthdayView(BirthdayView.Screen.UPCOMING, String.valueOf(daysLimit), page, mask);
+        var controls = MessageBuilder.upcomingMarkup(lang, daysLimit, view);
+        if (upcoming.isEmpty()) {
+            return new View(Messages.get(lang, Messages.UPCOMING_NONE, daysLimit), view.controls(lang, controls));
+        }
         int from = page * PAGE_SIZE;
         List<Entry> pageEntries = upcoming.subList(from, Math.min(from + PAGE_SIZE, upcoming.size()));
         StringBuilder sb = new StringBuilder(Messages.get(lang, Messages.UPCOMING_HEADER) + "\n\n");
@@ -102,13 +106,9 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
         if (totalPages > 1) {
             sb.append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages)).append("\n");
         }
-        InlineKeyboardMarkup markup = MessageBuilder.withPagination(
-                filterKeyboard(lang, daysLimit), UPCOMING_PAGE_PREFIX + daysLimit + "_", page, totalPages);
+        InlineKeyboardMarkup markup = view.paginate(view.controls(lang, controls),
+                UPCOMING_PAGE_PREFIX + daysLimit + "_", totalPages);
         return new View(sb.toString(), markup);
-    }
-
-    public InlineKeyboardMarkup filterKeyboard(Lang lang, int activeDays) {
-        return MessageBuilder.upcomingMarkup(lang, activeDays);
     }
 
     private String formatDateLabel(Friend friend, Lang lang) {

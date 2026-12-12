@@ -1,0 +1,52 @@
+package com.festiva.friend.entity;
+
+import com.festiva.i18n.Lang;
+import com.festiva.i18n.Messages;
+
+import java.util.List;
+
+import static com.festiva.friend.entity.Relationship.*;
+
+// Explicit bits are stable across deployments for already-sent filter buttons.
+public enum RelationshipGroup {
+    COUPLE(1, Messages.REL_COUPLE, PARTNER, WIFE, HUSBAND, FIANCE, FIANCEE),
+    FAMILY(2, Messages.REL_FAMILY, MUM, DAD, SISTER, BROTHER, DAUGHTER, SON),
+    RELATIVES(4, Messages.REL_RELATIVES,
+            GRANDMOTHER, GRANDFATHER, AUNT, UNCLE, NEPHEW, NIECE, GRANDSON, GRANDDAUGHTER,
+            GREAT_GRANDMOTHER, GREAT_GRANDFATHER, GREAT_GRANDCHILD, COUSIN, GODMOTHER, GODFATHER, GODSON, GODDAUGHTER,
+            MOTHER_IN_LAW, FATHER_IN_LAW, DAUGHTER_IN_LAW, SON_IN_LAW, STEPMUM, STEPDAD, STEPDAUGHTER, STEPSON),
+    FRIENDS(8, Messages.REL_FRIENDS, FRIEND, BEST_FRIEND, CHILDHOOD_FRIEND, ONLINE_FRIEND, FAMILY_FRIEND,
+            ACQUAINTANCE, NEIGHBOUR, ROOMMATE),
+    WORK(16, Messages.REL_WORK, COLLEAGUE, MANAGER, EMPLOYEE, CLIENT, BUSINESS_PARTNER),
+    STUDY(32, Messages.REL_STUDY, CLASSMATE, UNIVERSITY_FRIEND, TEACHER, STUDENT, MENTOR, COACH, TEAMMATE),
+    PETS(64, Messages.REL_PETS, PET),
+    OTHERS(128, Messages.REL_OTHERS, OTHER),
+    NONE(256, Messages.REL_NONE);
+
+    public final int bit;
+    public final List<Relationship> choices;
+    private final String key;
+
+    RelationshipGroup(int bit, String key, Relationship... choices) {
+        this.bit = bit;
+        this.key = key;
+        this.choices = List.of(choices);
+    }
+
+    public String label(Lang lang) {
+        return Messages.get(lang, key);
+    }
+
+    public String shortLabel(Lang lang) {
+        String text = label(lang);
+        return this == NONE ? text : text.substring(text.indexOf(' ') + 1);
+    }
+
+    public static RelationshipGroup of(Relationship value) {
+        if (value == null) return NONE;
+        for (var group : values()) {
+            if (group.choices.contains(value)) return group;
+        }
+        throw new IllegalStateException("Unmapped relationship");
+    }
+}

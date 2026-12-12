@@ -135,6 +135,10 @@ public class Friend {
     private static final int[][] ZODIAC_ENDS = {{1,19},{2,18},{3,20},{4,19},{5,20},{6,20},{7,22},{8,22},{9,22},{10,22},{11,21},{12,21}};
     private static final String[] ZODIAC_SIGNS = {"♑","♒","♓","♈","♉","♊","♋","♌","♍","♎","♏","♐","♑"};
 
+    public static String zodiacForMonthStart(int month) {
+        return ZODIAC_SIGNS[month - 1];
+    }
+
     public String getZodiac() {
         int m = birthMonth;
         int d = birthDay;
