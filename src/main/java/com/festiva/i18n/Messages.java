@@ -12,6 +12,13 @@ public final class Messages {
 
     public static final String RELATIONSHIP_PICK      = "relationship_pick";
     public static final String RELATIONSHIP_SKIP      = "relationship_skip";
+    public static final String REL_COUPLE             = "rel_couple";
+    public static final String REL_FAMILY             = "rel_family";
+    public static final String REL_RELATIVES          = "rel_relatives";
+    public static final String REL_FRIENDS            = "rel_friends";
+    public static final String REL_WORK               = "rel_work";
+    public static final String REL_STUDY              = "rel_study";
+    public static final String REL_BACK               = "rel_back";
     public static final String CONFIRM_YES            = "confirm_yes";
     public static final String CONFIRM_NO             = "confirm_no";
     public static final String EDIT_FIELD_NAME_BTN    = "edit_field_name_btn";

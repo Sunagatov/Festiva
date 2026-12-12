@@ -19,7 +19,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
+
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.function.Function;
 import java.util.List;
 import java.util.Optional;
 
@@ -347,31 +351,102 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
     void expandedAddAndEditPickersExposeEveryRelationshipWithValidCallbacks(Lang lang) {
         when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ADD_FRIEND_DATE);
         CallbackResult addPicker = handler.handleDayPick(DatePickerKeyboard.DATE_DAY_PREFIX + "15", 1L, lang);
-        assertRelationshipButtons(addPicker, lang, DatePickerCallbackHandler.RELATIONSHIP_PREFIX);
+        when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP);
+        when(friendWorkflowSessionService.getPendingDay(1L)).thenReturn(15);
+        assertRelationshipButtons(addPicker, lang, DatePickerCallbackHandler.RELATIONSHIP_PREFIX,
+                data -> handler.handleRelationship(data, 1L, lang));
 
         Friend friend = new Friend("Alice", LocalDate.of(1990, 3, 15));
         when(friendService.findOwnedFriend("id-alice", 1L)).thenReturn(Optional.of(friend));
         CallbackResult editPicker = handler.handleEditFieldRel(EditCallbackHandler.EDIT_FIELD_REL + "id-alice", 1L, lang);
-        assertRelationshipButtons(editPicker, lang, DatePickerCallbackHandler.EDIT_REL_PREFIX);
+        when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_EDIT_RELATIONSHIP);
+        when(friendWorkflowSessionService.getPendingId(1L)).thenReturn("id-alice");
+        assertRelationshipButtons(editPicker, lang, DatePickerCallbackHandler.EDIT_REL_PREFIX,
+                data -> handler.handleEditRelationship(data, 1L, lang));
+        verify(friendService).findOwnedFriend("id-alice", 1L);
+        verifyNoMoreInteractions(friendService);
+        verify(userStateService, never()).clearState(anyLong());
     }
 
-    private void assertRelationshipButtons(CallbackResult result, Lang lang, String prefix) {
-        var buttons = result.markup.getKeyboard().stream().flatMap(List::stream).toList();
-        assertThat(buttons).hasSize(Relationship.values().length + 1);
-        assertThat(buttons).hasSizeLessThanOrEqualTo(100);
-        assertThat(buttons).extracting(button -> button.getCallbackData()).doesNotHaveDuplicates();
+    private void assertRelationshipButtons(CallbackResult home, Lang lang, String prefix,
+                                           Function<String, CallbackResult> tap) {
+        var roots = checkedButtons(home, prefix);
+        assertThat(home.markup.getKeyboard()).extracting(List::size).containsExactly(2, 2, 2, 2, 1);
+        assertThat(roots).extracting(InlineKeyboardButton::getText).containsExactlyElementsOf(lang == Lang.EN
+                ? List.of("❤️ Couple", "👨‍👩‍👧 Family", "🌳 Relatives", "👫 Friends", "💼 Work",
+                        "🎓 Study & sport", "🐾 Pet", "👤 Other", "⏭ Skip")
+                : List.of("❤️ Пара", "👨‍👩‍👧 Семья", "🌳 Родственники", "👫 Друзья", "💼 Работа",
+                        "🎓 Учёба и спорт", "🐾 Питомец", "👤 Другое", "⏭ Пропустить"));
+        assertThat(roots.getLast().getCallbackData()).isEqualTo(prefix + "SKIP");
+        var choices = new ArrayList<>(roots.subList(6, 8));
+        for (var category : roots.subList(0, 6)) {
+            var current = tap.apply(category.getCallbackData());
+            int pages = category.getText().startsWith("🌳") ? 3 : 1;
+            CallbackResult previous = null;
+            for (int page = 1; page <= pages; page++) {
+                assertThat(current.text).startsWith(category.getText()).contains("Alice", "/cancel");
+                if (pages > 1) assertThat(current.text).contains(page + " / " + pages);
+                var buttons = checkedButtons(current, prefix);
+                var leaves = buttons.stream().filter(b -> !b.getCallbackData().startsWith(prefix + "NAV:")).toList();
+                assertThat(leaves).hasSizeBetween(1, 8);
+                choices.addAll(leaves);
+                assertThat(buttons.getLast().getText()).isEqualTo(lang == Lang.EN
+                        ? "← Back to categories" : "← Назад к категориям");
+                var back = tap.apply(buttons.getLast().getCallbackData());
+                assertThat(back.markup).isEqualTo(home.markup);
+                assertThat(back.text).isEqualTo(home.text);
+                var prev = buttons.stream().filter(b -> b.getText().equals("◀️")).findFirst();
+                var next = buttons.stream().filter(b -> b.getText().equals("▶️")).findFirst();
+                assertThat(prev.isPresent()).isEqualTo(page > 1);
+                assertThat(next.isPresent()).isEqualTo(page < pages);
+                if (previous != null) {
+                    assertThat(tap.apply(prev.orElseThrow().getCallbackData()).markup).isEqualTo(previous.markup);
+                }
+                previous = current;
+                if (page < pages) current = tap.apply(next.orElseThrow().getCallbackData());
+            }
+        }
+        assertThat(choices).hasSize(Relationship.values().length);
         for (Relationship relationship : Relationship.values()) {
-            assertThat(buttons).anySatisfy(button -> {
+            assertThat(choices).anySatisfy(button -> {
                 assertThat(button.getText()).isEqualTo(relationship.label(lang));
                 assertThat(button.getCallbackData()).isEqualTo(prefix + relationship.name());
             });
         }
-        assertThat(buttons.getLast().getCallbackData()).isEqualTo(prefix + "SKIP");
-        assertThat(buttons).allSatisfy(button -> {
-            assertThat(button.getCallbackData().getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
-                    .isBetween(1, 64);
-            assertThat(button.getCallbackData()).doesNotContain("EX_PARTNER");
-        });
+    }
+
+    private List<InlineKeyboardButton> checkedButtons(CallbackResult result, String prefix) {
+        var rows = result.markup.getKeyboard();
+        assertThat(rows).hasSizeLessThanOrEqualTo(10);
+        for (var row : rows) {
+            assertThat(row).hasSizeBetween(1, 2);
+            for (var button : row) {
+                var data = button.getCallbackData();
+                assertThat(data).startsWith(prefix);
+                assertThat(data.getBytes(java.nio.charset.StandardCharsets.UTF_8).length).isBetween(1, 64);
+                String text = button.getText();
+                if (!data.startsWith(prefix + "NAV:") && text.codePointCount(0, text.length()) > 12) {
+                    assertThat(row).hasSize(1);
+                }
+            }
+        }
+        return rows.stream().flatMap(List::stream).toList();
+    }
+
+    @Test
+    void invalidOrExpiredNavigationDoesNotSaveOrClearEitherForm() {
+        when(friendWorkflowSessionService.getPendingDay(1L)).thenReturn(15);
+        when(friendWorkflowSessionService.getPendingId(1L)).thenReturn("id-alice");
+        when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP);
+        String expired = Messages.get(Lang.EN, Messages.SESSION_EXPIRED);
+        for (String route : List.of("", "FRIENDS:2", "UNKNOWN:1", "RELATIVES:0", "RELATIVES:4", "HOME:1")) {
+            assertThat(handler.handleRelationship("RELATIONSHIP_NAV:" + route, 1L, Lang.EN).text).isEqualTo(expired);
+        }
+        assertThat(handler.handleEditRelationship("EDIT_REL_NAV:HOME", 1L, Lang.EN).text).isEqualTo(expired);
+        when(userStateService.getState(1L)).thenReturn(BotState.IDLE);
+        assertThat(handler.handleRelationship("RELATIONSHIP_NAV:HOME", 1L, Lang.EN).text).isEqualTo(expired);
+        verifyNoInteractions(friendService);
+        verify(userStateService, never()).clearState(anyLong());
     }
 
     @org.junit.jupiter.params.ParameterizedTest
