@@ -10,8 +10,8 @@ import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.BotState;
 import com.festiva.state.UserStateService;
-import com.festiva.util.HtmlEscaper;
 import com.festiva.user.api.UserPreferenceService;
+import com.festiva.util.HtmlEscaper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
@@ -33,6 +33,7 @@ public class EditFriendCommandHandler implements StatefulCommandHandler {
     public static final int PAGE_SIZE = 10;
 
     private final FriendService friendService;
+    private final FriendCardHandler cards;
     private final UserStateService userStateService;
     private final FriendWorkflowSessionService friendWorkflowSessionService;
     private final UserPreferenceService userPreferenceService;
@@ -41,7 +42,7 @@ public class EditFriendCommandHandler implements StatefulCommandHandler {
     public String command() { return "/edit"; }
 
     @Override
-    public Set<BotState> handledStates() { return Set.of(BotState.WAITING_FOR_EDIT_NAME); }
+    public Set<BotState> handledStates() { return Set.of(BotState.WAITING_FOR_EDIT_NAME, BotState.WAITING_FOR_NOTE, BotState.WAITING_FOR_USERNAME); }
 
     @Override
     public SendMessage handle(Update update) {
@@ -94,6 +95,9 @@ public class EditFriendCommandHandler implements StatefulCommandHandler {
         long chatId = update.getMessage().getChatId();
         long userId = update.getMessage().getFrom().getId();
         Lang lang = userPreferenceService.getLanguage(userId);
+        BotState state = userStateService.getState(userId);
+        if (state == BotState.WAITING_FOR_USERNAME || state == BotState.WAITING_FOR_NOTE)
+            return cards.input(userId, lang, update.getMessage().getText(), state);
         String newName = update.getMessage().getText().trim();
         String id = friendWorkflowSessionService.getPendingId(userId);
         String oldName = friendWorkflowSessionService.getPendingName(userId);

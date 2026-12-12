@@ -65,7 +65,7 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
                     .withZoneSameInstant(ZoneId.of("UTC")), "scheduled");
         }
 
-        verify(notificationSender, never()).send(eq(1L), anyString());
+        verify(notificationSender, never()).send(eq(1L), anyString(), org.mockito.ArgumentMatchers.any());
         verify(userPreferenceService, never()).markLastNotifiedDate(1L, today);
     }
 
@@ -77,11 +77,11 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         when(userPreferenceService.findByUserIds(users)).thenReturn(Map.of());
         when(friendService.getFriendsByUserIds(users))
                 .thenReturn(Map.of(1L, List.of(friend("Startup reminder", today.minusYears(25)))));
-        when(notificationSender.send(eq(1L), anyString())).thenReturn(true);
+        when(notificationSender.send(eq(1L), anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
 
         reminder.checkBirthdaysForHour(today.atTime(9, 30).atZone(ZoneId.of("UTC")), "startup");
 
-        verify(notificationSender).send(eq(1L), contains("Startup reminder"));
+        verify(notificationSender).send(eq(1L), contains("Startup reminder"), org.mockito.ArgumentMatchers.any());
         verify(userPreferenceService).markLastNotifiedDate(1L, today);
     }
 
@@ -97,12 +97,12 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
                 .thenReturn(Map.of(1L, new UserPreference(1L, Lang.EN, 9, timezone, null)));
         when(friendService.getFriendsByUserIds(users))
                 .thenReturn(Map.of(1L, List.of(friend("Local reminder", today.minusYears(25)))));
-        when(notificationSender.send(eq(1L), anyString())).thenReturn(true);
+        when(notificationSender.send(eq(1L), anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
 
         reminder.checkBirthdaysForHour(today.atTime(9, 0).atZone(ZoneId.of(timezone))
                 .withZoneSameInstant(ZoneId.of("UTC")), "scheduled");
 
-        verify(notificationSender).send(eq(1L), contains("Local reminder"));
+        verify(notificationSender).send(eq(1L), contains("Local reminder"), org.mockito.ArgumentMatchers.any());
         verify(userPreferenceService).markLastNotifiedDate(1L, today);
     }
 
@@ -119,11 +119,11 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         when(userPreferenceService.findByUserIds(List.of(userId))).thenReturn(Map.of(userId, preference));
         when(friendService.getFriendsByUserIds(List.of(userId))).thenReturn(Map.of(userId, List.of(leapDayFriend)));
         when(notificationSender.send(org.mockito.ArgumentMatchers.eq(userId),
-                org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
 
         reminder.checkBirthdaysForHour(utcNow);
 
-        verify(notificationSender).send(org.mockito.ArgumentMatchers.eq(userId), contains("Leap"));
+        verify(notificationSender).send(org.mockito.ArgumentMatchers.eq(userId), contains("Leap"), org.mockito.ArgumentMatchers.any());
         verify(userPreferenceService).markLastNotifiedDate(userId, observedBirthday);
     }
 
@@ -140,13 +140,13 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         when(userPreferenceService.findByUserIds(users)).thenReturn(Map.of());
         when(friendService.getFriendsByUserIds(users))
                 .thenReturn(Map.of(blockedUser, List.of(first, second), otherUser, List.of(second)));
-        when(notificationSender.send(eq(blockedUser), anyString()))
+        when(notificationSender.send(eq(blockedUser), anyString(), org.mockito.ArgumentMatchers.any()))
                 .thenThrow(new NotificationSender.RecipientUnavailableException());
-        when(notificationSender.send(eq(otherUser), anyString())).thenReturn(true);
+        when(notificationSender.send(eq(otherUser), anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
 
         reminder.checkBirthdaysForHour(utcNow);
 
-        verify(notificationSender).send(eq(blockedUser), anyString());
+        verify(notificationSender).send(eq(blockedUser), anyString(), org.mockito.ArgumentMatchers.any());
         verify(userPreferenceService, never()).markLastNotifiedDate(blockedUser, today);
         verify(userPreferenceService).markLastNotifiedDate(otherUser, today);
         verify(reminderMetrics).recordUnavailableRecipient();
@@ -161,13 +161,13 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         when(friendService.getAllUserIds()).thenReturn(users);
         when(userPreferenceService.findByUserIds(users)).thenReturn(Map.of());
         when(friendService.getFriendsByUserIds(users)).thenReturn(Map.of(1L, List.of(friend), 2L, List.of(friend)));
-        when(notificationSender.send(org.mockito.ArgumentMatchers.anyLong(), anyString())).thenReturn(true);
+        when(notificationSender.send(org.mockito.ArgumentMatchers.anyLong(), anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         doThrow(new IllegalStateException("Synthetic persistence failure"))
                 .when(userPreferenceService).markLastNotifiedDate(1L, today);
 
         assertDoesNotThrow(() -> reminder.checkBirthdaysForHour(today.atTime(9, 0).atZone(ZoneId.of("UTC"))));
 
-        verify(notificationSender).send(eq(2L), contains("Reminder"));
+        verify(notificationSender).send(eq(2L), contains("Reminder"), org.mockito.ArgumentMatchers.any());
         verify(userPreferenceService).markLastNotifiedDate(2L, today);
         verify(reminderMetrics).complete(null, false, 2, 0);
     }

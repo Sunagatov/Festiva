@@ -5,13 +5,14 @@ import com.festiva.command.StatefulCommandHandler;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
 import com.festiva.friend.entity.Relationship;
+import com.festiva.friend.handler.FriendCards;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.BotState;
 import com.festiva.state.UserStateService;
-import com.festiva.util.HtmlEscaper;
 import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
+import com.festiva.util.HtmlEscaper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
@@ -83,6 +84,10 @@ public class SearchCommandHandler implements StatefulCommandHandler {
     }
 
     public View view(long userId, Lang lang, String rawQuery, int requestedPage) {
+        return view(userId, lang, rawQuery, requestedPage, false);
+    }
+
+    public View view(long userId, Lang lang, String rawQuery, int requestedPage, boolean detailed) {
         if (rawQuery == null || rawQuery.isBlank()) {
             return null;
         }
@@ -136,7 +141,11 @@ public class SearchCommandHandler implements StatefulCommandHandler {
         sb.append("\n").append(Messages.get(lang, Messages.SEARCH_RESULTS_HINT));
         InlineKeyboardMarkup markup = MessageBuilder.withPagination(
                 MessageBuilder.searchResultsMarkup(lang), SEARCH_PAGE_PREFIX, page, totalPages);
-        return new View(sb.toString(), markup);
+        if (detailed) return new View(sb.toString(), FriendCards.back(SEARCH_PAGE_PREFIX + page, lang));
+        var pageFriends = pageMatches;
+        String text = FriendCards.headline(Messages.get(lang, Messages.SEARCH_RESULTS, HtmlEscaper.escape(rawQuery)),
+                pageFriends, lang, page, totalPages, sb.toString());
+        return new View(text, FriendCards.overview(markup, pageFriends, SEARCH_PAGE_PREFIX + page, lang));
     }
 
     private List<Friend> findMatches(long userId, String query) {

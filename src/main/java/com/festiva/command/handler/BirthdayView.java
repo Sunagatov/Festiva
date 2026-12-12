@@ -42,7 +42,7 @@ public record BirthdayView(Screen screen, String value, int page, int mask) {
         return PREFIX + screen + ":" + value + ":" + page + ":" + mask;
     }
 
-    static BirthdayView parse(String[] parts) {
+    public static BirthdayView parse(String[] parts) {
         if (parts.length != 5 && parts.length != 6) throw new IllegalArgumentException();
         return new BirthdayView(Screen.valueOf(parts[1]), parts[2], Integer.parseInt(parts[3]), Integer.parseInt(parts[4]));
     }

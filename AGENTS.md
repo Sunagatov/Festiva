@@ -49,7 +49,7 @@ Avoid `target/`, generated outputs, and unrelated handlers.
 - Virtual threads are enabled.
 - Bot supports English and Russian.
 - `Friend` may have a known year or unknown year.
-- Duplicate friend names are prevented per user by normalized name.
+- Interactive adds allow distinct birthdays for namesakes. Imports still deduplicate by name.
 - Reminder scheduler scans every 15 minutes in UTC and applies user timezone, notify hour,
   and `lastNotifiedDate`.
 

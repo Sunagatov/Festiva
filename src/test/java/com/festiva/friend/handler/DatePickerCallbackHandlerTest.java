@@ -297,7 +297,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
         CallbackResult result = handler.handleRelationship(
                 DatePickerCallbackHandler.RELATIONSHIP_PREFIX + "FRIEND", 1L, Lang.EN);
 
-        verify(friendService).addFriend(eq(1L), argThat(f ->
+        verify(friendService).addBirthday(eq(1L), argThat(f ->
                 "Alice".equals(f.getName()) && f.getRelationship() == Relationship.FRIEND));
         verify(userStateService).clearState(1L);
         assertThat(result.text).isEqualTo("""
@@ -315,7 +315,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
 
         handler.handleRelationship(DatePickerCallbackHandler.RELATIONSHIP_PREFIX + "SKIP", 1L, Lang.EN);
 
-        verify(friendService).addFriend(eq(1L), argThat(f -> f.getRelationship() == null));
+        verify(friendService).addBirthday(eq(1L), argThat(f -> f.getRelationship() == null));
     }
 
     @Test
@@ -458,7 +458,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
         for (Relationship relationship : Relationship.values()) {
             CallbackResult added = handler.handleRelationship(
                     DatePickerCallbackHandler.RELATIONSHIP_PREFIX + relationship.name(), 1L, lang);
-            verify(friendService).addFriend(eq(1L), argThat(friend -> friend.getRelationship() == relationship));
+            verify(friendService).addBirthday(eq(1L), argThat(friend -> friend.getRelationship() == relationship));
             String label = relationship.label(lang);
             assertThat(added.text).contains(label.substring(label.indexOf(' ') + 1));
 

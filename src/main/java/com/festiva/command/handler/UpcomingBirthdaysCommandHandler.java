@@ -5,12 +5,13 @@ import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
 import com.festiva.friend.entity.Relationship;
+import com.festiva.friend.handler.FriendCards;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.UserStateService;
-import com.festiva.util.HtmlEscaper;
 import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
+import com.festiva.util.HtmlEscaper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
@@ -59,11 +60,12 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
         return buildView(friendService.getFriends(userId), lang, daysLimit, userDateService.todayFor(userId), requestedPage, 0);
     }
 
-    View filteredView(List<Friend> friends, Lang lang, BirthdayView view, LocalDate today) {
-        return buildView(friends, lang, Integer.parseInt(view.value()), today, view.page(), view.mask());
+    private View buildView(List<Friend> friends, Lang lang, int daysLimit, LocalDate today, int requestedPage, int mask) {
+        return buildView(friends, lang, daysLimit, today, requestedPage, mask, false);
     }
 
-    private View buildView(List<Friend> friends, Lang lang, int daysLimit, LocalDate today, int requestedPage, int mask) {
+    View buildView(List<Friend> friends, Lang lang, int daysLimit, LocalDate today, int requestedPage, int mask,
+                   boolean detailed) {
         record Entry(Friend friend, LocalDate next, long days) {}
 
         List<Entry> upcoming = friends.stream()
@@ -108,7 +110,11 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
         }
         InlineKeyboardMarkup markup = view.paginate(view.controls(lang, controls),
                 UPCOMING_PAGE_PREFIX + daysLimit + "_", totalPages);
-        return new View(sb.toString(), markup);
+        if (detailed) return new View(sb.toString(), FriendCards.back(view.data(), lang));
+        var pageFriends = pageEntries.stream().map(Entry::friend).toList();
+        String text = FriendCards.headline(Messages.get(lang, Messages.UPCOMING_HEADER),
+                pageFriends, lang, page, totalPages, sb.toString());
+        return new View(text, FriendCards.overview(markup, pageFriends, view.data(), lang));
     }
 
     private String formatDateLabel(Friend friend, Lang lang) {

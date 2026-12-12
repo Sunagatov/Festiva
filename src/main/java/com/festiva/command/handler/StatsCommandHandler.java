@@ -2,17 +2,17 @@ package com.festiva.command.handler;
 
 import com.festiva.bot.CallbackResult;
 import com.festiva.command.CommandHandler;
-import com.festiva.friend.entity.Relationship;
-import com.festiva.friend.entity.RelationshipGroup;
 import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
+import com.festiva.friend.entity.Relationship;
+import com.festiva.friend.entity.RelationshipGroup;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.UserStateService;
-import com.festiva.util.HtmlEscaper;
 import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
+import com.festiva.util.HtmlEscaper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
@@ -21,12 +21,12 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.format.TextStyle;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.StringJoiner;
 
 @Component
@@ -149,17 +149,8 @@ public class StatsCommandHandler implements CommandHandler {
                     String name = HtmlEscaper.escape(e.friend().getName());
                     if (e.days() == 0) return Messages.get(lang, Messages.STATS_NEXT_TODAY, name);
                     if (e.days() == 1) return Messages.get(lang, Messages.STATS_NEXT_TOMORROW, name);
-                    return Messages.get(lang, Messages.STATS_NEXT_IN_DAYS, name, e.days(), dayUnit(lang, e.days()));
+                    return Messages.get(lang, Messages.STATS_NEXT_IN_DAYS, name, e.days(), Messages.dayUnit(lang, e.days()));
                 })
                 .orElse(Messages.get(lang, Messages.STATS_NEXT_NONE));
-    }
-
-    private String dayUnit(Lang lang, long days) {
-        long last = days % 10;
-        if (days % 100 < 11 || days % 100 > 14) {
-            if (last == 1) return Messages.get(lang, Messages.STATS_DAY_ONE);
-            if (last >= 2 && last <= 4) return Messages.get(lang, Messages.STATS_DAY_FEW);
-        }
-        return Messages.get(lang, Messages.STATS_DAY_MANY);
     }
 }

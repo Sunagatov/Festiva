@@ -18,14 +18,32 @@ user's local date/hour comes from the stored timezone. Missing preferences use
 Invalid/out-of-range hours fall back to 9. A malformed timezone skips that user,
 logs `birthday_reminder_timezone_invalid` and makes the run unsuccessful.
 
-A scheduled send is eligible only at minute zero of the configured local hour
+A regular scheduled send is eligible only at minute zero of the configured local hour
 and when `lastNotifiedDate` differs from the current local date. The other
 quarter-hour ticks do not retry or resend within that hour. An enabled startup
 scan retains its existing catch-up window anywhere within the selected hour.
-Enabled friends are considered for birthdays exactly today, tomorrow or seven days away. Leap-day
+The default intervals are the birthday, one day before and seven days before.
+The owner's interval selection replaces these defaults. A personal selection
+replaces the owner's choice. Muting still takes precedence. Three days and one
+calendar month are optional. Subtract the month from the observed birthday and
+clamp to the last valid day, so a 31 March birthday has its month reminder on
+28 February in a non-leap year. Leap-day
 birthdays are observed on 28 February in non-leap years. Unknown-year birthdays
 do not acquire an invented age. Message templates support English and Russian;
 friend names are HTML-escaped and the bot link uses its public username.
+
+## One same-day follow-up
+
+An accepted birthday reminder offers an explicit snooze. The bot shows exact
+local times on the next quarter-hour at least one or three hours away, plus
+18:00 if still ahead. Only times on the same local day are offered. Choosing a
+time writes one pending follow-up on the accepted day-of occurrence. Marking
+congratulations complete can cancel it before dispatch. A scheduled tick at or
+after the target checks the current birthday, enabled flag and day-of interval.
+Only one worker can take the request. The follow-up uses the same journal with a
+fixed `:snooze` suffix and never moves the regular daily marker. An interrupted
+dispatch needs private reconciliation. Do not create another identity or replay
+the delivery. Restore the journal along with friends and user preferences.
 
 ## Delivery, retry and completion
 

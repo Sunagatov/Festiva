@@ -10,8 +10,8 @@ import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.BotState;
 import com.festiva.state.UserStateService;
-import com.festiva.util.HtmlEscaper;
 import com.festiva.user.api.UserDateService;
+import com.festiva.util.HtmlEscaper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -123,10 +123,6 @@ public class DatePickerCallbackHandler {
             } catch (java.time.DateTimeException e) {
                 log.atDebug()
                         .setMessage("callback_date_invalid")
-                        .addKeyValue("userId", userId)
-                        .addKeyValue("year", year)
-                        .addKeyValue("month", month)
-                        .addKeyValue("day", day)
                         .log();
                 return new CallbackResult(Messages.get(lang, Messages.DATE_FUTURE_ERROR),
                         DatePickerKeyboard.dayKeyboard(year, month, lang));
@@ -139,9 +135,6 @@ public class DatePickerCallbackHandler {
             } catch (java.time.DateTimeException e) {
                 log.atDebug()
                         .setMessage("callback_month_day_invalid")
-                        .addKeyValue("userId", userId)
-                        .addKeyValue("month", month)
-                        .addKeyValue("day", day)
                         .log();
                 return new CallbackResult(Messages.get(lang, Messages.DATE_FUTURE_ERROR),
                         DatePickerKeyboard.dayKeyboard(2000, month, lang));
@@ -158,15 +151,13 @@ public class DatePickerCallbackHandler {
             } catch (IllegalArgumentException e) {
                 log.atDebug()
                         .setMessage("callback_date_edit_rejected")
-                        .addKeyValue("userId", userId)
-                        .addKeyValue("friendId", id)
                         .addKeyValue("hasYear", year != null)
                         .log();
-                return new CallbackResult(Messages.get(lang, Messages.DATE_FUTURE_ERROR),
+                return new CallbackResult(Messages.get(lang, "duplicate_birthday"),
                         DatePickerKeyboard.dayKeyboard(year != null ? year : 2000, month, lang));
             }
 
-        userStateService.clearState(userId);
+            userStateService.clearState(userId);
             return new CallbackResult(Messages.get(lang, Messages.EDIT_DATE_DONE, HtmlEscaper.escape(name)), MessageBuilder.editAndListMarkup(lang));
         }
 
@@ -252,8 +243,6 @@ public class DatePickerCallbackHandler {
             } catch (IllegalArgumentException e) {
                 log.atDebug()
                         .setMessage("callback_relationship_invalid")
-                        .addKeyValue("userId", userId)
-                        .addKeyValue("value", value)
                         .log();
                 return sessionExpired(lang);
             }
@@ -265,11 +254,12 @@ public class DatePickerCallbackHandler {
         }
 
         try {
-            friendService.addFriend(userId, new Friend(name, year, month, day, rel));
+            Friend added = new Friend(name, year, month, day, rel);
+            friendService.addBirthday(userId, added);
         } catch (IllegalArgumentException e) {
             userStateService.clearState(userId);
             String text = friendService.friendExists(userId, name)
-                    ? Messages.get(lang, Messages.NAME_EXISTS, HtmlEscaper.escape(name))
+                    ? Messages.get(lang, "duplicate_birthday")
                     : Messages.get(lang, Messages.SESSION_EXPIRED);
             return new CallbackResult(text, null);
         }
@@ -314,8 +304,6 @@ public class DatePickerCallbackHandler {
             } catch (IllegalArgumentException e) {
                 log.atDebug()
                         .setMessage("callback_edit_relationship_invalid")
-                        .addKeyValue("userId", userId)
-                        .addKeyValue("value", value)
                         .log();
                 return sessionExpired(lang);
             }
@@ -332,7 +320,6 @@ public class DatePickerCallbackHandler {
         } catch (NumberFormatException e) {
             log.atDebug()
                     .setMessage(logKey)
-                    .addKeyValue("data", data)
                     .log();
             return null;
         }

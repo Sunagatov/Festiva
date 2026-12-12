@@ -52,13 +52,13 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
 
     @Test void partialFailureThenRestartDoesNotResendAcceptedOrAmbiguousOccurrence() {
         when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(friend("a"), friend("b"))));
-        when(sender.send(anyLong(), anyString())).thenReturn(true).thenReturn(false);
+        when(sender.send(anyLong(), anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(true).thenReturn(false);
         scan();
         assertThat(mongo.getCollection("reminder_occurrences").countDocuments()).isEqualTo(2);
         assertThat(evidence().get("unresolvedReminders")).isEqualTo(1L);
         reminder = new BirthdayReminder(friends, sender, prefs, new ReminderMetrics(meters), new ReminderJournal(mongo));
         scan();
-        verify(sender, times(2)).send(anyLong(), anyString());
+        verify(sender, times(2)).send(anyLong(), anyString(), org.mockito.ArgumentMatchers.any());
         assertThat(evidence().get("scanSuccess")).isEqualTo(false);
         assertThat(evidence().toString()).doesNotContain("Private", "fixture_bot", "localDate", "zone", "friend");
     }
@@ -99,26 +99,26 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
         scan(); verifyNoInteractions(sender);
         assertThat(evidence().get("scanSuccess")).isEqualTo(false);
         when(prefs.findByUserIds(anyList())).thenReturn(Map.of());
-        when(sender.send(anyLong(), anyString())).thenThrow(new RuntimeException("private provider response"));
-        scan(); scan(); verify(sender, times(1)).send(anyLong(), anyString());
+        when(sender.send(anyLong(), anyString(), org.mockito.ArgumentMatchers.any())).thenThrow(new RuntimeException("private provider response"));
+        scan(); scan(); verify(sender, times(1)).send(anyLong(), anyString(), org.mockito.ArgumentMatchers.any());
         assertThat(evidence().get("unresolvedReminders")).isEqualTo(1L);
     }
     @Test void localDatesAndFallBackOverlapShareOneOccurrence() {
         Friend f = friend("dst"); f.setBirthMonth(10); f.setBirthDay(25);
         when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(f)));
         when(prefs.findByUserIds(anyList())).thenReturn(Map.of(1L, new UserPreference(1, Lang.EN, 1, "Europe/London", null)));
-        when(sender.send(anyLong(), anyString())).thenReturn(true);
+        when(sender.send(anyLong(), anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         // Both 01:00 instants on the autumn overlap represent the same user-local reminder occurrence.
         for (int hour : new int[]{0,1}) reminder.checkBirthdaysForHour(
                 ZonedDateTime.of(2026,10,25,hour,0,0,0,ZoneOffset.UTC), "scheduled");
-        verify(sender, times(1)).send(anyLong(), anyString());
+        verify(sender, times(1)).send(anyLong(), anyString(), org.mockito.ArgumentMatchers.any());
         Document d = mongo.getCollection("reminder_decisions").find().first();
         assertThat(d.getString("localDate")).isEqualTo("2026-10-25");
         assertThat(d.getString("zone")).isEqualTo("Europe/London");
     }
     @Test void missingOccurrenceIsUnknownEvidenceEvenAfterPreviouslyAcceptedSend() {
         when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L,List.of(friend("a"))));
-        when(sender.send(anyLong(),anyString())).thenReturn(true);
+        when(sender.send(anyLong(),anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         scan();
         mongo.getCollection("reminder_occurrences").deleteMany(new Document());
         assertThat(evidence()).containsEntry("scanSuccess",true).containsEntry("missingReminders",1L);
@@ -149,23 +149,155 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
         assertThat(evidence()).containsEntry("unresolvedReminders",0L).containsEntry("scanCoverageGaps",0L);
     }
     @Test void restoreOpensBirthdayDataAndPreservesDeduplicationWithoutStartingABot() throws Exception {
-        Friend f = friend("restore"); mongo.save(f);
+        Friend f = friend("restore");
+        f.setReminderMask(ReminderInterval.TODAY.bit);
+        f.setNote("Synthetic note");
+        mongo.save(f);
         mongo.save(new UserPreference(1, Lang.EN, 9, "UTC", null));
         for (String name : List.of("user_sessions", "friend_workflow_sessions", "pending_imports", "festiva_ai_usage"))
             mongo.getCollection(name).insertOne(new Document("_id", "fixture").append("fixture", true));
         String scan = journal.start("scheduled", Instant.now());
         String occurrence = journal.decision(scan,1,f,date,"UTC","EXPECTED");
         assertThat(journal.claim(occurrence)).isTrue(); journal.outcome(occurrence,"ACCEPTED");
+        assertThat(journal.snooze(occurrence, date.atTime(12, 0).toInstant(ZoneOffset.UTC))).isTrue();
         assertThat(db.execInContainer("mongodump", "--db=journal_test", "--archive=/tmp/fixture.archive").getExitCode()).isZero();
         assertThat(db.execInContainer("mongorestore", "--archive=/tmp/fixture.archive", "--nsFrom=journal_test.*", "--nsTo=restored_test.*", "--drop").getExitCode()).isZero();
         MongoTemplate restored = new MongoTemplate(MongoClients.create(db.getReplicaSetUrl()), "restored_test");
         for (String name : List.of("friends", "user_preferences", "user_sessions", "friend_workflow_sessions",
                 "pending_imports", "festiva_ai_usage", "reminder_scans", "reminder_decisions", "reminder_occurrences"))
             assertThat(restored.getCollection(name).countDocuments()).as(name).isPositive();
-        assertThat(restored.findById("restore", Friend.class).nextBirthday(date)).isEqualTo(date);
+        Friend recovered = restored.findById("restore", Friend.class);
+        assertThat(recovered.nextBirthday(date)).isEqualTo(date);
+        assertThat(recovered.getNote()).isEqualTo("Synthetic note");
+        assertThat(ReminderInterval.due(recovered, restored.findById(1L, UserPreference.class), date))
+                .isEqualTo(ReminderInterval.TODAY);
+        assertThat(restored.getCollection("reminder_occurrences").find().first())
+                .containsEntry("followUp", "PENDING");
         assertThat(new ReminderJournal(restored).state(occurrence)).isEqualTo("ACCEPTED");
         assertThat(new ReminderJournal(restored).claim(occurrence)).isFalse();
         verifyNoInteractions(sender);
         restored.getDb().drop(); db.execInContainer("rm", "/tmp/fixture.archive");
+    }
+
+    @Test void monthEndAndLeapObservationUseCalendarMonthsWithPersonalReplacement() {
+        var f = new Friend("Test", null, 3, 31);
+        var pref = new UserPreference(1, Lang.EN, 9, "UTC", null);
+        assertThat(ReminderInterval.due(f, pref, LocalDate.of(2026, 2, 28))).isNull();
+        pref.setReminderMask(ReminderInterval.ALL);
+        for (int year : List.of(2024, 2025)) {
+            assertThat(ReminderInterval.due(f, pref, YearMonth.of(year, 2).atEndOfMonth()))
+                    .isEqualTo(ReminderInterval.MONTH);
+        }
+        var leap = new Friend("Leap", null, 2, 29);
+        assertThat(ReminderInterval.due(leap, pref, LocalDate.of(2025, 1, 28))).isEqualTo(ReminderInterval.MONTH);
+        f.setReminderMask(ReminderInterval.THREE.bit);
+        assertThat(ReminderInterval.due(f, pref, LocalDate.of(2026, 3, 28))).isEqualTo(ReminderInterval.THREE);
+        assertThat(ReminderInterval.due(f, pref, LocalDate.of(2026, 3, 30))).isNull();
+        assertThat(ReminderInterval.due(f, pref, LocalDate.of(2026, 3, 31))).isNull();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void newIntervalsHaveDistinctReceiptsAtLocalHourAndNoNotesInReminders(Lang lang) {
+        var f = friend("test");
+        f.setNote("PrivateNote");
+        var other = new Friend("Unknown year", null, 12, 11);
+        other.setId("unknown");
+        other.setReminderMask(ReminderInterval.THREE.bit);
+        var pref = new UserPreference(1, lang, 0, "Asia/Kathmandu", null, ReminderInterval.ALL);
+        when(prefs.findByUserIds(anyList())).thenReturn(Map.of(1L, pref));
+        when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(f, other)));
+        when(sender.send(anyLong(), anyString(), any())).thenReturn(true);
+        for (int lead : List.of(30, 7, 3, 1, 0)) {
+            var tick = date.minusDays(lead).atStartOfDay(ZoneId.of(pref.getTimezone())).withZoneSameInstant(ZoneOffset.UTC);
+            reminder.checkBirthdaysForHour(tick, "scheduled");
+            reminder.checkBirthdaysForHour(tick, "scheduled");
+            assertThat(journal.state(ReminderJournal.occurrence(1, "test", date, lead))).isEqualTo("ACCEPTED");
+        }
+        var body = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(sender, times(6)).send(eq(1L), body.capture(), any());
+        assertThat(body.getAllValues()).allSatisfy(t -> assertThat(t).doesNotContain("PrivateNote", "notify_", "%s"));
+        assertThat(body.getAllValues().getFirst()).contains(lang == Lang.EN ? "one month" : "месяц");
+        assertThat(body.getAllValues().get(3)).contains(lang == Lang.EN ? "three days" : "3 дня");
+        assertThat(evidence()).containsEntry("unresolvedReminders", 0L);
+    }
+
+    private SnoozeHandler withBirthday(boolean accepted) {
+        var f = friend("test");
+        f.setTelegramUsername("example_contact");
+        when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(f)));
+        when(friends.findOwnedFriend("test", 1)).thenReturn(Optional.of(f));
+        when(prefs.getTimezone(1)).thenReturn("UTC");
+        when(sender.send(anyLong(), anyString(), any())).thenReturn(accepted).thenReturn(false);
+        scan();
+        return new SnoozeHandler(friends, prefs, journal);
+    }
+
+    @Test void explicitSnoozeSurvivesRestartAndCannotRetryAnUncertainFollowUp() {
+        var handler = withBirthday(true);
+        var keyboard = org.mockito.ArgumentCaptor.forClass(org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup.class);
+        verify(sender).send(eq(1L), anyString(), keyboard.capture());
+        var actions = keyboard.getValue().getKeyboard();
+        assertThat(actions.getFirst().getFirst().getUrl()).isEqualTo("https://t.me/example_contact");
+        String pick = actions.get(1).getFirst().getCallbackData();
+        Instant tap = date.atTime(9, 4).toInstant(ZoneOffset.UTC);
+        var menu = handler.handle(pick, 1, Lang.EN, tap);
+        assertThat(menu.markup.getKeyboard().getFirst().getFirst().getText()).isEqualTo("10:15");
+        String target = menu.markup.getKeyboard().getFirst().getFirst().getCallbackData();
+        assertThat(handler.handle(target, 2, Lang.EN, tap).markup).isNull();
+        assertThat(handler.handle(target, 1, Lang.EN, tap.plusSeconds(86400)).markup).isNull();
+        assertThat(handler.handle(target, 1, Lang.EN, tap).text).contains("10:15");
+        assertThat(handler.handle(target, 1, Lang.EN, tap).markup).isNull();
+        when(prefs.findByUserIds(anyList())).thenReturn(Map.of(1L, new UserPreference(1, Lang.EN, 9, "UTC", date)));
+        var restarted = new BirthdayReminder(friends, sender, prefs, new ReminderMetrics(meters), new ReminderJournal(mongo));
+        var tick = date.atTime(10, 15).atZone(ZoneOffset.UTC);
+        restarted.checkBirthdaysForHour(tick.minusMinutes(15), "scheduled");
+        verify(sender).send(anyLong(), anyString(), any());
+        restarted.checkBirthdaysForHour(tick, "scheduled");
+        assertThat(evidence()).containsEntry("unresolvedReminders", 1L).containsEntry("scanSuccess", false);
+        String parent = ReminderJournal.occurrence(1, "test", date, 0);
+        assertThat(journal.state(parent)).isEqualTo("ACCEPTED");
+        assertThat(journal.state(parent + ":snooze")).isEqualTo("UNKNOWN");
+        restarted.checkBirthdaysForHour(tick, "scheduled");
+        restarted.checkBirthdaysForHour(tick.plusMinutes(15), "scheduled");
+        verify(sender, times(2)).send(anyLong(), anyString(), any());
+        assertThat(journal.snooze(parent, tick.plusHours(1).toInstant())).isFalse();
+        assertThat(evidence()).containsEntry("unresolvedReminders", 1L);
+    }
+
+    @Test void congratulationsCancelsPendingSnoozeAndRejectsOldButtons() {
+        var handler = withBirthday(true);
+        String parent = ReminderJournal.occurrence(1, "test", date, 0);
+        var target = date.atTime(10, 0).atZone(ZoneOffset.UTC);
+        assertThat(journal.snooze(parent, target.toInstant())).isTrue();
+        var done = handler.handle("SZ:done:test:" + date.toEpochDay(), 1, Lang.RU, target.minusMinutes(15).toInstant());
+        assertThat(done.text).contains("больше не напомню");
+        assertThat(journal.snooze(parent, target.toInstant())).isFalse();
+        reminder.checkBirthdaysForHour(target, "scheduled");
+        verify(sender).send(anyLong(), anyString(), any());
+    }
+
+    @Test void ambiguousOriginalNeverQualifiesForSnoozeEvenWithForgedCallback() {
+        var handler = withBirthday(false);
+        var target = date.atTime(10, 0).atZone(ZoneOffset.UTC);
+        String data = "SZ:" + target.toEpochSecond() + ":test:" + date.toEpochDay();
+        assertThat(handler.handle(data, 1, Lang.RU, target.minusMinutes(30).toInstant()).markup).isNull();
+        reminder.checkBirthdaysForHour(target, "scheduled");
+        verify(sender).send(anyLong(), anyString(), any());
+        assertThat(evidence()).containsEntry("unresolvedReminders", 1L);
+    }
+
+    @Test void mutingBeforeTheSnoozeIsDueSuppressesItsDelivery() {
+        withBirthday(true);
+        var parent = ReminderJournal.occurrence(1, "test", date, 0);
+        var tick = date.atTime(10, 0).atZone(ZoneOffset.UTC);
+        assertThat(journal.snooze(parent, tick.toInstant())).isTrue();
+        var person = friends.findOwnedFriend("test", 1).orElseThrow();
+        person.setNotifyEnabled(false);
+        reminder.checkBirthdaysForHour(tick, "scheduled");
+        person.setNotifyEnabled(true);
+        reminder.checkBirthdaysForHour(tick.plusMinutes(15), "scheduled");
+        verify(sender).send(anyLong(), anyString(), any());
+        assertThat(mongo.getCollection("reminder_occurrences").find().first()).containsEntry("followUp", "DISABLED");
     }
 }

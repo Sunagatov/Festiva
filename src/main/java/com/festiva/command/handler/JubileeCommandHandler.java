@@ -4,12 +4,13 @@ import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
+import com.festiva.friend.handler.FriendCards;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.UserStateService;
-import com.festiva.util.HtmlEscaper;
 import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
+import com.festiva.util.HtmlEscaper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
@@ -110,7 +111,7 @@ public class JubileeCommandHandler implements CommandHandler {
             sb.append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages)).append("\n");
         }
         InlineKeyboardMarkup markup = view.paginate(controls, JUBILEE_PAGE_PREFIX, totalPages);
-        return new View(sb.toString(), markup);
+        return new View(sb.toString(), FriendCards.buttons(markup, pageFriends, view.data()));
     }
 
     public record View(String text, InlineKeyboardMarkup markup) {}

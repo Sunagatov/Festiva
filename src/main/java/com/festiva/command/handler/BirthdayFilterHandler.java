@@ -4,6 +4,7 @@ import com.festiva.bot.CallbackResult;
 import com.festiva.friend.api.FriendCallbackService;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
+import com.festiva.friend.handler.FriendCards;
 import com.festiva.friend.handler.ListCommandHandler;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
@@ -26,6 +27,8 @@ public class BirthdayFilterHandler {
     private final BirthdayPeriodListService periods;
 
     public CallbackResult browse(String data, long user, Lang lang) {
+        boolean detailed = data.startsWith("FD:");
+        if (detailed) data = data.substring(3);
         LocalDate today = dates.todayFor(user);
         BirthdayView view;
         Integer draft = null;
@@ -47,13 +50,17 @@ public class BirthdayFilterHandler {
         return switch (view.screen()) {
             case MONTH -> FriendCallbackService.monthResults(selected, lang, today, view);
             case LIST -> {
+                if (detailed && !selected.isEmpty()) yield new CallbackResult(
+                        list.buildText(selected, lang, view.value().equals("DATE"), view.page(), user, true),
+                        FriendCards.back(view.data(), lang));
                 boolean byDate = view.value().equals("DATE");
                 String text = selected.isEmpty() ? Messages.get(lang, Messages.FILTER_EMPTY)
                         : list.buildText(selected, lang, byDate, view.page(), user);
-                yield new CallbackResult(text, list.keyboard(lang, byDate, view.page(), selected.size(), view.mask()));
+                yield new CallbackResult(text, list.pageKeyboard(lang, byDate, view.page(), selected, view.mask()));
             }
             case UPCOMING -> {
-                var result = upcoming.filteredView(selected, lang, view, today);
+                var result = upcoming.buildView(selected, lang, Integer.parseInt(view.value()), today,
+                        view.page(), view.mask(), detailed);
                 yield new CallbackResult(result.text(), result.markup());
             }
             case JUBILEE -> {

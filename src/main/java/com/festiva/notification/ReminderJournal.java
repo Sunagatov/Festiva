@@ -1,16 +1,16 @@
 package com.festiva.notification;
 
 import com.festiva.friend.entity.Friend;
+import com.mongodb.WriteConcern;
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.model.FindOneAndUpdateOptions;
+import com.mongodb.client.model.ReturnDocument;
 import org.bson.Document;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.stereotype.Component;
-import com.mongodb.WriteConcern;
-import com.mongodb.client.MongoCollection;
-import com.mongodb.client.model.ReturnDocument;
-import com.mongodb.client.model.FindOneAndUpdateOptions;
 
-import java.time.LocalDate;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import static com.mongodb.client.model.Filters.*;
@@ -51,8 +51,12 @@ public class ReminderJournal {
         return user + ":" + friend + ":" + birthday + ":" + leadDays;
     }
     public String decision(String scan, long user, Friend friend, LocalDate date, String zone, String reason) {
+        return decision(scan, user, friend, date, zone, reason, false);
+    }
+
+    String decision(String scan, long user, Friend friend, LocalDate date, String zone, String reason, boolean snooze) {
         long lead = java.time.temporal.ChronoUnit.DAYS.between(date, friend.nextBirthday(date));
-        String occurrence = occurrence(user, friend.getId(), friend.nextBirthday(date), lead);
+        String occurrence = occurrence(user, friend.getId(), friend.nextBirthday(date), lead) + (snooze ? ":snooze" : "");
         collection("reminder_decisions").insertOne(new Document("_id", scan + ":" + user + ":" + friend.getId())
                 .append("scan", scan).append("occurrence", occurrence).append("user", user)
                 .append("friend", friend.getId()).append("localDate", date.toString()).append("zone", zone)
@@ -65,6 +69,27 @@ public class ReminderJournal {
         }
         return occurrence;
     }
+    // A single explicit follow-up on an accepted birthday notification. Never mutate its receipt.
+    boolean snooze(String parent, Instant due) {
+        return collection("reminder_occurrences").updateOne(and(eq("_id", parent), eq("state", "ACCEPTED"),
+                        exists("followUp", false)),
+                combine(set("followUp", "PENDING"), set("snoozeAt", due.toEpochMilli()),
+                        set("requestedAt", System.currentTimeMillis()))).getModifiedCount() == 1;
+    }
+
+    boolean congratulated(String parent) {
+        return collection("reminder_occurrences").updateOne(and(eq("_id", parent), eq("state", "ACCEPTED"),
+                        or(exists("followUp", false), eq("followUp", "PENDING"))),
+                combine(set("followUp", "DONE"), set("doneAt", System.currentTimeMillis()))).getModifiedCount() == 1;
+    }
+
+    boolean takeSnooze(String parent, Instant now, boolean enabled, String scan) {
+        return collection("reminder_occurrences").updateOne(and(eq("_id", parent), eq("state", "ACCEPTED"),
+                        eq("followUp", "PENDING"), lte("snoozeAt", now.toEpochMilli())),
+                combine(set("followUp", enabled ? "DISPATCHED" : "DISABLED"), set("followUpScan", scan)))
+                .getModifiedCount() == 1 && enabled;
+    }
+
     public String state(String id) {
         Document d = collection("reminder_occurrences").find(eq("_id", id)).first();
         if (d == null) throw new IllegalStateException("REMINDER_EVIDENCE_MISSING");

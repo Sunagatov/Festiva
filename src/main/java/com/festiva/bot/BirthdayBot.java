@@ -1,39 +1,41 @@
 package com.festiva.bot;
 
-import com.festiva.command.CommandRouter;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.festiva.abuse.BotAbuseGuard;
+import com.festiva.command.CommandRouter;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.metrics.MetricsSender;
 import com.festiva.metrics.TelegramPollingMetrics;
-import io.micrometer.observation.Observation;
-import io.micrometer.observation.ObservationRegistry;
 import com.festiva.notification.NotificationSender;
 import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserPreferenceService;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication;
+import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
 import org.telegram.telegrambots.longpolling.util.ExponentialBackOff;
 import org.telegram.telegrambots.longpolling.util.TelegramOkHttpClientFactory;
-import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.Update;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
+
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.Executors;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 
 @Slf4j
@@ -98,7 +100,6 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
         } catch (TelegramApiException e) {
             log.atError()
                     .setMessage("telegram_bot_start_failed")
-                    .setCause(e)
                     .log();
             throw new RuntimeException("bot.start.failed", e);
         }
@@ -130,9 +131,6 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
             } catch (TelegramApiException e) {
                 log.atWarn()
                         .setMessage("telegram_callback_ack_failed")
-                        .addKeyValue("callbackId", callbackId)
-                        .addKeyValue("userId", update.getCallbackQuery().getFrom().getId())
-                        .setCause(e)
                         .log();
             }
         }
@@ -180,15 +178,11 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
             metricsSender.sendMetrics(update, "SUCCESS", System.currentTimeMillis() - startTime);
         } catch (TelegramApiException | RuntimeException e) {
             Observation current = observationRegistry.getCurrentObservation();
-            if (current != null) current.error(e);
+            if (current != null) current.error(new IllegalStateException("UPDATE_FAILED"));
             metricsSender.sendMetrics(update, "ERROR", System.currentTimeMillis() - startTime);
             log.atError()
                     .setMessage("telegram_update_processing_failed")
-                    .addKeyValue("updateId", update.getUpdateId())
                     .addKeyValue("updateType", updateType)
-                    .addKeyValue("userId", userId)
-                    .addKeyValue("chatId", chatId)
-                    .setCause(e)
                     .log();
 
             try {
@@ -202,10 +196,6 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
             } catch (Exception fallbackError) {
                 log.atError()
                         .setMessage("telegram_update_fallback_message_failed")
-                        .addKeyValue("updateId", update.getUpdateId())
-                        .addKeyValue("userId", userId)
-                        .addKeyValue("chatId", chatId)
-                        .setCause(fallbackError)
                         .log();
             }
         }
@@ -221,10 +211,15 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
         }
     }
 
-    @Override
     public boolean send(long telegramUserId, String text) {
+        return send(telegramUserId, text, null);
+    }
+
+    @Override
+    public boolean send(long telegramUserId, String text,
+                        InlineKeyboardMarkup markup) {
         try {
-            var accepted = telegramClient.execute(SendMessage.builder().chatId(telegramUserId).parseMode("HTML").text(text).build());
+            var accepted = telegramClient.execute(SendMessage.builder().chatId(telegramUserId).parseMode("HTML").text(text).replyMarkup(markup).build());
             return accepted != null && accepted.getMessageId() != null && accepted.getMessageId() > 0;
         } catch (TelegramApiException | RuntimeException e) {
             if (e instanceof TelegramApiRequestException requestFailure

@@ -10,7 +10,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.objects.Update;
-import org.telegram.telegrambots.meta.api.objects.User;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -78,58 +77,22 @@ public class FestivaMetricsSender {
         }
     }
 
-    private String buildJson(Update update, String status, long processingTimeMillis) {
-        String command = "unknown";
-        String userName = "unknown";
-        long userId = 0L;
-
-        User user = null;
-        if (update.hasMessage() && update.getMessage().getFrom() != null) {
-            user = update.getMessage().getFrom();
-            String text = update.getMessage().getText();
-            command = (text != null && text.startsWith("/")) ? text.split("\\s+")[0] : "text_message";
-        } else if (update.hasCallbackQuery() && update.getCallbackQuery().getFrom() != null) {
-            user = update.getCallbackQuery().getFrom();
-            String data = update.getCallbackQuery().getData();
-            command = data != null ? data.replaceAll("_.*", "_*") : "callback";
-        }
-        if (user != null) {
-            userId = user.getId();
-            userName = extractUserName(user);
-        }
-
+    static String buildJson(Update update, String status, long processingTimeMillis) {
+        String command = update.hasCallbackQuery() ? "callback" : update.hasMessage() ? "message" : "other";
+        String outcome = "SUCCESS".equals(status) || "ERROR".equals(status) ? status : "OTHER";
         Map<String, Object> metrics = Map.of(
                 "timestamp", Instant.now().toString(),
-                "userId", userId,
-                "userName", sanitize(userName),
-                "command", sanitize(command),
-                "status", status,
-                "processingTimeMillis", processingTimeMillis
+                "command", command,
+                "status", outcome,
+                "processingTimeMillis", Math.max(0, processingTimeMillis)
         );
 
         try {
             return OBJECT_MAPPER.writeValueAsString(metrics);
         } catch (JsonProcessingException e) {
-            log.atWarn()
-                    .setMessage("metrics_serialize_failed")
-                    .addKeyValue("topic", topic)
-                    .addKeyValue("status", status)
-                    .setCause(e)
-                    .log();
+            log.warn("metrics_serialize_failed");
             return "{}";
         }
-    }
-
-    private String extractUserName(User user) {
-        String username = user.getUserName();
-        if (username != null && !username.isBlank()) return username;
-        String full = (user.getFirstName() +
-                (user.getLastName() != null ? " " + user.getLastName() : "")).trim();
-        return full.isBlank() ? "unknown" : full;
-    }
-
-    private String sanitize(String value) {
-        return value != null ? value.replaceAll("[\"\\\\\r\n]", "") : "unknown";
     }
 
     @PreDestroy

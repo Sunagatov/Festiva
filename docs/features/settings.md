@@ -6,6 +6,17 @@ Status: implemented. Command: `/settings`.
 `CallbackQueryHandler` validates selections and `UserPreferenceService` persists
 them in MongoDB's `user_preferences` collection using atomic field updates.
 
+## Intervals
+
+Open the first button in `/settings` for account defaults. Tap intervals to
+toggle check marks and Save to commit. Back discards the draft. At least one
+interval must be selected. A card's Reminders button edits a personal override.
+Use defaults removes it. Edit also lets you mute a person independently.
+
+The optional `reminderMask` field uses stable bits 1 (birthday), 2 (one day),
+4 (week), 8 (three days) and 16 (month). Missing fields preserve the original
+default of 7 and inheritance for existing friends. No data backfill is needed.
+
 ## Time and timezone
 
 Hour buttons cover 00:00–23:00 in four columns. The active hour is marked with a

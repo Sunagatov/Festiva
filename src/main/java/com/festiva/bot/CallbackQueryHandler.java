@@ -1,24 +1,27 @@
 package com.festiva.bot;
 
-import com.festiva.command.handler.BirthdayView;
-import com.festiva.command.handler.BirthdayFilterHandler;
-import com.festiva.command.handler.StatsCommandHandler;
 import com.festiva.command.MessageBuilder;
-import com.festiva.command.handler.BulkAddCommandHandler;
+import com.festiva.command.handler.BirthdayFilterHandler;
 import com.festiva.command.handler.BirthdayPeriodListService;
+import com.festiva.command.handler.BirthdayView;
+import com.festiva.command.handler.BulkAddCommandHandler;
 import com.festiva.command.handler.ImportIcsCommandHandler;
-import com.festiva.command.handler.SettingsCommandHandler;
-import com.festiva.command.handler.SearchCommandHandler;
-import com.festiva.command.handler.TodayCommandHandler;
 import com.festiva.command.handler.JubileeCommandHandler;
+import com.festiva.command.handler.SearchCommandHandler;
+import com.festiva.command.handler.SettingsCommandHandler;
+import com.festiva.command.handler.StatsCommandHandler;
+import com.festiva.command.handler.TodayCommandHandler;
 import com.festiva.command.handler.UpcomingBirthdaysCommandHandler;
 import com.festiva.friend.api.FriendAction;
 import com.festiva.friend.api.FriendCallbackService;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
-import com.festiva.importing.PendingIcsImportService;
+import com.festiva.friend.handler.AddFriendCommandHandler;
+import com.festiva.friend.handler.FriendCardHandler;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
+import com.festiva.importing.PendingIcsImportService;
+import com.festiva.notification.SnoozeHandler;
 import com.festiva.state.BotState;
 import com.festiva.state.UserStateService;
 import com.festiva.user.api.AccountDeletionAction;
@@ -33,6 +36,7 @@ import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageTe
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.message.MaybeInaccessibleMessage;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+
 import java.util.List;
 import java.util.Set;
 
@@ -44,6 +48,9 @@ public class CallbackQueryHandler {
 
     public static final String ACTION_ABOUT = "ACTION_ABOUT";
 
+    private final FriendCardHandler cards;
+    private final AddFriendCommandHandler add;
+    private final SnoozeHandler snoozes;
     private final BirthdayFilterHandler birthdayFilters;
     private final StatsCommandHandler statsHandler;
     private final FriendService friendService;
@@ -98,6 +105,12 @@ public class CallbackQueryHandler {
 
     private CallbackResult dispatch(String data, long chatId, long userId, Lang lang) {
         CallbackResult r;
+        if (data.startsWith("FD:" + BirthdayView.PREFIX)) return birthdayFilters.browse(data, userId, lang);
+        if (data.startsWith("FD:" + SearchCommandHandler.SEARCH_PAGE_PREFIX))
+            return handleSearchPage(data.substring(3), userId, lang, true);
+        if (data.startsWith("FC:")) return cards.handle(data, userId, lang);
+        if (data.startsWith("QA:")) return add.confirm(data, userId, lang);
+        if (data.startsWith("SZ:")) return snoozes.handle(data, userId, lang);
         if (BirthdayView.IGNORE.equals(data)) return null; // Already acknowledged by BirthdayBot.
         if (data.startsWith(BirthdayView.PREFIX)) return birthdayFilters.browse(data, userId, lang);
         if (data.startsWith(StatsCommandHandler.PREFIX)) return statsHandler.details(data, userId, lang);
@@ -110,8 +123,6 @@ public class CallbackQueryHandler {
 
         log.atWarn()
                 .setMessage("callback_unknown")
-                .addKeyValue("userId", userId)
-                .addKeyValue("data", data)
                 .log();
         return null;
     }
@@ -119,7 +130,7 @@ public class CallbackQueryHandler {
     private CallbackResult dispatchMisc(String data, long chatId, long userId, Lang lang) {
         CallbackResult r;
         if (data.startsWith(SearchCommandHandler.SEARCH_PAGE_PREFIX)) {
-            return handleSearchPage(data, userId, lang);
+            return handleSearchPage(data, userId, lang, false);
         }
         if (data.startsWith(TodayCommandHandler.TODAY_PAGE_PREFIX)) {
             return handleTodayPage(data, userId, lang);
@@ -201,7 +212,6 @@ public class CallbackQueryHandler {
             if (hour < 0 || hour > 23) {
                 log.atDebug()
                         .setMessage("callback_settings_hour_invalid")
-                        .addKeyValue("userId", userId)
                         .addKeyValue("hour", hour)
                         .log();
                 return sessionExpired(lang);
@@ -213,7 +223,6 @@ public class CallbackQueryHandler {
         } catch (NumberFormatException e) {
             log.atDebug()
                     .setMessage("callback_settings_hour_parse_failed")
-                    .addKeyValue("data", data)
                     .log();
             return sessionExpired(lang);
         }
@@ -224,8 +233,6 @@ public class CallbackQueryHandler {
         if (SettingsCommandHandler.tzKeyboard(region, timezoneOf(userId)).getKeyboard().isEmpty()) {
             log.atDebug()
                     .setMessage("callback_settings_timezone_region_invalid")
-                    .addKeyValue("userId", userId)
-                    .addKeyValue("region", region)
                     .log();
             return sessionExpired(lang);
         }
@@ -243,8 +250,6 @@ public class CallbackQueryHandler {
         } catch (java.time.DateTimeException e) {
             log.atDebug()
                     .setMessage("callback_settings_timezone_invalid")
-                    .addKeyValue("userId", userId)
-                    .addKeyValue("timezone", tz)
                     .log();
             return sessionExpired(lang);
         }
@@ -262,7 +267,6 @@ public class CallbackQueryHandler {
             if (!Set.of(7, 14, 30).contains(days)) {
                 log.atDebug()
                         .setMessage("callback_upcoming_days_invalid")
-                        .addKeyValue("userId", userId)
                         .addKeyValue("days", days)
                         .log();
                 return sessionExpired(lang);
@@ -273,7 +277,6 @@ public class CallbackQueryHandler {
         } catch (NumberFormatException e) {
             log.atDebug()
                     .setMessage("callback_upcoming_days_parse_failed")
-                    .addKeyValue("data", data)
                     .log();
             return sessionExpired(lang);
         }
@@ -298,14 +301,15 @@ public class CallbackQueryHandler {
         }
     }
 
-    private CallbackResult handleSearchPage(String data, long userId, Lang lang) {
+    private CallbackResult handleSearchPage(String data, long userId, Lang lang, boolean detailed) {
         try {
             int page = Integer.parseInt(data.substring(SearchCommandHandler.SEARCH_PAGE_PREFIX.length()));
             String query = userStateService.getLastSearchQuery(userId);
             if (page < 0 || query == null || query.isBlank()) {
                 return sessionExpired(lang);
             }
-            SearchCommandHandler.View view = searchHandler.view(userId, lang, query, page);
+            SearchCommandHandler.View view = detailed ? searchHandler.view(userId, lang, query, page, true)
+                    : searchHandler.view(userId, lang, query, page);
             return view == null ? sessionExpired(lang) : new CallbackResult(view.text(), view.markup());
         } catch (NumberFormatException e) {
             return sessionExpired(lang);
@@ -341,6 +345,7 @@ public class CallbackQueryHandler {
     // ── Add / Language ────────────────────────────────────────────────────────
 
     private CallbackResult handleActionAdd(long userId, Lang lang) {
+        userStateService.clearState(userId);
         userStateService.setState(userId, com.festiva.state.BotState.WAITING_FOR_ADD_FRIEND_NAME);
         return new CallbackResult(Messages.get(lang, Messages.ENTER_NAME), null);
     }
@@ -355,7 +360,7 @@ public class CallbackQueryHandler {
             userStateService.clearState(userId);
             return sessionExpired(lang);
         }
-        List<com.festiva.friend.entity.Friend> pending = pendingIcsImportService != null
+        List<Friend> pending = pendingIcsImportService != null
                 ? pendingIcsImportService.get(userId)
                 : userStateService.getPendingIcsImport(userId);
         if (pending == null || pending.isEmpty()) {
@@ -374,7 +379,7 @@ public class CallbackQueryHandler {
         int rejectedCount = 0;
         int failureCount = 0;
 
-        for (com.festiva.friend.entity.Friend friend : pending) {
+        for (Friend friend : pending) {
             String normalizedName = Friend.normalizeName(friend.getName());
             if (normalizedName.isBlank() || existingNames.contains(normalizedName)) {
                 duplicateCount++;
@@ -395,8 +400,6 @@ public class CallbackQueryHandler {
                 failureCount++;
                 log.atWarn()
                         .setMessage("ics_import_save_failed")
-                        .addKeyValue("userId", userId)
-                        .setCause(e)
                         .log();
             }
         }
@@ -405,7 +408,6 @@ public class CallbackQueryHandler {
 
         log.atInfo()
                 .setMessage("ics_import_completed")
-                .addKeyValue("userId", userId)
                 .addKeyValue("pendingCount", pending.size())
                 .addKeyValue("savedCount", saved)
                 .addKeyValue("duplicateCount", duplicateCount)

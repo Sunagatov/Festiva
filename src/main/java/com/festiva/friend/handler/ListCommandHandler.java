@@ -1,17 +1,17 @@
 package com.festiva.friend.handler;
 
-import com.festiva.command.handler.BirthdayView;
 import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
+import com.festiva.command.handler.BirthdayView;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
 import com.festiva.friend.entity.Relationship;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.UserStateService;
-import com.festiva.util.HtmlEscaper;
 import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
+import com.festiva.util.HtmlEscaper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
@@ -53,10 +53,14 @@ public class ListCommandHandler implements CommandHandler {
         if (friends.isEmpty()) {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.FRIENDS_EMPTY), MessageBuilder.emptyStateAddMarkup(lang));
         }
-        return MessageBuilder.html(chatId, buildText(friends, lang, true, 0, userId), keyboard(lang, true, 0, friends.size()));
+        return MessageBuilder.html(chatId, buildText(friends, lang, true, 0, userId), pageKeyboard(lang, true, 0, friends, 0));
     }
 
     public String buildText(List<Friend> friends, Lang lang, boolean byDate, int page, long userId) {
+        return buildText(friends, lang, byDate, page, userId, false);
+    }
+
+    public String buildText(List<Friend> friends, Lang lang, boolean byDate, int page, long userId, boolean detailed) {
         LocalDate today = userDateService.todayFor(userId);
         List<Friend> sorted = byDate ? friends
                 : friends.stream().sorted(Comparator.comparing(f -> f.getName().toLowerCase(java.util.Locale.ROOT))).toList();
@@ -86,7 +90,15 @@ public class ListCommandHandler implements CommandHandler {
         if (totalPages > 1) {
             sb.append("\n").append(Messages.get(lang, Messages.LIST_PAGE, safePage + 1, totalPages));
         }
-        return sb.toString();
+        return detailed ? sb.toString() : FriendCards.headline(Messages.get(lang, Messages.LIST_HEADER), pageFriends, lang, safePage, totalPages, sb.toString());
+    }
+
+    public InlineKeyboardMarkup pageKeyboard(Lang lang, boolean byDate, int page, List<Friend> friends, int mask) {
+        int safe = clampPage(page, friends.size());
+        var sorted = byDate ? friends : friends.stream()
+                .sorted(Comparator.comparing(f -> Friend.normalizeName(f.getName()))).toList();
+        var origin = new BirthdayView(BirthdayView.Screen.LIST, byDate ? "DATE" : "NAME", safe, mask);
+        return FriendCards.overview(keyboard(lang, byDate, safe, friends.size(), mask), paginate(sorted, safe), origin.data(), lang);
     }
 
     public InlineKeyboardMarkup keyboard(Lang lang, boolean byDate, int page, int total) {

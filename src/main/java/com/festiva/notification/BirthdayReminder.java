@@ -13,9 +13,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 
-import java.time.LocalDate;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
@@ -36,18 +37,6 @@ public class BirthdayReminder {
 
     @Value("${festiva.reminder.schedule.enabled:true}")
     private boolean scheduleEnabled;
-
-    private static final Map<Long, String> TEMPLATE_KEYS = Map.of(
-            0L, Messages.NOTIFY_TODAY,
-            1L, Messages.NOTIFY_TOMORROW,
-            7L, Messages.NOTIFY_WEEK
-    );
-
-    private static final Map<Long, String> TEMPLATE_KEYS_NO_YEAR = Map.of(
-            0L, Messages.NOTIFY_TODAY_NO_YEAR,
-            1L, Messages.NOTIFY_TOMORROW_NO_YEAR,
-            7L, Messages.NOTIFY_WEEK_NO_YEAR
-    );
 
     private final FriendService friendService;
     private final NotificationSender notificationSender;
@@ -157,33 +146,41 @@ public class BirthdayReminder {
         String suppression = (scheduledRun && userNow.getMinute() != 0) || userNow.getHour() !=
                 (pref != null && pref.getNotifyHour() >= 0 && pref.getNotifyHour() <= 23 ? pref.getNotifyHour() : 9)
                 ? "NOT_DUE_HOUR" : !shouldNotify(pref, userNow) ? "DAY_SUPPRESSED" : null;
-        // Persist the entire expected set before the first external send. A crash leaves explicit unfinished work.
-        for (Friend friend : friends) {
-            long lead = ChronoUnit.DAYS.between(userNow.toLocalDate(), friend.nextBirthday(userNow.toLocalDate()));
-            String reason = suppression != null ? suppression : !friend.isNotifyEnabled() ? "DISABLED"
-                    : !TEMPLATE_KEYS.containsKey(lead) ? "NOT_DUE_DATE" : "EXPECTED";
-            journal.decision(scan, userId, friend, userNow.toLocalDate(), zone.getId(), reason);
-            if ("EXPECTED".equals(reason)) stats.expected++;
-        }
-        if (suppression != null) return;
-        stats.processedUsers++;
-
         LocalDate today = userNow.toLocalDate();
         Lang lang = pref != null && pref.getLang() != null ? pref.getLang() : UserPreference.DEFAULT_LANG;
-
+        record Delivery(Friend friend, ReminderInterval interval, String occurrence, boolean snooze) {}
+        var deliveries = new java.util.ArrayList<Delivery>();
+        // Record every decision before the first send. A snooze is independent of the regular daily marker.
+        for (Friend friend : friends) {
+            LocalDate birthday = friend.nextBirthday(today);
+            long lead = ChronoUnit.DAYS.between(today, birthday);
+            String id = ReminderJournal.occurrence(userId, friend.getId(), birthday, lead);
+            ReminderInterval interval = ReminderInterval.due(friend, pref, today);
+            boolean snooze = scheduledRun && lead == 0 && journal.takeSnooze(id, utcNow.toInstant(),
+                    friend.isNotifyEnabled() && interval == ReminderInterval.TODAY, scan);
+            String reason = snooze ? "EXPECTED" : suppression != null ? suppression : !friend.isNotifyEnabled() ? "DISABLED"
+                    : interval == null ? "NOT_DUE_DATE" : "EXPECTED";
+            if (snooze) journal.decision(scan, userId, friend, today, zone.getId(), reason, true);
+            else journal.decision(scan, userId, friend, today, zone.getId(), reason);
+            if ("EXPECTED".equals(reason)) {
+                stats.expected++;
+                deliveries.add(new Delivery(friend, interval, snooze ? id + ":snooze" : id, snooze));
+            }
+        }
+        if (suppression != null && deliveries.isEmpty()) return;
+        stats.processedUsers++;
         int due = 0;
         int sent = 0;
-        for (Friend friend : friends) {
-            DeliveryResult result = checkAndNotify(userId, friend, today, lang, stats);
+        for (Delivery delivery : deliveries) {
+            DeliveryResult result = checkAndNotify(userId, delivery.friend(), today, lang, stats,
+                    delivery.interval(), delivery.occurrence(), delivery.snooze());
             if (result == DeliveryResult.RECIPIENT_UNAVAILABLE) {
                 reminderMetrics.recordUnavailableRecipient();
                 return;
             }
-            if (result != DeliveryResult.NOT_DUE) {
+            if (!delivery.snooze()) {
                 due++;
-            }
-            if (result == DeliveryResult.SENT) {
-                sent++;
+                if (result == DeliveryResult.SENT) sent++;
             }
         }
         if (due > 0 && sent == due) {
@@ -200,7 +197,7 @@ public class BirthdayReminder {
             stats.invalidTimezones++;
             log.atWarn()
                     .setMessage("birthday_reminder_timezone_invalid")
-                                                            .log();
+                    .log();
             return null;
         }
     }
@@ -214,24 +211,22 @@ public class BirthdayReminder {
         return !today.equals(pref != null ? pref.getLastNotifiedDate() : null);
     }
 
-    private DeliveryResult checkAndNotify(long userId, Friend friend, LocalDate today, Lang lang, ReminderRunStats stats) {
-        if (!friend.isNotifyEnabled()) {
-            return DeliveryResult.NOT_DUE;
-        }
-
-        long daysUntil = ChronoUnit.DAYS.between(today, friend.nextBirthday(today));
-
-        Map<Long, String> templates = friend.hasYear() ? TEMPLATE_KEYS : TEMPLATE_KEYS_NO_YEAR;
-        String key = templates.get(daysUntil);
-        if (key == null) {
-            return DeliveryResult.NOT_DUE;
-        }
-
-        String occurrence = ReminderJournal.occurrence(userId, friend.getId(), friend.nextBirthday(today), daysUntil);
+    private DeliveryResult checkAndNotify(long userId, Friend friend, LocalDate today, Lang lang,
+                                          ReminderRunStats stats, ReminderInterval interval, String occurrence, boolean snooze) {
         if ("ACCEPTED".equals(journal.state(occurrence))) return DeliveryResult.SENT;
         String message;
-        try { message = buildReminderMessage(friend, today, lang, key); }
-        catch (RuntimeException renderingFailure) {
+        InlineKeyboardMarkup actions;
+        try {
+            String key = switch (interval) {
+                case MONTH -> "notify_month";
+                case WEEK -> Messages.NOTIFY_WEEK;
+                case THREE -> "notify_three";
+                case TOMORROW -> Messages.NOTIFY_TOMORROW;
+                case TODAY -> Messages.NOTIFY_TODAY;
+            };
+            message = buildReminderMessage(friend, today, lang, friend.hasYear() ? key : key + "_no_year");
+            actions = SnoozeHandler.actions(friend, lang, today, !snooze && interval == ReminderInterval.TODAY);
+        } catch (RuntimeException renderingFailure) {
             stats.notificationFailures++;
             return DeliveryResult.FAILED;
         }
@@ -241,7 +236,7 @@ public class BirthdayReminder {
         }
         String outcome;
         try {
-            outcome = notificationSender.send(userId, message) ? "ACCEPTED" : "UNKNOWN";
+            outcome = notificationSender.send(userId, message, actions) ? "ACCEPTED" : "UNKNOWN";
         } catch (NotificationSender.RecipientUnavailableException blocked) {
             outcome = "BLOCKED";
         } catch (NotificationSender.RejectedException rejected) {
@@ -298,7 +293,6 @@ public class BirthdayReminder {
     }
 
     private enum DeliveryResult {
-        NOT_DUE,
         SENT,
         RECIPIENT_UNAVAILABLE,
         FAILED

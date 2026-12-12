@@ -43,7 +43,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
     void clean() {
         friendMongoRepository.deleteAll();
         userPreferenceRepository.deleteAll();
-        org.mockito.Mockito.lenient().when(birthdayBot.send(anyLong(), anyString())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(birthdayBot.send(anyLong(), anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
     }
 
     private void savePrefs(long userId) {
@@ -56,7 +56,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
         savePrefs(10L);
         friendService.addFriend(10L, new Friend("Alice", LocalDate.now().minusYears(30)));
         birthdayReminder.checkBirthdaysForHour(UTC_9);
-        verify(birthdayBot).send(eq(10L), contains("Alice"));
+        verify(birthdayBot).send(eq(10L), contains("Alice"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -65,7 +65,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
         savePrefs(11L);
         friendService.addFriend(11L, new Friend("Bob", LocalDate.now().plusDays(1).minusYears(25)));
         birthdayReminder.checkBirthdaysForHour(UTC_9);
-        verify(birthdayBot).send(eq(11L), contains("Bob"));
+        verify(birthdayBot).send(eq(11L), contains("Bob"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -74,7 +74,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
         savePrefs(12L);
         friendService.addFriend(12L, new Friend("Carol", LocalDate.now().plusDays(7).minusYears(20)));
         birthdayReminder.checkBirthdaysForHour(UTC_9);
-        verify(birthdayBot).send(eq(12L), contains("Carol"));
+        verify(birthdayBot).send(eq(12L), contains("Carol"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -83,7 +83,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
         savePrefs(13L);
         friendService.addFriend(13L, new Friend("Dave", LocalDate.now().plusDays(10).minusYears(20)));
         birthdayReminder.checkBirthdaysForHour(UTC_9);
-        verify(birthdayBot, never()).send(anyLong(), anyString());
+        verify(birthdayBot, never()).send(anyLong(), anyString(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -91,7 +91,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
     void notificationFailure_doesNotPropagateException() {
         savePrefs(14L);
         friendService.addFriend(14L, new Friend("FailFriend", LocalDate.now().minusYears(25)));
-        when(birthdayBot.send(eq(14L), anyString())).thenThrow(new RuntimeException("send failed"));
+        when(birthdayBot.send(eq(14L), anyString(), org.mockito.ArgumentMatchers.any())).thenThrow(new RuntimeException("send failed"));
         assertThatCode(() -> birthdayReminder.checkBirthdaysForHour(UTC_9)).doesNotThrowAnyException();
     }
 
@@ -101,7 +101,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
         userPreferenceRepository.save(new UserPreference(15L, Lang.EN, 10, "UTC", null));
         friendService.addFriend(15L, new Friend("Eve", LocalDate.now().minusYears(30)));
         birthdayReminder.checkBirthdaysForHour(UTC_9);
-        verify(birthdayBot, never()).send(eq(15L), anyString());
+        verify(birthdayBot, never()).send(eq(15L), anyString(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -112,7 +112,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
         f.setNotifyEnabled(false);
         friendService.addFriend(17L, f);
         birthdayReminder.checkBirthdaysForHour(UTC_9);
-        verify(birthdayBot, never()).send(eq(17L), anyString());
+        verify(birthdayBot, never()).send(eq(17L), anyString(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -122,7 +122,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
         userPreferenceRepository.save(pref);
         friendService.addFriend(18L, new Friend("Hank", LocalDate.now().minusYears(30)));
         birthdayReminder.checkBirthdaysForHour(UTC_9);
-        verify(birthdayBot, never()).send(eq(18L), anyString());
+        verify(birthdayBot, never()).send(eq(18L), anyString(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -131,7 +131,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
         userPreferenceRepository.save(new UserPreference(19L, Lang.RU, 9, "UTC", null));
         friendService.addFriend(19L, new Friend("Ivan", LocalDate.now().minusYears(30)));
         birthdayReminder.checkBirthdaysForHour(UTC_9);
-        verify(birthdayBot).send(eq(19L), contains("Ivan"));
+        verify(birthdayBot).send(eq(19L), contains("Ivan"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -139,7 +139,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
     void uncertainSend_dayNotMarked_noBlindResend() {
         savePrefs(21L);
         friendService.addFriend(21L, new Friend("RetryFriend", LocalDate.now().minusYears(30)));
-        when(birthdayBot.send(eq(21L), anyString())).thenReturn(false);
+        when(birthdayBot.send(eq(21L), anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(false);
 
         birthdayReminder.checkBirthdaysForHour(UTC_9);
 
@@ -150,9 +150,9 @@ class BirthdayReminderTest extends IntegrationTestBase {
 
         // An uncertain result cannot be retried, including after a restart.
         org.mockito.Mockito.reset(birthdayBot);
-        when(birthdayBot.send(eq(21L), anyString())).thenReturn(true);
+        when(birthdayBot.send(eq(21L), anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         birthdayReminder.checkBirthdaysForHour(UTC_9);
-        verify(birthdayBot, never()).send(eq(21L), anyString());
+        verify(birthdayBot, never()).send(eq(21L), anyString(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -161,14 +161,14 @@ class BirthdayReminderTest extends IntegrationTestBase {
         savePrefs(31L);
         friendService.addFriend(31L, new Friend("SentFriend", LocalDate.now().minusYears(30)));
         friendService.addFriend(31L, new Friend("FailedFriend", LocalDate.now().minusYears(28)));
-        when(birthdayBot.send(eq(31L), contains("SentFriend"))).thenReturn(true);
-        when(birthdayBot.send(eq(31L), contains("FailedFriend"))).thenReturn(false);
+        when(birthdayBot.send(eq(31L), contains("SentFriend"), org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(birthdayBot.send(eq(31L), contains("FailedFriend"), org.mockito.ArgumentMatchers.any())).thenReturn(false);
 
         birthdayReminder.checkBirthdaysForHour(UTC_9);
 
         UserPreference pref = userPreferenceRepository.findById(31L).orElseThrow();
         assertThat(pref.getLastNotifiedDate()).isNull();
-        verify(birthdayBot, org.mockito.Mockito.times(1)).send(eq(31L), contains("FailedFriend"));
+        verify(birthdayBot, org.mockito.Mockito.times(1)).send(eq(31L), contains("FailedFriend"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -177,7 +177,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
         savePrefs(20L);
         friendService.addFriend(20L, new Friend("Judy", LocalDate.now().minusYears(30)));
         birthdayReminder.checkBirthdaysForHour(UTC_9);
-        verify(birthdayBot).send(eq(20L), contains("30"));
+        verify(birthdayBot).send(eq(20L), contains("30"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -185,7 +185,7 @@ class BirthdayReminderTest extends IntegrationTestBase {
     void sendReturnsFalse_lastNotifiedDateNotPersisted() {
         savePrefs(30L);
         friendService.addFriend(30L, new Friend("FalseReturn", LocalDate.now().minusYears(20)));
-        when(birthdayBot.send(eq(30L), anyString())).thenReturn(false);
+        when(birthdayBot.send(eq(30L), anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(false);
 
         birthdayReminder.checkBirthdaysForHour(UTC_9);
 
@@ -199,6 +199,6 @@ class BirthdayReminderTest extends IntegrationTestBase {
         userPreferenceRepository.save(new UserPreference(16L, Lang.EN, 9, "Not/AZone", null));
         friendService.addFriend(16L, new Friend("Frank", LocalDate.now().minusYears(30)));
         assertThatCode(() -> birthdayReminder.checkBirthdaysForHour(UTC_9)).doesNotThrowAnyException();
-        verify(birthdayBot, never()).send(eq(16L), anyString());
+        verify(birthdayBot, never()).send(eq(16L), anyString(), org.mockito.ArgumentMatchers.any());
     }
 }
