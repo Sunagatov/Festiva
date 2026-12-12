@@ -2,6 +2,28 @@
 
 Status: Stable. Command: `/birthdays`.
 
+## Interactive calendar and filters
+
+Open `/calendar` directly or choose Calendar from More, Friends, This month,
+Stats or the month picker. The grid starts on Monday. Each marked date has a
+trailing dot and opens the birthdays observed on that date. Today returns to
+the current month in the user's timezone. The arrows move one month at a time.
+The preview shows up to five entries. List and date views have ten per page.
+An unknown year never produces an age. The selected year determines displayed
+ages and whether a February 29 birthday appears on February 28 or 29.
+
+Filters are available in Friends, Upcoming, This month, Missed, Milestones,
+month results and the calendar. Select any combination of the six picker
+categories, pets, other and unspecified. An empty selection includes everyone.
+Show applies the draft to the original screen and starts on page one. Back
+discards it. Reset clears the filter. Counts reflect the selected date range.
+
+`BV:` callbacks carry only a view, date or sort choice, page and category
+bits. They are scoped to the requesting user on each read. Filter settings
+are local to the message. No birthday or reminder setting changes while browsing.
+The keyboard uses standard Telegram buttons. Weekday and padding buttons are
+acknowledged without an edit.
+
 ## Picker and callbacks
 
 `BirthdaysCommandHandler` reads only the current user's friends and displays

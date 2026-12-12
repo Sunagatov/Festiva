@@ -20,6 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.User;
 import org.telegram.telegrambots.meta.api.objects.message.MaybeInaccessibleMessage;
@@ -150,6 +151,42 @@ class FriendCommandTest extends IntegrationTestBase {
 
         assertThat(result.getText()).contains(Messages.get(L, Messages.CANCEL_ACTIVE));
         assertThat(friendService.getFriends(6L)).isEmpty();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void realCommandsAndCallbacksKeepCalendarAndStatsScopedToViewer(Lang lang) {
+        long owner = 190L;
+        long other = 191L;
+        for (long user : new long[]{owner, other}) {
+            userPreferenceService.setLanguage(user, lang);
+            userPreferenceService.setTimezone(user, "Pacific/Kiritimati");
+        }
+        boolean ru = lang == Lang.RU;
+        var today = LocalDate.now(java.time.ZoneId.of("Pacific/Kiritimati"));
+        friendService.addFriend(owner, new Friend("Owner", today.minusYears(25), Relationship.DAD));
+        friendService.addFriend(other, new Friend("Visitor", today.minusYears(35), Relationship.DAD));
+        var calendar = commandRouter.route(update(owner, "/calendar"));
+        assertThat(calendar.getText()).contains("Owner").doesNotContain("Visitor");
+        var keyboard = (InlineKeyboardMarkup) calendar.getReplyMarkup();
+        var date = keyboard.getKeyboard().stream().flatMap(java.util.List::stream)
+                .filter(b -> b.getText().equals(today.getDayOfMonth() + "•")).findFirst().orElseThrow();
+        var day = callbackQueryHandler.handle(callback(owner, date.getCallbackData()));
+        assertThat(day.getText()).contains("Owner", "25").doesNotContain("Visitor");
+        var visitor = callbackQueryHandler.handle(callback(other, date.getCallbackData()));
+        assertThat(visitor.getText()).contains("Visitor", "35").doesNotContain("Owner");
+        assertThat(callbackQueryHandler.handle(callback(owner, keyboard.getKeyboard().getFirst().getFirst().getCallbackData()))).isNull();
+        var menu = tap(owner, day, ru ? "🗂 Фильтры" : "🗂 Filters");
+        var checked = tap(owner, menu, ru ? "⬜ Семья" : "⬜ Family");
+        var filtered = tap(owner, checked, ru ? "Показать (1)" : "Show (1)");
+        assertThat(filtered.getText()).contains("Owner").doesNotContain("Visitor");
+        var stats = commandRouter.route(update(owner, "/stats"));
+        assertThat(stats.getText()).contains("Owner", "<pre>").doesNotContain("Visitor");
+        var ageButton = ((InlineKeyboardMarkup) stats.getReplyMarkup()).getKeyboard().getFirst().get(1);
+        var ages = callbackQueryHandler.handle(callback(owner, ageButton.getCallbackData()));
+        assertThat(ages.getText()).contains(ru ? "Медиана: 25" : "Median: 25");
+        assertThat(tap(owner, ages, ru ? "← Назад" : "← Back").getText()).isEqualTo(stats.getText());
+        assertThat(friendService.getFriends(owner)).hasSize(1);
     }
 
     private Update update(long userId, String text) {

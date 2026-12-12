@@ -3,6 +3,7 @@ package com.festiva.command;
 import com.festiva.command.handler.StatsCommandHandler;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
+import com.festiva.friend.entity.Relationship;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.MessagesTestSupport;
 import com.festiva.state.UserStateService;
@@ -70,9 +71,9 @@ class StatsCommandHandlerTest extends MessagesTestSupport {
         var markup = (InlineKeyboardMarkup) result.getReplyMarkup();
 
         assertThat(markup).isNotNull();
-        assertThat(markup.getKeyboard().getFirst().getFirst().getCallbackData())
+        assertThat(markup.getKeyboard().get(2).getFirst().getCallbackData())
                 .isEqualTo("LIST_SORT_DATE_0");
-        assertThat(markup.getKeyboard().get(1).getFirst().getCallbackData())
+        assertThat(markup.getKeyboard().getLast().getFirst().getCallbackData())
                 .isEqualTo(com.festiva.command.handler.MoreCommandHandler.CALLBACK_BACK);
     }
 
@@ -111,6 +112,44 @@ class StatsCommandHandlerTest extends MessagesTestSupport {
         assertThat(text).contains("📊 <b>Ваша статистика Festiva</b>");
         assertThat(text).contains("👥 Друзья: 1");
         assertThat(text).contains("🎂 Следующий: Alice — через 1 дн.");
+    }
+
+    @Test
+    void overviewDistinguishesCalendarYearFromNextMilestonesAndCountsEveryGroup() {
+        when(userDateService.todayFor(1L)).thenReturn(LocalDate.of(2027, 3, 1));
+        var student = new Friend("Sample", 1997, 1, 4, Relationship.STUDENT);
+        student.setNotifyEnabled(false);
+        when(friendService.getFriends(1L)).thenReturn(List.of(student,
+                new Friend("<&>", null, 3, 1), new Friend("Cat", 2024, 6, 2, Relationship.PET)));
+        String text = handler.handle(update()).getText();
+        assertThat(text).contains("Milestones this year: 1", "Upcoming milestones: 0", "Unknown birth year: 1",
+                "Reminders on: 2 · Off: 1", "Study &amp; sport", "Pets", "Unspecified", "&lt;&amp;&gt;")
+                .doesNotContain("<&>");
+    }
+
+    @Test
+    void ageStatisticsUseLocalAgeExcludePetsAndUnknownYearsAndHandleEmptyData() {
+        when(userDateService.todayFor(1L)).thenReturn(LocalDate.of(2027, 2, 28));
+        List<Friend> people = List.of(new Friend("A", 2000, 2, 29), new Friend("B", 1986, 2, 28),
+                new Friend("C", 2005, 3, 1), new Friend("D", 1994, 3, 1),
+                new Friend("Cat", 2025, 1, 1, Relationship.PET), new Friend("X", null, 2, 28));
+        when(friendService.getFriends(1L)).thenReturn(people);
+        assertThat(handler.details("STATS:AGES", 1L, Lang.EN).text)
+                .contains("Mean: 30.2", "Median: 29.5", "Youngest: 21", "Oldest: 41", "Unknown year: 1");
+        assertThat(handler.details("STATS:AGES", 1L, Lang.RU).text).contains("Медиана: 29,5", "Год неизвестен: 1");
+        when(friendService.getFriends(1L)).thenReturn(people.subList(4, 6));
+        assertThat(handler.details("STATS:AGES", 1L, Lang.EN).text).contains("No known ages yet.");
+    }
+
+    @Test
+    void monthlyAndZodiacTotalsIncludeUnknownYearsAcrossYearBoundary() {
+        when(friendService.getFriends(1L)).thenReturn(List.of(
+                new Friend("A", null, 1, 19), new Friend("B", null, 1, 20), new Friend("C", null, 12, 28)));
+        var months = handler.details("STATS:MONTHS", 1L, Lang.EN);
+        assertThat(months.text).containsPattern("January +██████ +2").containsPattern("December +███ +1");
+        assertThat(handler.details("STATS:ZODIAC", 1L, Lang.RU).text)
+                .containsPattern("Козерог +██████ +2").containsPattern("Водолей +███ +1");
+        assertThat(months.markup.getKeyboard().getLast().getFirst().getCallbackData()).isEqualTo("MORE_STATS");
     }
 
     private Update update() {

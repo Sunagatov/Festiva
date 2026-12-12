@@ -61,21 +61,31 @@ public class JubileeCommandHandler implements CommandHandler {
     }
 
     public View view(long userId, Lang lang, int requestedPage) {
-        LocalDate today = userDateService.todayFor(userId);
-        List<Friend> friends = friendService.getFriends(userId).stream()
+        return build(friendService.getFriends(userId), lang, requestedPage, userDateService.todayFor(userId), 0);
+    }
+
+    static boolean isMilestone(Friend friend, LocalDate today) {
+        if (!friend.hasYear()) return false;
+        int age = friend.getNextAge(today);
+        return age > 0 && age % FriendService.JUBILEE_INTERVAL == 0;
+    }
+
+    View filteredView(List<Friend> selected, Lang lang, BirthdayView view, LocalDate today) {
+        return build(selected, lang, view.page(), today, view.mask());
+    }
+
+    private View build(List<Friend> all, Lang lang, int requestedPage, LocalDate today, int mask) {
+        List<Friend> jubilee = all.stream()
+                .filter(f -> isMilestone(f, today))
                 .sorted(Comparator.comparing(friend -> friend.nextBirthday(today)))
                 .toList();
-        List<Friend> jubilee = friends.stream()
-                .filter(Friend::hasYear)  // Only friends with known year
-                .filter(f -> f.getNextAge(today) > 0 && f.getNextAge(today) % FriendService.JUBILEE_INTERVAL == 0)
-                .toList();
-
-        if (jubilee.isEmpty()) {
-            return new View(Messages.get(lang, Messages.JUBILEE_NONE), MessageBuilder.backToMoreMarkup(lang));
-        }
-
-        int totalPages = (int) Math.ceil((double) jubilee.size() / PAGE_SIZE);
+        int totalPages = Math.ceilDiv(jubilee.size(), PAGE_SIZE);
         int page = Math.max(0, Math.min(requestedPage, totalPages - 1));
+        var view = new BirthdayView(BirthdayView.Screen.JUBILEE, "-", page, mask);
+        var controls = view.controls(lang, MessageBuilder.backToMoreMarkup(lang));
+        if (jubilee.isEmpty()) {
+            return new View(Messages.get(lang, Messages.JUBILEE_NONE), controls);
+        }
         int from = page * PAGE_SIZE;
         List<Friend> pageFriends = jubilee.subList(from, Math.min(from + PAGE_SIZE, jubilee.size()));
         StringBuilder sb = new StringBuilder(Messages.get(lang, Messages.JUBILEE_HEADER) + "\n\n");
@@ -99,8 +109,7 @@ public class JubileeCommandHandler implements CommandHandler {
         if (totalPages > 1) {
             sb.append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages)).append("\n");
         }
-        InlineKeyboardMarkup markup = MessageBuilder.withPagination(
-                MessageBuilder.backToMoreMarkup(lang), JUBILEE_PAGE_PREFIX, page, totalPages);
+        InlineKeyboardMarkup markup = view.paginate(controls, JUBILEE_PAGE_PREFIX, totalPages);
         return new View(sb.toString(), markup);
     }
 

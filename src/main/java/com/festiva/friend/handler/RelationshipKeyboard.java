@@ -2,6 +2,7 @@ package com.festiva.friend.handler;
 
 import com.festiva.bot.CallbackResult;
 import com.festiva.friend.entity.Relationship;
+import com.festiva.friend.entity.RelationshipGroup;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.util.HtmlEscaper;
@@ -21,44 +22,23 @@ final class RelationshipKeyboard {
 
     private RelationshipKeyboard() {}
 
-    private enum Group {
-        COUPLE(Messages.REL_COUPLE, PARTNER, WIFE, HUSBAND, FIANCE, FIANCEE),
-        FAMILY(Messages.REL_FAMILY, MUM, DAD, SISTER, BROTHER, DAUGHTER, SON),
-        RELATIVES(Messages.REL_RELATIVES,
-                GRANDMOTHER, GRANDFATHER, AUNT, UNCLE, NEPHEW, NIECE, GRANDSON, GRANDDAUGHTER,
-                GREAT_GRANDMOTHER, GREAT_GRANDFATHER, GREAT_GRANDCHILD, COUSIN, GODMOTHER, GODFATHER, GODSON, GODDAUGHTER,
-                MOTHER_IN_LAW, FATHER_IN_LAW, DAUGHTER_IN_LAW, SON_IN_LAW, STEPMUM, STEPDAD, STEPDAUGHTER, STEPSON),
-        FRIENDS(Messages.REL_FRIENDS, FRIEND, BEST_FRIEND, CHILDHOOD_FRIEND, ONLINE_FRIEND, FAMILY_FRIEND,
-                ACQUAINTANCE, NEIGHBOUR, ROOMMATE),
-        WORK(Messages.REL_WORK, COLLEAGUE, MANAGER, EMPLOYEE, CLIENT, BUSINESS_PARTNER),
-        STUDY(Messages.REL_STUDY, CLASSMATE, UNIVERSITY_FRIEND, TEACHER, STUDENT, MENTOR, COACH, TEAMMATE);
+    private static int pages(RelationshipGroup group) {
+        return Math.ceilDiv(group.choices.size(), PAGE_SIZE);
+    }
 
-        final String key;
-        final List<Relationship> choices;
+    private static String route(RelationshipGroup group, int page) {
+        return NAV + group.name() + ":" + page;
+    }
 
-        Group(String key, Relationship... choices) {
-            this.key = key;
-            this.choices = List.of(choices);
-        }
-
-        int pages() {
-            return Math.ceilDiv(choices.size(), PAGE_SIZE);
-        }
-
-        String route(int page) {
-            return NAV + name() + ":" + page;
-        }
-
-        InlineKeyboardButton open(Lang lang, String prefix) {
-            return button(Messages.get(lang, key), prefix + route(1));
-        }
+    private static InlineKeyboardButton open(RelationshipGroup group, Lang lang, String prefix) {
+        return button(group.label(lang), prefix + route(group, 1));
     }
 
     static CallbackResult home(Lang lang, String name, String prefix) {
         return new CallbackResult(prompt(lang, name), InlineKeyboardMarkup.builder().keyboard(List.of(
-                new InlineKeyboardRow(Group.COUPLE.open(lang, prefix), Group.FAMILY.open(lang, prefix)),
-                new InlineKeyboardRow(Group.RELATIVES.open(lang, prefix), Group.FRIENDS.open(lang, prefix)),
-                new InlineKeyboardRow(Group.WORK.open(lang, prefix), Group.STUDY.open(lang, prefix)),
+                new InlineKeyboardRow(open(RelationshipGroup.COUPLE, lang, prefix), open(RelationshipGroup.FAMILY, lang, prefix)),
+                new InlineKeyboardRow(open(RelationshipGroup.RELATIVES, lang, prefix), open(RelationshipGroup.FRIENDS, lang, prefix)),
+                new InlineKeyboardRow(open(RelationshipGroup.WORK, lang, prefix), open(RelationshipGroup.STUDY, lang, prefix)),
                 new InlineKeyboardRow(choice(lang, prefix, PET), choice(lang, prefix, OTHER)),
                 new InlineKeyboardRow(button(Messages.get(lang, Messages.RELATIONSHIP_SKIP), prefix + "SKIP"))
         )).build());
@@ -66,32 +46,33 @@ final class RelationshipKeyboard {
 
     static CallbackResult navigate(Lang lang, String name, String prefix, String route) {
         if (HOME.equals(route)) return home(lang, name, prefix);
-        for (Group group : Group.values()) {
-            for (int page = 1; page <= group.pages(); page++) {
-                if (group.route(page).equals(route)) return show(lang, name, prefix, group, page);
+        for (RelationshipGroup group : RelationshipGroup.values()) {
+            if (group.choices.size() < 2) continue;
+            for (int page = 1; page <= pages(group); page++) {
+                if (route(group, page).equals(route)) return show(lang, name, prefix, group, page);
             }
         }
         return new CallbackResult(Messages.get(lang, Messages.SESSION_EXPIRED), null);
     }
 
-    private static CallbackResult show(Lang lang, String name, String prefix, Group group, int page) {
+    private static CallbackResult show(Lang lang, String name, String prefix, RelationshipGroup group, int page) {
         List<InlineKeyboardRow> rows = new ArrayList<>();
         int end = Math.min(page * PAGE_SIZE, group.choices.size());
         for (int i = (page - 1) * PAGE_SIZE; i < end; i++) {
             InlineKeyboardRow row = new InlineKeyboardRow(choice(lang, prefix, group.choices.get(i)));
             // Keep related pairs together only when both labels are short.
-            if ((group == Group.FAMILY || group == Group.RELATIVES) && i % 2 == 0 && i + 1 < end
+            if ((group == RelationshipGroup.FAMILY || group == RelationshipGroup.RELATIVES) && i % 2 == 0 && i + 1 < end
                     && compact(group.choices.get(i), lang) && compact(group.choices.get(i + 1), lang)) {
                 row.add(choice(lang, prefix, group.choices.get(++i)));
             }
             rows.add(row);
         }
-        String heading = Messages.get(lang, group.key);
-        if (group.pages() > 1) {
-            heading += " · " + page + " / " + group.pages();
+        String heading = group.label(lang);
+        if (pages(group) > 1) {
+            heading += " · " + page + " / " + pages(group);
             InlineKeyboardRow arrows = new InlineKeyboardRow();
-            if (page > 1) arrows.add(button("◀️", prefix + group.route(page - 1)));
-            if (page < group.pages()) arrows.add(button("▶️", prefix + group.route(page + 1)));
+            if (page > 1) arrows.add(button("◀️", prefix + route(group, page - 1)));
+            if (page < pages(group)) arrows.add(button("▶️", prefix + route(group, page + 1)));
             rows.add(arrows);
         }
         rows.add(new InlineKeyboardRow(button(Messages.get(lang, Messages.REL_BACK), prefix + HOME)));

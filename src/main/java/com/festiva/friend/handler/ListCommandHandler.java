@@ -1,5 +1,6 @@
 package com.festiva.friend.handler;
 
+import com.festiva.command.handler.BirthdayView;
 import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
@@ -89,27 +90,32 @@ public class ListCommandHandler implements CommandHandler {
     }
 
     public InlineKeyboardMarkup keyboard(Lang lang, boolean byDate, int page, int total) {
+        return keyboard(lang, byDate, page, total, 0);
+    }
+
+    public InlineKeyboardMarkup keyboard(Lang lang, boolean byDate, int page, int total, int mask) {
         int safePage = clampPage(page, total);
+        var view = new BirthdayView(BirthdayView.Screen.LIST, byDate ? "DATE" : "NAME", safePage, mask);
         List<InlineKeyboardRow> rows = new ArrayList<>();
         rows.add(new InlineKeyboardRow(
                 InlineKeyboardButton.builder()
                         .text((byDate ? "✅ " : "") + Messages.get(lang, Messages.LIST_SORT_DATE))
-                        .callbackData("LIST_SORT_DATE_" + safePage).build(),
+                        .callbackData(mask == 0 ? "LIST_SORT_DATE_" + safePage : view.move("DATE", safePage).data()).build(),
                 InlineKeyboardButton.builder()
                         .text((!byDate ? "✅ " : "") + Messages.get(lang, Messages.LIST_SORT_NAME))
-                        .callbackData("LIST_SORT_NAME_" + safePage).build()
+                        .callbackData(mask == 0 ? "LIST_SORT_NAME_" + safePage : view.move("NAME", safePage).data()).build()
         ));
         int totalPages = totalPages(total);
         if (totalPages > 1) {
             InlineKeyboardRow nav = new InlineKeyboardRow();
             String mode = byDate ? "DATE" : "NAME";
             if (safePage > 0)
-                nav.add(InlineKeyboardButton.builder().text("◀").callbackData(LIST_PAGE_PREFIX + mode + "_" + (safePage - 1)).build());
+                nav.add(InlineKeyboardButton.builder().text("◀").callbackData(mask == 0 ? LIST_PAGE_PREFIX + mode + "_" + (safePage - 1) : view.move(mode, safePage - 1).data()).build());
             if (safePage < totalPages - 1)
-                nav.add(InlineKeyboardButton.builder().text("▶").callbackData(LIST_PAGE_PREFIX + mode + "_" + (safePage + 1)).build());
+                nav.add(InlineKeyboardButton.builder().text("▶").callbackData(mask == 0 ? LIST_PAGE_PREFIX + mode + "_" + (safePage + 1) : view.move(mode, safePage + 1).data()).build());
             rows.add(nav);
         }
-        return InlineKeyboardMarkup.builder().keyboard(rows).build();
+        return view.controls(lang, InlineKeyboardMarkup.builder().keyboard(rows).build());
     }
 
     private List<Friend> paginate(List<Friend> all, int page) {

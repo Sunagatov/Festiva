@@ -20,13 +20,22 @@ Shows a summary of the user's birthday data: total friends, next upcoming birthd
 
 ## 3. Functional Requirements
 
-1. `/stats` shows a single message with four stats:
+1. `/stats` shows a summary with the following measures:
    - **Total friends** — count of all friends.
    - **Next birthday** — name of the friend with the soonest upcoming birthday, with days remaining (or 🎂 if today).
    - **This month** — count of friends with birthdays in the current calendar month.
    - **Upcoming jubilees** — count of friends whose next age is a multiple of `JUBILEE_INTERVAL` (5).
+   - **Calendar-year milestones** count the ages reached during the current local year.
+   - **Reminder settings** count enabled and disabled entries.
+   - **Missing years** include all records without a birth year.
+   - **Relationships** use the same categories as the filter menu. Unspecified is separate from Other.
 2. If the user has no friends, next birthday shows `—`.
-3. This feature is stateless and read-only.
+3. Select By month, By age or Zodiac signs for a text chart. Bars scale to the
+   largest count on each chart. Numeric counts are exact. Back opens the summary.
+4. Age statistics exclude pets and unknown years from mean, median, range and
+   age bands. Unknown years among people are counted separately. Month and zodiac
+   distributions include birthdays without a year.
+5. All calculations are read-only. No statistics are saved.
 
 ---
 
@@ -34,7 +43,7 @@ Shows a summary of the user's birthday data: total friends, next upcoming birthd
 
 - **i18n:** All messages in both `messages_en.properties` and `messages_ru.properties`.
 - **Jubilee interval:** Hardcoded as `FriendService.JUBILEE_INTERVAL = 5`.
-- **"This month"** is based on the current calendar month of the server's `LocalDate.now()`, not the user's timezone.
+- **"This month"** uses the local date from `UserDateService.todayFor(userId)`.
 
 ---
 
@@ -98,7 +107,8 @@ Read-only. No writes.
 
 | Field Read | Notes |
 |---|---|
-| `birthDate` | Used for all four stat calculations |
+| `birthYear`, `birthMonth`, `birthDay` | Occurrences, milestones, age and zodiac |
+| `relationship`, `notifyEnabled` | Group and notification counts |
 | `name` | Shown in "Next birthday" field |
 | `telegramUserId` | Scopes the query to the current user |
 
@@ -120,7 +130,6 @@ No structured log events for this feature.
 
 ## 13. Known Limitations
 
-- **"This month" uses server date** — not the user's configured timezone. A user in UTC+12 at midnight could see "this month" calculated against yesterday's server date.
 - **Tie-breaking for "Next birthday" is non-deterministic** — if two friends share the same soonest birthday, the one returned depends on stream order (insertion order from DB).
 - **Jubilee count includes friends whose birthday has already passed this year** — `getNextAge(today)` returns the age they will turn on their *next* birthday, which could be next year. This is correct behaviour but worth being explicit about.
 
@@ -137,14 +146,12 @@ No structured log events for this feature.
 ## 15. Out of Scope
 
 - Historical stats (e.g. how many birthdays were celebrated last year)
-- Per-relationship-type breakdown
 - Stats refresh without re-running `/stats`
 
 ---
 
 ## 16. Open Questions
 
-- [ ] Should "This month" use the user's configured timezone instead of server date?
 - [ ] Should tie-breaking for "Next birthday" be deterministic (e.g. alphabetical by name)?
 
 ---
@@ -156,8 +163,6 @@ No structured log events for this feature.
 | `StatsCommandHandlerTest.java` | Friend count shown, next birthday name shown, no friends → dash, birthday today → 🎂, RU language |
 
 **Not covered by tests:**
-- "This month" count correctness
-- Jubilee count correctness
 - Tie-breaking for next birthday
 - `nextAge = 0` guard (friend born today excluded from jubilee)
 
@@ -168,3 +173,4 @@ No structured log events for this feature.
 | Date | Change |
 |---|---|
 | 2025-07-14 | Initial spec created |
+| 2026-12-12 | Added interactive breakdowns, relationship summary, calendar and reminder counts |

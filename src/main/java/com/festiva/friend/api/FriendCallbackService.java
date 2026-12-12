@@ -1,5 +1,6 @@
 package com.festiva.friend.api;
 
+import com.festiva.command.handler.BirthdayView;
 import com.festiva.bot.CallbackResult;
 import com.festiva.command.MessageBuilder;
 import com.festiva.friend.entity.Friend;
@@ -343,11 +344,18 @@ public class FriendCallbackService {
 
         String raw = Month.of(month).getDisplayName(TextStyle.FULL_STANDALONE, lang.locale());
         String monthName = Character.toUpperCase(raw.charAt(0)) + raw.substring(1);
+        LocalDate today = userDateService.todayFor(userId);
+        var monthView = new BirthdayView(BirthdayView.Screen.MONTH, java.time.YearMonth.of(today.getYear(), month).toString(),
+                Math.clamp(requestedPage, 0, 99), 0);
+        var controls = new java.util.ArrayList<>(MessageBuilder.browseMarkup(lang).getKeyboard());
+        controls.add(1, new InlineKeyboardRow(
+                BirthdayView.button(Messages.get(lang, Messages.CALENDAR_BTN),
+                        BirthdayView.grid(java.time.YearMonth.of(today.getYear(), month), 0).data()), monthView.filters(lang)));
+        var browse = InlineKeyboardMarkup.builder().keyboard(controls).build();
         if (filtered.isEmpty()) {
-            return new CallbackResult(Messages.get(lang, Messages.BIRTHDAYS_NONE, monthName), MessageBuilder.browseMarkup(lang));
+            return new CallbackResult(Messages.get(lang, Messages.BIRTHDAYS_NONE, monthName), browse);
         }
 
-        LocalDate today = userDateService.todayFor(userId);
         int totalPages = (int) Math.ceil((double) filtered.size() / PAGE_SIZE);
         int page = Math.max(0, Math.min(requestedPage, totalPages - 1));
         int from = page * PAGE_SIZE;
@@ -393,7 +401,7 @@ public class FriendCallbackService {
             sb.append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages)).append("\n");
         }
         InlineKeyboardMarkup markup = MessageBuilder.withPagination(
-                MessageBuilder.browseMarkup(lang), MONTH_PREFIX + month + "_PAGE_", page, totalPages);
+                browse, MONTH_PREFIX + month + "_PAGE_", page, totalPages);
         return new CallbackResult(sb.toString(), markup);
     }
 

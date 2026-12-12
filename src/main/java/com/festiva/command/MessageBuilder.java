@@ -1,6 +1,8 @@
 package com.festiva.command;
 
 import com.festiva.friend.api.FriendAction;
+import com.festiva.command.handler.BirthdayView;
+import com.festiva.command.handler.StatsCommandHandler;
 import com.festiva.command.handler.MoreCommandHandler;
 import com.festiva.command.handler.UpcomingBirthdaysCommandHandler;
 import com.festiva.i18n.Lang;
@@ -167,28 +169,31 @@ public final class MessageBuilder {
     }
 
     public static InlineKeyboardMarkup statsMarkup(Lang lang) {
-        return InlineKeyboardMarkup.builder()
-                .keyboard(List.of(
-                        new InlineKeyboardRow(
-                                InlineKeyboardButton.builder()
-                                        .text(Messages.get(lang, Messages.QUICK_LIST))
-                                        .callbackData("LIST_SORT_DATE_0")
-                                        .build(),
-                                InlineKeyboardButton.builder()
-                                        .text(Messages.get(lang, Messages.MORE_JUBILEE_BTN))
-                                        .callbackData(MoreCommandHandler.CALLBACK_JUBILEE)
-                                        .build()
-                        ),
-                        backToMoreRow(lang)
-                ))
-                .build();
+        return InlineKeyboardMarkup.builder().keyboard(List.of(
+                new InlineKeyboardRow(
+                        BirthdayView.button(Messages.get(lang, Messages.STATS_MONTHS), StatsCommandHandler.PREFIX + "MONTHS"),
+                        BirthdayView.button(Messages.get(lang, Messages.STATS_AGES), StatsCommandHandler.PREFIX + "AGES")),
+                new InlineKeyboardRow(
+                        BirthdayView.button(Messages.get(lang, Messages.STATS_ZODIAC), StatsCommandHandler.PREFIX + "ZODIAC"),
+                        BirthdayView.button(Messages.get(lang, Messages.MORE_JUBILEE_BTN), MoreCommandHandler.CALLBACK_JUBILEE)),
+                new InlineKeyboardRow(
+                        BirthdayView.button(Messages.get(lang, Messages.QUICK_LIST), "LIST_SORT_DATE_0"),
+                        BirthdayView.calendar(lang)),
+                backToMoreRow(lang))).build();
     }
 
-    public static InlineKeyboardMarkup upcomingMarkup(Lang lang, int activeDays) {
+    public static InlineKeyboardMarkup backToStatsMarkup(Lang lang) {
+        return InlineKeyboardMarkup.builder().keyboard(List.of(new InlineKeyboardRow(
+                BirthdayView.button(Messages.get(lang, Messages.MORE_BACK_BTN), MoreCommandHandler.CALLBACK_STATS)))).build();
+    }
+
+    public static InlineKeyboardMarkup upcomingMarkup(Lang lang, int activeDays, BirthdayView view) {
         InlineKeyboardRow filter = new InlineKeyboardRow();
         for (int d : new int[]{7, 14, 30}) {
             String label = (d == activeDays ? "✅ " : "") + d + Messages.get(lang, Messages.UPCOMING_DAYS_SUFFIX);
-            filter.add(InlineKeyboardButton.builder().text(label).callbackData(UpcomingBirthdaysCommandHandler.UPCOMING_DAYS_PREFIX + d).build());
+            String target = view.mask() == 0 ? UpcomingBirthdaysCommandHandler.UPCOMING_DAYS_PREFIX + d
+                    : view.move(String.valueOf(d), 0).data();
+            filter.add(BirthdayView.button(label, target));
         }
         return InlineKeyboardMarkup.builder()
                 .keyboard(List.of(

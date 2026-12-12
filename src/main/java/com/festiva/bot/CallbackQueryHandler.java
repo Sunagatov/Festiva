@@ -1,5 +1,8 @@
 package com.festiva.bot;
 
+import com.festiva.command.handler.BirthdayView;
+import com.festiva.command.handler.CalendarCommandHandler;
+import com.festiva.command.handler.StatsCommandHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.command.handler.BulkAddCommandHandler;
 import com.festiva.command.handler.BirthdayPeriodListService;
@@ -41,6 +44,8 @@ public class CallbackQueryHandler {
 
     public static final String ACTION_ABOUT = "ACTION_ABOUT";
 
+    private final CalendarCommandHandler calendarHandler;
+    private final StatsCommandHandler statsHandler;
     private final FriendService friendService;
     private final UserStateService userStateService;
     private final UpcomingBirthdaysCommandHandler upcomingHandler;
@@ -93,6 +98,9 @@ public class CallbackQueryHandler {
 
     private CallbackResult dispatch(String data, long chatId, long userId, Lang lang) {
         CallbackResult r;
+        if (BirthdayView.IGNORE.equals(data)) return null; // Already acknowledged by BirthdayBot.
+        if (data.startsWith(BirthdayView.PREFIX)) return calendarHandler.browse(data, userId, lang);
+        if (data.startsWith(StatsCommandHandler.PREFIX)) return statsHandler.details(data, userId, lang);
         if ((r = friendCallbackService.handle(data, userId, lang)) != null) {
             return r;
         }

@@ -37,14 +37,23 @@ public class BirthdayPeriodListService {
     private final UserDateService userDateService;
 
     public View view(long userId, Lang lang, Period period, boolean byDate, int requestedPage) {
-        LocalDate today = userDateService.todayFor(userId);
-        List<Entry> entries = entriesFor(userId, period, today);
+        return build(friendService.getFriends(userId), lang, period, byDate, requestedPage, userDateService.todayFor(userId), 0);
+    }
+
+    View filteredView(List<Friend> friends, Lang lang, BirthdayView view, LocalDate today) {
+        return build(friends, lang, Period.valueOf(view.screen().name()), view.value().equals("DATE"), view.page(), today, view.mask());
+    }
+
+    private View build(List<Friend> friends, Lang lang, Period period, boolean byDate, int requestedPage, LocalDate today, int mask) {
+        List<Entry> entries = entriesFor(friends, period, today);
+        var screen = BirthdayView.Screen.valueOf(period.name());
+        var filter = new BirthdayView(screen, byDate ? "DATE" : "NAME", 0, mask);
         if (entries.isEmpty()) {
             return new View(
                     period == Period.THIS_MONTH
                             ? Messages.get(lang, Messages.THIS_MONTH_NONE)
                             : Messages.get(lang, Messages.MISSED_BIRTHDAYS_NONE, MISSED_DAYS),
-                    MessageBuilder.browseMarkup(lang));
+                    filter.controls(lang, MessageBuilder.browseMarkup(lang)));
         }
 
         List<Entry> sorted = sort(entries, period, byDate);
@@ -59,7 +68,7 @@ public class BirthdayPeriodListService {
             text.append("\n").append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages));
         }
 
-        return new View(text.toString(), keyboard(lang, period, byDate, page, totalPages));
+        return new View(text.toString(), keyboard(lang, period, byDate, page, totalPages, filter.move(filter.value(), page)));
     }
 
     public CallbackResult handleCallback(String data, long userId, Lang lang) {
@@ -94,8 +103,7 @@ public class BirthdayPeriodListService {
         }
     }
 
-    private List<Entry> entriesFor(long userId, Period period, LocalDate today) {
-        List<Friend> friends = friendService.getFriends(userId);
+    private List<Entry> entriesFor(List<Friend> friends, Period period, LocalDate today) {
         if (period == Period.THIS_MONTH) {
             return friends.stream()
                     .filter(friend -> friend.getBirthMonth() == today.getMonthValue())
@@ -187,28 +195,29 @@ public class BirthdayPeriodListService {
         return relationship == null ? "" : " " + relationship.label(lang);
     }
 
-    private InlineKeyboardMarkup keyboard(Lang lang, Period period, boolean byDate, int page, int totalPages) {
+    private InlineKeyboardMarkup keyboard(Lang lang, Period period, boolean byDate, int page, int totalPages, BirthdayView filter) {
         List<InlineKeyboardRow> rows = new ArrayList<>();
         rows.add(new InlineKeyboardRow(
                 button((byDate ? "✅ " : "") + Messages.get(lang, Messages.LIST_SORT_DATE),
-                        callback(period, true, page)),
+                        callback(filter, period, true, page)),
                 button((!byDate ? "✅ " : "") + Messages.get(lang, Messages.LIST_SORT_NAME),
-                        callback(period, false, page))));
+                        callback(filter, period, false, page))));
 
         if (totalPages > 1) {
             InlineKeyboardRow navigation = new InlineKeyboardRow();
             if (page > 0) {
-                navigation.add(button("◀", callback(period, byDate, page - 1)));
+                navigation.add(button("◀", callback(filter, period, byDate, page - 1)));
             }
             if (page < totalPages - 1) {
-                navigation.add(button("▶", callback(period, byDate, page + 1)));
+                navigation.add(button("▶", callback(filter, period, byDate, page + 1)));
             }
             rows.add(navigation);
         }
-        return InlineKeyboardMarkup.builder().keyboard(rows).build();
+        return filter.controls(lang, InlineKeyboardMarkup.builder().keyboard(rows).build());
     }
 
-    private String callback(Period period, boolean byDate, int page) {
+    private String callback(BirthdayView filter, Period period, boolean byDate, int page) {
+        if (filter.mask() != 0) return filter.move(byDate ? "DATE" : "NAME", page).data();
         return CALLBACK_PREFIX + period.callbackKey + "_" + (byDate ? "DATE" : "NAME") + "_" + page;
     }
 
