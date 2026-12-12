@@ -14,10 +14,26 @@ public class TelegramClientConfig {
 
     @Bean
     public TelegramClient telegramClient(@Value("${telegram.bot.token}") String token) {
-        return new OkHttpTelegramClient(new OkHttpClient.Builder()
-                .connectTimeout(Duration.ofSeconds(3))
-                .readTimeout(Duration.ofSeconds(5))
-                .callTimeout(Duration.ofSeconds(10))
-                .build(), token);
+        return new OkHttpTelegramClient(senderHttpClient(), token);
+    }
+    static OkHttpClient senderHttpClient() {
+        return new OkHttpClient.Builder()
+                .connectTimeout(Duration.ofSeconds(3)).readTimeout(Duration.ofSeconds(5))
+                .callTimeout(Duration.ofSeconds(10)).retryOnConnectionFailure(false).followRedirects(false)
+                .addInterceptor(chain -> {
+                    var request = chain.request();
+                    var body = request.body();
+                    if (body != null && request.url().encodedPath().toLowerCase(java.util.Locale.ROOT).endsWith("/sendmessage")) {
+                        // Also prevent HTTP 503/Retry-After follow-ups inside OkHttp.
+                        var oneShot = new okhttp3.RequestBody() {
+                            public okhttp3.MediaType contentType() { return body.contentType(); }
+                            public long contentLength() throws java.io.IOException { return body.contentLength(); }
+                            public void writeTo(okio.BufferedSink sink) throws java.io.IOException { body.writeTo(sink); }
+                            public boolean isOneShot() { return true; }
+                        };
+                        request = request.newBuilder().method(request.method(), oneShot).build();
+                    }
+                    return chain.proceed(request);
+                }).build();
     }
 }
