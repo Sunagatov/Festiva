@@ -68,6 +68,39 @@ Avoid `target/`, generated outputs, and unrelated handlers.
   `src/main/java/com/festiva/ai/IcsNameExtractorService.java`
 - Config: `src/main/resources/application.yml`
 
+## Code quality and design
+
+When writing or reviewing code, choose the simplest correct design that makes
+the flow easy to follow and change. **These are defaults.** Depart from any of
+them when doing so makes the code or logic clearer overall. Keep the hard rules
+below intact.
+
+- **KISS.** Make the normal path easy to trace from input to result. Keep
+  validation and side effects visible. Prefer a few clear steps over a clever
+  one-liner or a chain of forwarding methods.
+- **SOLID.** Keep related decisions together and separate responsibilities that
+  change independently. Keep interfaces small and implementations interchangeable
+  under the same contract. Isolate external dependencies where that simplifies
+  the core logic. A Telegram sender is a useful boundary. A pure date calculation
+  can stay a function.
+- **YAGNI.** Solve the current requirement. Add an abstraction, dependency,
+  configuration option or extension point only when it solves a concrete problem
+  today. A little duplication is fine when the cases can change independently.
+- **Visibility.** Use the narrowest access production callers need. Do not make
+  types, constructors, methods, fields or constants public solely for tests.
+  Test observable behavior through existing entry points. Keep fixtures and
+  test helpers in test sources, where they may be public.
+- **File size.** Group code by responsibility. Split a file when independent
+  concerns obscure the flow. Inline a tiny wrapper when it only adds a jump.
+  A small, meaningful type or a longer, cohesive file is fine. Avoid line quotas.
+- **Naming.** Name things by purpose. Avoid numbers in identifiers. Prefer
+  `birthdayDate` and `reminderDate` over `date1` and `date2`. Keep digits when
+  they carry established meaning, as in `UTF_8`.
+
+Before finishing, trace one real use case through the diff. What could you
+remove, rename or bring closer together to make the next change easier? In
+reviews, flag a concrete cost or risk before suggesting a redesign.
+
 ## Hard Rules
 
 1. Do not break EN/RU i18n. If user-visible text changes, check both languages.
