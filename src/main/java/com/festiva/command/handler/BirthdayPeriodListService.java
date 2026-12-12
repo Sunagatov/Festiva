@@ -4,7 +4,6 @@ import com.festiva.bot.CallbackResult;
 import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
-import com.festiva.friend.entity.Relationship;
 import com.festiva.friend.handler.FriendCards;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
@@ -18,7 +17,6 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKe
 
 import java.time.DateTimeException;
 import java.time.LocalDate;
-import java.time.Month;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -161,8 +159,8 @@ public class BirthdayPeriodListService {
 
         text.append(days == 0 ? "🎂 " : "")
                 .append("<b>").append(HtmlEscaper.escape(friend.getName())).append("</b>")
-                .append(relationshipLabel(lang, friend.getRelationship()))
-                .append("\n↳ ").append(formatDate(friend, lang)).append(" ").append(friend.getZodiac());
+                .append(MessageBuilder.relationshipSuffix(lang, friend.getRelationship()))
+                .append("\n↳ ").append(MessageBuilder.birthdayLabel(friend, lang)).append(" ").append(friend.getZodiac());
 
         if (friend.hasYear() && !entry.occurrence().isAfter(today)) {
             text.append(" ").append(Messages.yearsRu(lang, friend.getAge(today)));
@@ -184,19 +182,6 @@ public class BirthdayPeriodListService {
                     : Messages.MISSED_DAYS_AGO, daysAgo));
         }
         text.append("\n\n");
-    }
-
-    private String formatDate(Friend friend, Lang lang) {
-        String rawMonth = Month.of(friend.getBirthMonth()).getDisplayName(TextStyle.SHORT, lang.locale());
-        String normalized = rawMonth.replace(".", "");
-        String shortMonth = normalized.length() > 3 ? normalized.substring(0, 3) : normalized;
-        shortMonth = Character.toUpperCase(shortMonth.charAt(0)) + shortMonth.substring(1);
-        String date = friend.getBirthDay() + " " + shortMonth;
-        return friend.hasYear() ? date + " " + friend.getBirthYear() : date;
-    }
-
-    private String relationshipLabel(Lang lang, Relationship relationship) {
-        return relationship == null ? "" : " " + relationship.label(lang);
     }
 
     private InlineKeyboardMarkup keyboard(Lang lang, Period period, boolean byDate, int page, int totalPages, BirthdayView filter) {

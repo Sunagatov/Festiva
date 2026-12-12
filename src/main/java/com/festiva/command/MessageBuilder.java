@@ -1,6 +1,8 @@
 package com.festiva.command;
 
 import com.festiva.friend.api.FriendAction;
+import com.festiva.friend.entity.Friend;
+import com.festiva.friend.entity.Relationship;
 import com.festiva.command.handler.BirthdayView;
 import com.festiva.command.handler.StatsCommandHandler;
 import com.festiva.command.handler.MoreCommandHandler;
@@ -16,6 +18,7 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.Keyboard
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.KeyboardRow;
 
 import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +32,18 @@ public final class MessageBuilder {
             DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
 
     private MessageBuilder() {}
+
+    public static String birthdayLabel(Friend friend, Lang lang) {
+        var birthday = friend.getBirthMonthDay();
+        String month = birthday.getMonth().getDisplayName(TextStyle.SHORT, lang.locale()).replace(".", "");
+        String abbreviation = Character.toUpperCase(month.charAt(0)) + month.substring(1, Math.min(3, month.length()));
+        String date = birthday.getDayOfMonth() + " " + abbreviation;
+        return friend.hasYear() ? date + " " + friend.getBirthYear() : date;
+    }
+
+    public static String relationshipSuffix(Lang lang, Relationship relationship) {
+        return relationship == null ? "" : " " + relationship.label(lang);
+    }
 
     public static InlineKeyboardButton coffeeButton(Lang lang) {
         return InlineKeyboardButton.builder()
