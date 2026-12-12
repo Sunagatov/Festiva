@@ -4,7 +4,6 @@ import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
-import com.festiva.friend.entity.Relationship;
 import com.festiva.friend.handler.FriendCards;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
@@ -19,8 +18,6 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 
 import java.time.LocalDate;
-import java.time.Month;
-import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
@@ -90,8 +87,8 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
         pageEntries.forEach(e -> {
             boolean isToday = e.days() == 0;
             sb.append(isToday ? "🎂 " : "").append("<b>").append(HtmlEscaper.escape(e.friend().getName())).append("</b>")
-                    .append(relationshipLabel(lang, e.friend().getRelationship())).append("\n");
-            sb.append("↳ ").append(formatDateLabel(e.friend(), lang)).append(" ").append(e.friend().getZodiac()).append("\n");
+                    .append(MessageBuilder.relationshipSuffix(lang, e.friend().getRelationship())).append("\n");
+            sb.append("↳ ").append(MessageBuilder.birthdayLabel(e.friend(), lang)).append(" ").append(e.friend().getZodiac()).append("\n");
             if (isToday) {
                 sb.append("  ").append(Messages.get(lang, Messages.LIST_DAYS_TODAY));
                 if (e.friend().hasYear()) {
@@ -115,30 +112,6 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
         String text = FriendCards.headline(Messages.get(lang, Messages.UPCOMING_HEADER),
                 pageFriends, lang, page, totalPages, sb.toString());
         return new View(text, FriendCards.overview(markup, pageFriends, view.data(), lang));
-    }
-
-    private String formatDateLabel(Friend friend, Lang lang) {
-        int month = friend.getBirthMonthDay().getMonthValue();
-        String rawMonth = Month.of(month).getDisplayName(TextStyle.SHORT, lang.locale());
-        String normalizedMonth = rawMonth.replace(".", "");
-        String trimmedMonth = normalizedMonth.length() > 3 ? normalizedMonth.substring(0, 3) : normalizedMonth;
-        String shortMonth = Character.toUpperCase(trimmedMonth.charAt(0)) + trimmedMonth.substring(1);
-        if (friend.hasYear()) {
-            return friend.getBirthMonthDay().getDayOfMonth() + " " + shortMonth + " " + friend.getBirthYear();
-        }
-        return friend.getBirthMonthDay().getDayOfMonth() + " " + shortMonth;
-    }
-
-    private String relationshipLabel(Lang lang, Relationship relationship) {
-        if (relationship == null) {
-            return "";
-        }
-        String label = relationship.label(lang);
-        int firstSpace = label.indexOf(' ');
-        if (firstSpace < 0 || firstSpace == label.length() - 1) {
-            return " " + label;
-        }
-        return " " + label.substring(0, firstSpace) + " " + label.substring(firstSpace + 1);
     }
 
     public record View(String text, InlineKeyboardMarkup markup) {}
