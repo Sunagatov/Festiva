@@ -38,11 +38,14 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
     @Mock NotificationSender notificationSender;
     @Mock UserPreferenceService userPreferenceService;
     @Mock ReminderMetrics reminderMetrics;
+    @Mock ReminderJournal journal;
 
     @InjectMocks BirthdayReminder reminder;
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient().when(journal.state(org.mockito.ArgumentMatchers.anyString())).thenReturn("EXPECTED");
+        org.mockito.Mockito.lenient().when(journal.claim(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
         ReflectionTestUtils.setField(reminder, "botUsername", "festiva_test_bot");
     }
 
@@ -55,7 +58,7 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         when(userPreferenceService.findByUserIds(users))
                 .thenReturn(Map.of(1L, new UserPreference(1L, Lang.EN, 9, timezone, null)));
         when(friendService.getFriendsByUserIds(users))
-                .thenReturn(Map.of(1L, List.of(new Friend("Synthetic reminder", today.minusYears(25)))));
+                .thenReturn(Map.of(1L, List.of(friend("Synthetic reminder", today.minusYears(25)))));
 
         for (int minute : new int[]{15, 30, 45}) {
             reminder.checkBirthdaysForHour(today.atTime(9, minute).atZone(ZoneId.of(timezone))
@@ -73,7 +76,7 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         when(friendService.getAllUserIds()).thenReturn(users);
         when(userPreferenceService.findByUserIds(users)).thenReturn(Map.of());
         when(friendService.getFriendsByUserIds(users))
-                .thenReturn(Map.of(1L, List.of(new Friend("Startup reminder", today.minusYears(25)))));
+                .thenReturn(Map.of(1L, List.of(friend("Startup reminder", today.minusYears(25)))));
         when(notificationSender.send(eq(1L), anyString())).thenReturn(true);
 
         reminder.checkBirthdaysForHour(today.atTime(9, 30).atZone(ZoneId.of("UTC")), "startup");
@@ -93,7 +96,7 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         when(userPreferenceService.findByUserIds(users))
                 .thenReturn(Map.of(1L, new UserPreference(1L, Lang.EN, 9, timezone, null)));
         when(friendService.getFriendsByUserIds(users))
-                .thenReturn(Map.of(1L, List.of(new Friend("Local reminder", today.minusYears(25)))));
+                .thenReturn(Map.of(1L, List.of(friend("Local reminder", today.minusYears(25)))));
         when(notificationSender.send(eq(1L), anyString())).thenReturn(true);
 
         reminder.checkBirthdaysForHour(today.atTime(9, 0).atZone(ZoneId.of(timezone))
@@ -110,7 +113,7 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         LocalDate observedBirthday = LocalDate.of(2025, 2, 28);
         ZonedDateTime utcNow = observedBirthday.atTime(9, 0).atZone(ZoneId.of("UTC"));
         UserPreference preference = new UserPreference(userId, Lang.EN, 9, "UTC", null);
-        Friend leapDayFriend = new Friend("Leap", LocalDate.of(2000, 2, 29));
+        Friend leapDayFriend = friend("Leap", LocalDate.of(2000, 2, 29));
 
         when(friendService.getAllUserIds()).thenReturn(List.of(userId));
         when(userPreferenceService.findByUserIds(List.of(userId))).thenReturn(Map.of(userId, preference));
@@ -131,8 +134,8 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         LocalDate today = LocalDate.of(2026, 11, 28);
         ZonedDateTime utcNow = today.atTime(9, 0).atZone(ZoneId.of("UTC"));
         List<Long> users = List.of(blockedUser, otherUser);
-        Friend first = new Friend("First", today.minusYears(25));
-        Friend second = new Friend("Second", today.minusYears(25));
+        Friend first = friend("First", today.minusYears(25));
+        Friend second = friend("Second", today.minusYears(25));
         when(friendService.getAllUserIds()).thenReturn(users);
         when(userPreferenceService.findByUserIds(users)).thenReturn(Map.of());
         when(friendService.getFriendsByUserIds(users))
@@ -147,14 +150,14 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         verify(userPreferenceService, never()).markLastNotifiedDate(blockedUser, today);
         verify(userPreferenceService).markLastNotifiedDate(otherUser, today);
         verify(reminderMetrics).recordUnavailableRecipient();
-        verify(reminderMetrics).complete(null, true, 1, 0);
+        verify(reminderMetrics).complete(null, false, 1, 1);
     }
 
     @Test
     void oneUsersPreferenceWriteFailureDoesNotSuppressOtherUsersReminders() {
         LocalDate today = LocalDate.of(2026, 12, 9);
         List<Long> users = List.of(1L, 2L);
-        Friend friend = new Friend("Reminder", today.minusYears(25));
+        Friend friend = friend("Reminder", today.minusYears(25));
         when(friendService.getAllUserIds()).thenReturn(users);
         when(userPreferenceService.findByUserIds(users)).thenReturn(Map.of());
         when(friendService.getFriendsByUserIds(users)).thenReturn(Map.of(1L, List.of(friend), 2L, List.of(friend)));
@@ -167,5 +170,8 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         verify(notificationSender).send(eq(2L), contains("Reminder"));
         verify(userPreferenceService).markLastNotifiedDate(2L, today);
         verify(reminderMetrics).complete(null, false, 2, 0);
+    }
+    private Friend friend(String name, LocalDate date) {
+        Friend f = new Friend(name, date); f.setId(name); return f;
     }
 }
