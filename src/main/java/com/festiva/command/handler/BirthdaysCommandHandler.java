@@ -58,7 +58,7 @@ public class BirthdaysCommandHandler implements CommandHandler {
 
     private List<InlineKeyboardRow> buildKeyboard(Lang lang, int currentMonth, Map<Integer, Long> countByMonth) {
         List<InlineKeyboardRow> rows = new ArrayList<>();
-        rows.add(new InlineKeyboardRow(button(Messages.get(lang, Messages.CURRENT_MONTH), "MONTH_CURRENT"), BirthdayView.calendar(lang)));
+        rows.add(new InlineKeyboardRow(button(Messages.get(lang, Messages.CURRENT_MONTH), "MONTH_CURRENT")));
 
         for (int m = 1; m <= TOTAL_MONTHS; m += COLUMNS_PER_ROW) {
             InlineKeyboardRow row = new InlineKeyboardRow();

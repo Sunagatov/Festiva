@@ -55,38 +55,18 @@ public class StatsCommandHandler implements CommandHandler {
         int thisMonth = (int) friends.stream()
                 .filter(f -> f.getBirthMonthDay().getMonthValue() == today.getMonthValue())
                 .count();
-        int jubilees = (int) friends.stream()
-                .filter(f -> JubileeCommandHandler.isMilestone(f, today))
-                .count();
-        String nextBirthday = formatNextBirthday(friends, today, lang);
-
         StringJoiner text = new StringJoiner("\n");
         text.add(Messages.get(lang, Messages.STATS_HEADER));
-        text.add("");
         text.add(Messages.get(lang, Messages.STATS_FRIENDS, total));
-        text.add(nextBirthday);
-        text.add(Messages.get(lang, Messages.STATS_THIS_MONTH, thisMonth, progressBar(thisMonth, total)));
-        long thisYear = friends.stream().filter(Friend::hasYear)
-                .mapToInt(f -> today.getYear() - f.getBirthYear())
-                .filter(age -> age > 0 && age % FriendService.JUBILEE_INTERVAL == 0).count();
-        text.add(Messages.get(lang, Messages.STATS_YEAR, thisYear));
-        text.add(Messages.get(lang, Messages.STATS_JUBILEES, jubilees));
-        long enabled = friends.stream().filter(Friend::isNotifyEnabled).count();
-        text.add(Messages.get(lang, Messages.STATS_NOTIFY, enabled, total - enabled));
-        text.add(Messages.get(lang, Messages.STATS_MISSING, friends.stream().filter(f -> !f.hasYear()).count()));
-        if (!friends.isEmpty()) {
-            var groups = new EnumMap<RelationshipGroup, Integer>(RelationshipGroup.class);
-            friends.forEach(f -> groups.merge(RelationshipGroup.of(f.getRelationship()), 1, Integer::sum));
-            Map<String, Integer> counts = new LinkedHashMap<>();
-            groups.forEach((group, totalInGroup) -> counts.put(group.shortLabel(lang), totalInGroup));
-            text.add("").add("<b>" + Messages.get(lang, Messages.STATS_REL) + "</b>").add(chart(counts));
-        }
+        text.add(formatNextBirthday(friends, today, lang));
+        text.add(Messages.get(lang, Messages.STATS_THIS_MONTH, thisMonth));
         return MessageBuilder.html(chatId, text.toString(), MessageBuilder.statsMarkup(lang));
     }
 
     public CallbackResult details(String data, long userId, Lang lang) {
         List<Friend> friends = friendService.getFriends(userId);
         String text = switch (data) {
+            case PREFIX + "REL" -> relationships(friends, lang);
             case PREFIX + "MONTHS" -> Messages.get(lang, Messages.STATS_MONTHS) + "\n" + months(friends, lang);
             case PREFIX + "AGES" -> Messages.get(lang, Messages.STATS_AGES) + "\n"
                     + ages(friends, userDateService.todayFor(userId), lang);
@@ -96,6 +76,16 @@ public class StatsCommandHandler implements CommandHandler {
         return new CallbackResult(text, MessageBuilder.backToStatsMarkup(lang));
     }
 
+    private String relationships(List<Friend> friends, Lang lang) {
+        if (friends.isEmpty()) return Messages.get(lang, Messages.FRIENDS_EMPTY);
+        var counts = new EnumMap<RelationshipGroup, Integer>(RelationshipGroup.class);
+        friends.forEach(f -> counts.merge(RelationshipGroup.of(f.getRelationship()), 1, Integer::sum));
+        var text = new StringJoiner("\n");
+        text.add("<b>" + Messages.get(lang, Messages.STATS_REL) + "</b>");
+        counts.forEach((group, count) -> text.add(countLine(group.label(lang), count)));
+        return text.toString();
+    }
+
     private String months(List<Friend> friends, Lang lang) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (var month : Month.values()) {
@@ -103,7 +93,7 @@ public class StatsCommandHandler implements CommandHandler {
             counts.put(Character.toUpperCase(name.charAt(0)) + name.substring(1),
                     (int) friends.stream().filter(f -> f.getBirthMonth() == month.getValue()).count());
         }
-        return chart(counts);
+        return countLines(counts);
     }
 
     private String zodiac(List<Friend> friends, Lang lang) {
@@ -111,9 +101,9 @@ public class StatsCommandHandler implements CommandHandler {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (int i = 0; i < names.length; i++) {
             String sign = Friend.zodiacForMonthStart(i + 1);
-            counts.put(names[i], (int) friends.stream().filter(f -> sign.equals(f.getZodiac())).count());
+            counts.put(sign + " " + names[i], (int) friends.stream().filter(f -> sign.equals(f.getZodiac())).count());
         }
-        return chart(counts);
+        return countLines(counts);
     }
 
     private String ages(List<Friend> friends, LocalDate today, Lang lang) {
@@ -137,18 +127,17 @@ public class StatsCommandHandler implements CommandHandler {
             counts.put(upper == Integer.MAX_VALUE ? "60+" : lower + "–" + upper, count);
             if (upper < Integer.MAX_VALUE) lower = upper + 1;
         }
-        return text.add(chart(counts)).toString();
+        return text.add(countLines(counts)).toString();
     }
 
-    private String chart(Map<String, Integer> counts) {
-        int peak = counts.values().stream().mapToInt(Integer::intValue).max().orElse(0);
-        int width = counts.keySet().stream().mapToInt(String::length).max().orElse(1);
-        var text = new StringJoiner("\n", "<pre>", "</pre>");
-        counts.forEach((label, count) -> {
-            int filled = count == 0 ? 0 : Math.max(1, Math.round(6f * count / peak));
-            text.add(HtmlEscaper.escape(String.format(java.util.Locale.ROOT, "%-" + width + "s %-6s %3d", label, "█".repeat(filled), count)));
-        });
+    private String countLines(Map<String, Integer> counts) {
+        var text = new StringJoiner("\n");
+        counts.forEach((label, count) -> text.add(countLine(label, count)));
         return text.toString();
+    }
+
+    private String countLine(String label, int count) {
+        return HtmlEscaper.escape(label) + ": <b>" + count + "</b>";
     }
 
     private String formatNextBirthday(List<Friend> friends, LocalDate today, Lang lang) {
@@ -158,16 +147,19 @@ public class StatsCommandHandler implements CommandHandler {
                 .min(Comparator.comparingLong(Entry::days))
                 .map(e -> {
                     String name = HtmlEscaper.escape(e.friend().getName());
-                    return e.days() == 0
-                            ? Messages.get(lang, Messages.STATS_NEXT_TODAY, name)
-                            : Messages.get(lang, Messages.STATS_NEXT_IN_DAYS, name, e.days());
+                    if (e.days() == 0) return Messages.get(lang, Messages.STATS_NEXT_TODAY, name);
+                    if (e.days() == 1) return Messages.get(lang, Messages.STATS_NEXT_TOMORROW, name);
+                    return Messages.get(lang, Messages.STATS_NEXT_IN_DAYS, name, e.days(), dayUnit(lang, e.days()));
                 })
                 .orElse(Messages.get(lang, Messages.STATS_NEXT_NONE));
     }
 
-    private String progressBar(int count, int total) {
-        int filled = total == 0 ? 0 : (int) Math.round((double) count / total * 10);
-        filled = Math.clamp(filled, 0, 10);
-        return "█".repeat(filled) + "░".repeat(10 - filled);
+    private String dayUnit(Lang lang, long days) {
+        long last = days % 10;
+        if (days % 100 < 11 || days % 100 > 14) {
+            if (last == 1) return Messages.get(lang, Messages.STATS_DAY_ONE);
+            if (last >= 2 && last <= 4) return Messages.get(lang, Messages.STATS_DAY_FEW);
+        }
+        return Messages.get(lang, Messages.STATS_DAY_MANY);
     }
 }

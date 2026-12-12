@@ -9,7 +9,6 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMa
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,10 +16,9 @@ import java.util.Set;
 
 // Message-local navigation. Callback data contains only screen, date/sort, page and group bits.
 public record BirthdayView(Screen screen, String value, int page, int mask) {
-    public enum Screen { GRID, MONTH, DAY, LIST, UPCOMING, THIS_MONTH, MISSED, JUBILEE }
+    public enum Screen { MONTH, LIST, UPCOMING, THIS_MONTH, MISSED, JUBILEE }
     public static final String PREFIX = "BV:";
     public static final String IGNORE = "BV:IGNORE";
-    public static final String TODAY = "BV:TODAY";
     private static final int ALL = java.util.Arrays.stream(RelationshipGroup.values())
             .mapToInt(group -> group.bit).reduce(0, (a, b) -> a | b);
 
@@ -28,8 +26,7 @@ public record BirthdayView(Screen screen, String value, int page, int mask) {
         checkMask(mask);
         if (page < 0 || page > 99) throw new IllegalArgumentException();
         boolean valid = switch (screen) {
-            case GRID, MONTH -> YearMonth.parse(value).getYear() >= 1 && value.length() == 7;
-            case DAY -> LocalDate.parse(value).getYear() >= 1 && value.length() == 10;
+            case MONTH -> YearMonth.parse(value).getYear() >= 1 && value.length() == 7;
             case UPCOMING -> Set.of("7", "14", "30").contains(value);
             case JUBILEE -> value.equals("-");
             case LIST, THIS_MONTH, MISSED -> value.equals("DATE") || value.equals("NAME");
@@ -39,10 +36,6 @@ public record BirthdayView(Screen screen, String value, int page, int mask) {
 
     static void checkMask(int mask) {
         if ((mask & ~ALL) != 0) throw new IllegalArgumentException();
-    }
-
-    public static BirthdayView grid(YearMonth month, int mask) {
-        return new BirthdayView(Screen.GRID, month.toString(), 0, mask);
     }
 
     public String data() {
@@ -66,16 +59,12 @@ public record BirthdayView(Screen screen, String value, int page, int mask) {
         return InlineKeyboardButton.builder().text(label).callbackData(data).build();
     }
 
-    public static InlineKeyboardButton calendar(Lang lang) {
-        return button(Messages.get(lang, Messages.CALENDAR_BTN), TODAY);
-    }
-
     public InlineKeyboardButton filters(Lang lang) {
         String count = mask == 0 ? "" : " (" + Integer.bitCount(mask) + ")";
         return button(Messages.get(lang, Messages.FILTER_BUTTON) + count, data() + ":" + mask);
     }
 
-    InlineKeyboardMarkup paginate(InlineKeyboardMarkup base, String legacyPrefix, int totalPages) {
+    public InlineKeyboardMarkup paginate(InlineKeyboardMarkup base, String legacyPrefix, int totalPages) {
         var rows = new ArrayList<>(base.getKeyboard());
         var nav = new InlineKeyboardRow();
         if (page > 0) nav.add(button("◀", pageData(legacyPrefix, page - 1)));
@@ -90,11 +79,7 @@ public record BirthdayView(Screen screen, String value, int page, int mask) {
 
     public InlineKeyboardMarkup controls(Lang lang, InlineKeyboardMarkup markup) {
         List<InlineKeyboardRow> rows = new ArrayList<>(markup.getKeyboard());
-        var actions = new InlineKeyboardRow(filters(lang));
-        if (screen == Screen.THIS_MONTH || screen == Screen.LIST) {
-            actions.add(button(Messages.get(lang, Messages.CALENDAR_BTN), TODAY + ":" + mask));
-        }
-        rows.add(actions);
+        rows.add(new InlineKeyboardRow(filters(lang)));
         return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
 
