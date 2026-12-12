@@ -342,4 +342,63 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
 
         verify(friendService).updateFriendRelationshipById("id-alice", 1L, null);
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void expandedAddAndEditPickersExposeEveryRelationshipWithValidCallbacks(Lang lang) {
+        when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ADD_FRIEND_DATE);
+        CallbackResult addPicker = handler.handleDayPick(DatePickerKeyboard.DATE_DAY_PREFIX + "15", 1L, lang);
+        assertRelationshipButtons(addPicker, lang, DatePickerCallbackHandler.RELATIONSHIP_PREFIX);
+
+        Friend friend = new Friend("Alice", LocalDate.of(1990, 3, 15));
+        when(friendService.findOwnedFriend("id-alice", 1L)).thenReturn(Optional.of(friend));
+        CallbackResult editPicker = handler.handleEditFieldRel(EditCallbackHandler.EDIT_FIELD_REL + "id-alice", 1L, lang);
+        assertRelationshipButtons(editPicker, lang, DatePickerCallbackHandler.EDIT_REL_PREFIX);
+    }
+
+    private void assertRelationshipButtons(CallbackResult result, Lang lang, String prefix) {
+        var buttons = result.markup.getKeyboard().stream().flatMap(List::stream).toList();
+        assertThat(buttons).hasSize(Relationship.values().length + 1);
+        assertThat(buttons).hasSizeLessThanOrEqualTo(100);
+        assertThat(buttons).extracting(button -> button.getCallbackData()).doesNotHaveDuplicates();
+        for (Relationship relationship : Relationship.values()) {
+            assertThat(buttons).anySatisfy(button -> {
+                assertThat(button.getText()).isEqualTo(relationship.label(lang));
+                assertThat(button.getCallbackData()).isEqualTo(prefix + relationship.name());
+            });
+        }
+        assertThat(buttons.getLast().getCallbackData()).isEqualTo(prefix + "SKIP");
+        assertThat(buttons).allSatisfy(button -> {
+            assertThat(button.getCallbackData().getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
+                    .isBetween(1, 64);
+            assertThat(button.getCallbackData()).doesNotContain("EX_PARTNER");
+        });
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void allRelationshipCallbacksSaveAndEditTheSelectedValueInEitherLanguage(Lang lang) {
+        when(friendWorkflowSessionService.getPendingDay(1L)).thenReturn(15);
+        when(friendWorkflowSessionService.getPendingId(1L)).thenReturn("id-alice");
+        when(friendService.getFriends(1L)).thenReturn(List.of());
+        for (Relationship relationship : Relationship.values()) {
+            CallbackResult added = handler.handleRelationship(
+                    DatePickerCallbackHandler.RELATIONSHIP_PREFIX + relationship.name(), 1L, lang);
+            verify(friendService).addFriend(eq(1L), argThat(friend -> friend.getRelationship() == relationship));
+            String label = relationship.label(lang);
+            assertThat(added.text).contains(label.substring(label.indexOf(' ') + 1));
+
+            handler.handleEditRelationship(DatePickerCallbackHandler.EDIT_REL_PREFIX + relationship.name(), 1L, lang);
+            verify(friendService).updateFriendRelationshipById("id-alice", 1L, relationship);
+        }
+    }
+
+    @Test
+    void excludedExPartnerCallbackDoesNotCreateAFriend() {
+        when(friendWorkflowSessionService.getPendingDay(1L)).thenReturn(15);
+        CallbackResult result = handler.handleRelationship(
+                DatePickerCallbackHandler.RELATIONSHIP_PREFIX + "EX_PARTNER", 1L, Lang.RU);
+        assertThat(result.text).isEqualTo(Messages.get(Lang.RU, Messages.SESSION_EXPIRED));
+        verifyNoInteractions(friendService);
+    }
+
 }
