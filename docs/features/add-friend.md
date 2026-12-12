@@ -10,7 +10,10 @@
 
 Allows a user to add a single friend with a name, birthdate, and optional relationship label.
 The birthdate is collected via an inline date picker (year → month → day).
-The relationship is selected from a predefined list or skipped.
+Add and edit open the same five-row keyboard. Couple, Family, Relatives, Friends,
+Work and Study & sport open in place. Pet, Other and Skip are direct choices.
+Relatives has three pages of eight choices. Back returns to the categories.
+Browsing keeps the form intact. Only a selection or Skip saves a change.
 The add and edit pickers share 57 options with English and Russian labels, including
 extended family, godparents/godchildren, stepfamily, fiancé/fiancée, social and work
 relationships, and pets. The canonical labels and stable identifiers are in

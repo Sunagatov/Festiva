@@ -15,15 +15,10 @@ import com.festiva.user.api.UserDateService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.format.TextStyle;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.StringJoiner;
 
 @Slf4j
@@ -179,7 +174,7 @@ public class DatePickerCallbackHandler {
         friendWorkflowSessionService.setPendingMonth(userId, month);
         friendWorkflowSessionService.setPendingDay(userId, day);
         userStateService.setState(userId, BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP);
-        return new CallbackResult(Messages.get(lang, Messages.RELATIONSHIP_PICK, HtmlEscaper.escape(name)), relationshipKeyboard(lang));
+        return RelationshipKeyboard.home(lang, name, RELATIONSHIP_PREFIX);
     }
 
     public CallbackResult handleBackToYear(String data, long userId, Lang lang) {
@@ -242,6 +237,12 @@ public class DatePickerCallbackHandler {
         }
 
         String value = data.substring(RELATIONSHIP_PREFIX.length());
+        if (value.startsWith(RelationshipKeyboard.NAV)) {
+            if (userStateService.getState(userId) != BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP) {
+                return sessionExpired(lang);
+            }
+            return RelationshipKeyboard.navigate(lang, name, RELATIONSHIP_PREFIX, value);
+        }
         Relationship rel;
         if ("SKIP".equals(value)) {
             rel = null;
@@ -287,7 +288,7 @@ public class DatePickerCallbackHandler {
         friendWorkflowSessionService.setPendingName(userId, friend.getName());
         friendWorkflowSessionService.setPendingId(userId, id);
         userStateService.setState(userId, BotState.WAITING_FOR_EDIT_RELATIONSHIP);
-        return new CallbackResult(Messages.get(lang, Messages.RELATIONSHIP_PICK, HtmlEscaper.escape(friend.getName())), editRelKeyboard(lang));
+        return RelationshipKeyboard.home(lang, friend.getName(), EDIT_REL_PREFIX);
     }
 
     public CallbackResult handleEditRelationship(String data, long userId, Lang lang) {
@@ -298,6 +299,12 @@ public class DatePickerCallbackHandler {
         }
 
         String value = data.substring(EDIT_REL_PREFIX.length());
+        if (value.startsWith(RelationshipKeyboard.NAV)) {
+            if (userStateService.getState(userId) != BotState.WAITING_FOR_EDIT_RELATIONSHIP) {
+                return sessionExpired(lang);
+            }
+            return RelationshipKeyboard.navigate(lang, name, EDIT_REL_PREFIX, value);
+        }
         Relationship rel;
         if ("SKIP".equals(value)) {
             rel = null;
@@ -317,32 +324,6 @@ public class DatePickerCallbackHandler {
         friendService.updateFriendRelationshipById(id, userId, rel);
         userStateService.clearState(userId);
         return new CallbackResult(Messages.get(lang, Messages.EDIT_REL_DONE, HtmlEscaper.escape(name)), MessageBuilder.editAndListMarkup(lang));
-    }
-
-    private InlineKeyboardMarkup relationshipKeyboard(Lang lang) {
-        return relKeyboard(lang, RELATIONSHIP_PREFIX);
-    }
-
-    private InlineKeyboardMarkup editRelKeyboard(Lang lang) {
-        return relKeyboard(lang, EDIT_REL_PREFIX);
-    }
-
-    private InlineKeyboardMarkup relKeyboard(Lang lang, String prefix) {
-        List<InlineKeyboardRow> rows = new ArrayList<>();
-        InlineKeyboardRow row = new InlineKeyboardRow();
-        for (Relationship r : Relationship.values()) {
-            row.add(InlineKeyboardButton.builder().text(r.label(lang)).callbackData(prefix + r.name()).build());
-            if (row.size() == 3) {
-                rows.add(row);
-                row = new InlineKeyboardRow();
-            }
-        }
-        if (!row.isEmpty()) {
-            rows.add(row);
-        }
-        rows.add(new InlineKeyboardRow(
-                InlineKeyboardButton.builder().text(Messages.get(lang, Messages.RELATIONSHIP_SKIP)).callbackData(prefix + "SKIP").build()));
-        return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
 
     private Integer parseInteger(String raw, String logKey, String data) {
