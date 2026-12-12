@@ -11,6 +11,12 @@
 Allows a user to add a single friend with a name, birthdate, and optional relationship label.
 The birthdate is collected via an inline date picker (year → month → day).
 The relationship is selected from a predefined list or skipped.
+The add and edit pickers share 57 options with English and Russian labels, including
+extended family, godparents/godchildren, stepfamily, fiancé/fiancée, social and work
+relationships, and pets. The canonical labels and stable identifiers are in
+[`Relationship.java`](../../src/main/java/com/festiva/friend/entity/Relationship.java).
+Ex-partner is excluded. Existing identifiers remain unchanged; MongoDB stores enum
+names and CSV uses their lowercase forms (for example `fiancee`, `family_friend`).
 
 ---
 
