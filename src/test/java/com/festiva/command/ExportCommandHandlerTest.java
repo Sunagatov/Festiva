@@ -156,6 +156,40 @@ class ExportCommandHandlerTest extends MessagesTestSupport {
         assertThat(new String(bytes, StandardCharsets.UTF_8)).contains("\"Alice\nSmith\"");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void everyRelationshipSurvivesCsvExportAndReimportWithUnknownBirthYear(Lang lang) throws Exception {
+        when(userPreferenceService.getLanguage(1L)).thenReturn(lang);
+        var friends = java.util.Arrays.stream(Relationship.values())
+                .map(relationship -> new Friend("Fixture " + relationship.name(), null, 3, 15, relationship))
+                .toList();
+        when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(friends);
+
+        handler.handle(update());
+        ArgumentCaptor<SendDocument> document = ArgumentCaptor.forClass(SendDocument.class);
+        verify(telegramClient).execute(document.capture());
+        String csv = new String(document.getValue().getDocument().getNewMediaStream().readAllBytes(), StandardCharsets.UTF_8);
+        var records = csv.lines().skip(1).toList();
+        var restored = new java.util.ArrayList<Friend>();
+        int batchSize = com.festiva.friend.validation.BulkAddParser.MAX_ENTRIES;
+        for (int start = 0; start < records.size(); start += batchSize) {
+            var batch = new java.util.ArrayList<String>();
+            batch.add("name,birthday,relationship");
+            batch.addAll(records.subList(start, Math.min(start + batchSize, records.size())));
+            var imported = com.festiva.friend.validation.BulkAddParser.parse(batch, java.util.Set.of(),
+                    lang, LocalDate.of(2026, 12, 12));
+            assertThat(imported.errors()).isEmpty();
+            restored.addAll(imported.valid());
+        }
+
+        assertThat(restored).hasSameSizeAs(friends);
+        assertThat(restored).extracting(Friend::getRelationship).containsExactly(Relationship.values());
+        assertThat(restored).allSatisfy(friend -> {
+            assertThat(friend.hasYear()).isFalse();
+            assertThat(friend.getBirthMonthDay()).isEqualTo(java.time.MonthDay.of(3, 15));
+        });
+    }
+
     private Update update() {
         User user = mock(User.class);
         when(user.getId()).thenReturn(1L);
