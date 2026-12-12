@@ -178,7 +178,7 @@ public final class MessageBuilder {
                         BirthdayView.button(Messages.get(lang, Messages.MORE_JUBILEE_BTN), MoreCommandHandler.CALLBACK_JUBILEE)),
                 new InlineKeyboardRow(
                         BirthdayView.button(Messages.get(lang, Messages.QUICK_LIST), "LIST_SORT_DATE_0"),
-                        BirthdayView.calendar(lang)),
+                        BirthdayView.button(Messages.get(lang, Messages.STATS_REL), StatsCommandHandler.PREFIX + "REL")),
                 backToMoreRow(lang))).build();
     }
 

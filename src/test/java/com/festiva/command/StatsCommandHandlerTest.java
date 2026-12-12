@@ -56,10 +56,11 @@ class StatsCommandHandlerTest extends MessagesTestSupport {
                 new Friend("Dana", LocalDate.of(1995, 3, 5))));
 
         String text = handler.handle(update()).getText();
-        assertThat(text).contains("📊 <b>Your Festiva Stats</b>");
-        assertThat(text).contains("👥 Friends: 4");
-        assertThat(text).contains("🎂 Next: Maria — in 3 days");
-        assertThat(text).contains("📅 This month: 4  ██████████");
+        assertThat(text).isEqualTo("""
+                📊 <b>Statistics</b>
+                👥 Total entries: <b>4</b>
+                🎂 Maria — <b>in 3 days</b>
+                📅 This month: <b>4</b>""");
     }
 
     @Test
@@ -83,9 +84,9 @@ class StatsCommandHandlerTest extends MessagesTestSupport {
         when(friendService.getFriends(1L)).thenReturn(List.of());
 
         String text = handler.handle(update()).getText();
-        assertThat(text).contains("👥 Friends: 0");
-        assertThat(text).contains("🎂 Next: —");
-        assertThat(text).contains("📅 This month: 0  ░░░░░░░░░░");
+        assertThat(text).contains("👥 Total entries: <b>0</b>");
+        assertThat(text).contains("🎂 Next birthday: —");
+        assertThat(text).contains("📅 This month: <b>0</b>");
     }
 
     @Test
@@ -97,7 +98,7 @@ class StatsCommandHandlerTest extends MessagesTestSupport {
                 new Friend("Carol", today.minusYears(20))));
 
         String text = handler.handle(update()).getText();
-        assertThat(text).contains("🎂 Next: Carol — today");
+        assertThat(text).contains("🎂 Carol — <b>today</b>");
     }
 
     @Test
@@ -109,22 +110,36 @@ class StatsCommandHandlerTest extends MessagesTestSupport {
         when(friendService.getFriends(1L)).thenReturn(List.of(
                 new Friend("Alice", today.plusDays(1).minusYears(30))));
         String text = handler.handle(update()).getText();
-        assertThat(text).contains("📊 <b>Ваша статистика Festiva</b>");
-        assertThat(text).contains("👥 Друзья: 1");
-        assertThat(text).contains("🎂 Следующий: Alice — через 1 дн.");
+        assertThat(text).isEqualTo("""
+                📊 <b>Статистика</b>
+                👥 Всего записей: <b>1</b>
+                🎂 Alice — <b>завтра</b>
+                📅 В этом месяце: <b>1</b>""");
     }
 
     @Test
-    void overviewDistinguishesCalendarYearFromNextMilestonesAndCountsEveryGroup() {
+    void relationshipsAreAvailableOnDemandWithoutBarsOrEmptyCategories() {
         when(userDateService.todayFor(1L)).thenReturn(LocalDate.of(2027, 3, 1));
         var student = new Friend("Sample", 1997, 1, 4, Relationship.STUDENT);
         student.setNotifyEnabled(false);
         when(friendService.getFriends(1L)).thenReturn(List.of(student,
                 new Friend("<&>", null, 3, 1), new Friend("Cat", 2024, 6, 2, Relationship.PET)));
         String text = handler.handle(update()).getText();
-        assertThat(text).contains("Milestones this year: 1", "Upcoming milestones: 0", "Unknown birth year: 1",
-                "Reminders on: 2 · Off: 1", "Study &amp; sport", "Pets", "Unspecified", "&lt;&amp;&gt;")
-                .doesNotContain("<&>");
+        assertThat(text).contains("&lt;&amp;&gt;").doesNotContain("<&>", "Study", "Pets", "Milestones", "Reminders");
+        var detail = handler.details("STATS:REL", 1L, Lang.EN);
+        assertThat(detail.text).contains("Study &amp; sport: <b>1</b>", "Pets: <b>1</b>", "Unspecified: <b>1</b>")
+                .doesNotContain("<pre>", "█", "Family", "Sample");
+        assertThat(detail.markup.getKeyboard().getFirst().getFirst().getCallbackData()).isEqualTo("MORE_STATS");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"2,дня", "5,дней", "11,дней", "14,дней", "21,день", "22,дня", "111,дней"})
+    void russianCountdownUsesCorrectDayForm(int days, String unit) {
+        when(userPreferenceService.getLanguage(1L)).thenReturn(Lang.RU);
+        LocalDate today = LocalDate.of(2027, 1, 1);
+        when(userDateService.todayFor(1L)).thenReturn(today);
+        when(friendService.getFriends(1L)).thenReturn(List.of(new Friend("Alex", today.plusDays(days).minusYears(12))));
+        assertThat(handler.handle(update()).getText()).contains("через " + days + " " + unit);
     }
 
     @Test
@@ -146,9 +161,9 @@ class StatsCommandHandlerTest extends MessagesTestSupport {
         when(friendService.getFriends(1L)).thenReturn(List.of(
                 new Friend("A", null, 1, 19), new Friend("B", null, 1, 20), new Friend("C", null, 12, 28)));
         var months = handler.details("STATS:MONTHS", 1L, Lang.EN);
-        assertThat(months.text).containsPattern("January +██████ +2").containsPattern("December +███ +1");
+        assertThat(months.text).contains("January: <b>2</b>", "December: <b>1</b>").doesNotContain("<pre>", "█");
         assertThat(handler.details("STATS:ZODIAC", 1L, Lang.RU).text)
-                .containsPattern("Козерог +██████ +2").containsPattern("Водолей +███ +1");
+                .contains("Козерог: <b>2</b>", "Водолей: <b>1</b>").doesNotContain("<pre>", "█");
         assertThat(months.markup.getKeyboard().getLast().getFirst().getCallbackData()).isEqualTo("MORE_STATS");
     }
 

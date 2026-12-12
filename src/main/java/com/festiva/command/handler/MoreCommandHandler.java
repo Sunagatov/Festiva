@@ -90,7 +90,6 @@ public class MoreCommandHandler implements CommandHandler {
                                 button(lang, Messages.MORE_MISSED_BTN, CALLBACK_MISSED),
                                 button(lang, Messages.MORE_STATS_BTN, CALLBACK_STATS)
                         ),
-                        new InlineKeyboardRow(BirthdayView.calendar(lang)),
                         new InlineKeyboardRow(
                                 button(lang, Messages.MORE_IMPORT_BTN, CALLBACK_IMPORT),
                                 button(lang, Messages.MORE_EXPORT_BTN, CALLBACK_EXPORT)

@@ -134,7 +134,6 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 | `/remove` | Remove a friend |
 | `/list` | List all friends sorted by birthday |
 | `/birthdays` | Browse birthdays by month |
-| `/calendar` | Explore the local birthday calendar, tap a date or filter by relationship |
 | `/today` | See today's birthdays |
 | `/thismonth` | See birthdays in the current month |
 | `/upcomingbirthdays` | Birthdays in the next 30 days |

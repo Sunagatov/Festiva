@@ -342,22 +342,26 @@ public class FriendCallbackService {
                 .filter(f -> f.getBirthMonthDay().getMonthValue() == month)
                 .toList();
 
-        String raw = Month.of(month).getDisplayName(TextStyle.FULL_STANDALONE, lang.locale());
-        String monthName = Character.toUpperCase(raw.charAt(0)) + raw.substring(1);
         LocalDate today = userDateService.todayFor(userId);
         var monthView = new BirthdayView(BirthdayView.Screen.MONTH, java.time.YearMonth.of(today.getYear(), month).toString(),
                 Math.clamp(requestedPage, 0, 99), 0);
+        return monthResults(filtered, lang, today, monthView);
+    }
+
+    public static CallbackResult monthResults(List<Friend> filtered, Lang lang, LocalDate today, BirthdayView view) {
+        int month = java.time.YearMonth.parse(view.value()).getMonthValue();
+        String raw = Month.of(month).getDisplayName(TextStyle.FULL_STANDALONE, lang.locale());
+        String monthName = Character.toUpperCase(raw.charAt(0)) + raw.substring(1);
+        int totalPages = Math.ceilDiv(filtered.size(), PAGE_SIZE);
+        int page = Math.max(0, Math.min(view.page(), totalPages - 1));
+        var current = view.move(view.value(), page);
         var controls = new java.util.ArrayList<>(MessageBuilder.browseMarkup(lang).getKeyboard());
-        controls.add(1, new InlineKeyboardRow(
-                BirthdayView.button(Messages.get(lang, Messages.CALENDAR_BTN),
-                        BirthdayView.grid(java.time.YearMonth.of(today.getYear(), month), 0).data()), monthView.filters(lang)));
+        controls.add(1, new InlineKeyboardRow(current.filters(lang)));
         var browse = InlineKeyboardMarkup.builder().keyboard(controls).build();
         if (filtered.isEmpty()) {
             return new CallbackResult(Messages.get(lang, Messages.BIRTHDAYS_NONE, monthName), browse);
         }
 
-        int totalPages = (int) Math.ceil((double) filtered.size() / PAGE_SIZE);
-        int page = Math.max(0, Math.min(requestedPage, totalPages - 1));
         int from = page * PAGE_SIZE;
         List<Friend> pageFriends = filtered.subList(from, Math.min(from + PAGE_SIZE, filtered.size()));
         StringBuilder sb = new StringBuilder(Messages.get(lang, Messages.BIRTHDAYS_HEADER, monthName) + "\n\n");
@@ -400,12 +404,11 @@ public class FriendCallbackService {
         if (totalPages > 1) {
             sb.append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages)).append("\n");
         }
-        InlineKeyboardMarkup markup = MessageBuilder.withPagination(
-                browse, MONTH_PREFIX + month + "_PAGE_", page, totalPages);
+        InlineKeyboardMarkup markup = current.paginate(browse, MONTH_PREFIX + month + "_PAGE_", totalPages);
         return new CallbackResult(sb.toString(), markup);
     }
 
-    private String formatMonthCardDate(Friend friend, Lang lang) {
+    private static String formatMonthCardDate(Friend friend, Lang lang) {
         int month = friend.getBirthMonthDay().getMonthValue();
         String rawMonth = Month.of(month).getDisplayName(TextStyle.SHORT, lang.locale());
         String normalizedMonth = rawMonth.replace(".", "");
