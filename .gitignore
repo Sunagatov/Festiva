@@ -43,3 +43,7 @@ replay_pid*
 *.ical.zip
 
 .ai/
+
+.DS_Store
+.env.*
+!.env.example
