@@ -3,6 +3,7 @@
   <h1>🎂 Festiva</h1>
   <p><strong>A Telegram birthday reminder bot — never forget a friend's birthday again.</strong></p>
   <p>
+    <a href="https://t.me/festiva_birthday_bot">Open Festiva on Telegram</a> ·
     <a href="https://t.me/zufarexplained">💬 Community</a> ·
     <a href="https://github.com/Sunagatov/Festiva/issues?q=is%3Aopen+label%3A%22good+first+issue%22">🟢 Good First Issues</a> ·
     <a href="https://github.com/Sunagatov/Festiva/issues">🐛 Issues</a>
@@ -91,7 +92,7 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 | 📂 Category | 🔧 Technology |
 |---|---|
 | 💻 Language | Java 25 |
-| 🏗️ Framework | Spring Boot 4.0, Spring Scheduling, Spring Actuator |
+| 🏗️ Framework | Spring Boot 4.1, Spring Scheduling, Spring Actuator |
 | 🗄️ Database | MongoDB, Spring Data MongoDB |
 | 📨 Messaging | Apache Kafka (optional metrics) |
 | 🤖 Telegram | telegrambots-longpolling + telegrambots-client 9.0 |
@@ -190,7 +191,7 @@ src/main/java/com/festiva/
 | `AI_BASE_URL` | ❌ | Base URL for the AI API |
 | `AI_MODEL_NAME` | ❌ | Model name used for ICS name extraction |
 
-See `.env` for local defaults. Production runtime config lives in Vault under `apps/festiva/`.
+Use [`.env.example`](.env.example) for local defaults. Production runtime config lives in Vault under `apps/festiva/`.
 
 ---
 
@@ -232,18 +233,6 @@ Each feature has a full spec covering user stories, functional & non-functional 
 | 💡 Want a feature | Start a [Discussion](https://github.com/Sunagatov/Festiva/discussions) first |
 | 👨💻 Ready to code | Pick a [`good first issue`](https://github.com/Sunagatov/Festiva/issues?q=is%3Aopen+label%3A%22good+first+issue%22), comment "I'm on it" |
 | 🔧 Big change | Comment on the issue before writing code — tickets may have hidden constraints |
-
----
-
-## ☕ Support the project
-
-If Festiva helps you remember birthdays, you can support its development.
-
-<p>
-  <a href="https://buymeacoffee.com/lucky_1uck">
-    <img src="https://img.shields.io/badge/Support_the_project-FFDD00?style=for-the-badge&amp;logo=buymeacoffee&amp;logoColor=black" alt="Support the project" width="260" height="40">
-  </a>
-</p>
 
 ---
 
