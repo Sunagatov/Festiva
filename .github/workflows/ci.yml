@@ -1,0 +1,32 @@
+name: Pull request checks
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Keep local settings out of Git
+        run: |
+          if git ls-files --error-unmatch -- .env >/dev/null 2>&1; then
+            echo "::error::Keep .env local and use .env.example for shared defaults."
+            exit 1
+          fi
+          test -f .env.example
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - run: mvn -B -ntp test
