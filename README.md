@@ -93,7 +93,7 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 | 📂 Category | 🔧 Technology |
 |---|---|
 | 💻 Language | Java 25 |
-| 🏗️ Framework | Spring Boot 4.1, Spring Scheduling, Spring Actuator |
+| 🏗️ Framework | Spring Boot 4.1.2, Spring Scheduling, Spring Actuator |
 | 🗄️ Database | MongoDB, Spring Data MongoDB |
 | 📨 Messaging | Apache Kafka (optional metrics) |
 | 🤖 Telegram | telegrambots-longpolling + telegrambots-client 9.0 |
@@ -192,7 +192,7 @@ src/main/java/com/festiva/
 | `AI_BASE_URL` | ❌ | Base URL for the AI API |
 | `AI_MODEL_NAME` | ❌ | Model name used for ICS name extraction |
 
-Use [`.env.example`](.env.example) for local defaults. Production runtime config lives in Vault under `apps/festiva/`.
+Use [`.env.example`](.env.example) for local defaults. Keep your bot token in the ignored local `.env` file.
 
 ---
 
@@ -246,7 +246,7 @@ Each feature has a full spec covering user stories, functional & non-functional 
 ## 📞 Contact
 
 - 💬 **Telegram community:** [Zufar Explained IT](https://t.me/zufarexplained)
-- 👤 **Personal Telegram:** [@lucky_1uck](https://web.telegram.org/k/#@lucky_1uck)
+- 👤 **Personal Telegram:** [@lucky_1uck](https://t.me/lucky_1uck)
 - 📧 **Email:** [zufar.sunagatov@gmail.com](mailto:zufar.sunagatov@gmail.com)
 - 🐛 **Issues:** [GitHub Issues](https://github.com/Sunagatov/Festiva/issues)
 
