@@ -4,8 +4,9 @@
   <p><strong>A Telegram birthday reminder bot — never forget a friend's birthday again.</strong></p>
   <p>
     <a href="https://t.me/festiva_birthday_bot">Open Festiva on Telegram</a> ·
+    <a href="CHANGELOG.md">Changelog</a> ·
     <a href="https://t.me/zufarexplained">💬 Community</a> ·
-    <a href="https://github.com/Sunagatov/Festiva/issues?q=is%3Aopen+label%3A%22good+first+issue%22">🟢 Good First Issues</a> ·
+    <a href="#-contributing">🤝 Contributing</a> ·
     <a href="https://github.com/Sunagatov/Festiva/issues">🐛 Issues</a>
   </p>
 
@@ -231,7 +232,7 @@ Each feature has a full spec covering user stories, functional & non-functional 
 |---|---|
 | 🐛 Found a bug | [Open an issue](https://github.com/Sunagatov/Festiva/issues/new) with the `bug` label |
 | 💡 Want a feature | Start a [Discussion](https://github.com/Sunagatov/Festiva/discussions) first |
-| 👨💻 Ready to code | Pick a [`good first issue`](https://github.com/Sunagatov/Festiva/issues?q=is%3Aopen+label%3A%22good+first+issue%22), comment "I'm on it" |
+| 👨💻 Ready to code | Browse [open issues](https://github.com/Sunagatov/Festiva/issues) and agree on the scope with a maintainer |
 | 🔧 Big change | Comment on the issue before writing code — tickets may have hidden constraints |
 
 ---
