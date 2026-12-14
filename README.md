@@ -98,7 +98,7 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 | 📨 Messaging | Apache Kafka (optional metrics) |
 | 🤖 Telegram | telegrambots-longpolling + telegrambots-client 9.0 |
 | 🧠 AI | LangChain4j + OpenAI-compatible API (optional ICS name extraction) |
-| 🧪 Testing | JUnit 5, Mockito, Testcontainers, AssertJ |
+| 🧪 Testing | JUnit Jupiter, Mockito, Testcontainers, AssertJ |
 | 🚢 Deployment | Docker |
 
 ---
@@ -112,7 +112,7 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 - 🎉 **Milestone highlights** — jubilee birthdays (multiples of 5) are called out specially
 - 📅 **Month-by-month browsing** — scroll through birthdays by month
 - 🌍 **Bilingual** — full support for 🇬🇧 English and 🇷🇺 Russian
-- 👥 **Friend management** — add, edit, remove friends with relationship labels and birthdays with or without a year
+- 👥 **Friend management** — add, edit, remove friends with [57 relationship labels](src/main/java/com/festiva/friend/entity/Relationship.java) and birthdays with or without a year
 - 📦 **Bulk import** — add many friends at once via pasted text or a CSV/text file
 - 🗓️ **ICS import** — import birthdays from Google Calendar `.ics` exports, with optional AI-assisted name cleanup
 - 📤 **Export** — download your friends list as a CSV file
@@ -130,6 +130,7 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 | `/start` | Welcome message and command overview |
 | `/menu` | Show the command menu |
 | `/help` | Alias for `/menu` |
+| [`/more`](src/main/java/com/festiva/command/handler/MoreCommandHandler.java) | Open shortcuts for browsing, statistics, import, export and settings |
 | `/about` | About Festiva |
 | `/supportproject` | Support Festiva through Buy Me a Coffee |
 | `/add` | Add a friend with their birthdate |
@@ -147,7 +148,7 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 | `/search` | Search friends by name |
 | `/stats` | Birthday statistics by relationship, month, age and zodiac sign |
 | `/export` | Download friends list as CSV |
-| `/settings` | Configure notification hour and timezone |
+| `/settings` | Choose default reminder intervals, notification hour and time zone |
 | `/language` | Switch between 🇬🇧 English and 🇷🇺 Russian |
 | `/deleteaccount` | Delete all your data |
 | `/cancel` | Cancel the current operation |
@@ -158,17 +159,19 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 
 ```
 src/main/java/com/festiva/
+├── 🛡️ abuse/          # Per-user and bot-wide limits on updates and imports
 ├── 🧠 ai/             # Optional ICS name extraction
 ├── 🤖 bot/            # BirthdayBot, CallbackQueryHandler, sub-handlers
 ├── 💬 command/
 │   └── handler/       # All command handlers (Start, Add, Edit, …)
 ├── 👥 friend/
-│   ├── api/           # FriendService interface
+│   ├── api/           # FriendService and callback handling
 │   ├── entity/        # Friend, Relationship
 │   └── repository/    # FriendMongoRepository
 ├── 🌐 i18n/           # Lang enum, Messages (EN + RU)
+├── 📥 importing/      # File reading and pending calendar imports
 ├── 📊 metrics/        # Kafka metrics sender
-├── 🔔 notification/   # BirthdayReminder scheduler
+├── 🔔 notification/   # Birthday checks, reminder intervals and snoozes
 ├── 🗂️ state/          # UserStateService, BotState
 └── 👤 user/           # UserPreference, UserPreferenceRepository
 ```
@@ -191,7 +194,9 @@ src/main/java/com/festiva/
 | `OPENAI_API_KEY` | ❌ | API key for the configured OpenAI-compatible endpoint |
 | `AI_BASE_URL` | ❌ | Base URL for the AI API |
 | `AI_MODEL_NAME` | ❌ | Model name used for ICS name extraction |
+| `AI_DAILY_CALL_LIMIT` | ❌ | Daily limit for AI calls (default 100) |
 
+See [application.yml](src/main/resources/application.yml) for the update and import limits.
 Use [`.env.example`](.env.example) for local defaults. Keep your bot token in the ignored local `.env` file.
 
 ---
