@@ -1,11 +1,13 @@
-<div>
+<div align="center">
   <br>
   <h1>🎂 Festiva</h1>
   <p><strong>A Telegram birthday reminder bot — never forget a friend's birthday again.</strong></p>
   <p>
-    <a href="https://t.me/festiva_birthday_bot">Open Festiva on Telegram</a> ·
-    <a href="CHANGELOG.md">Changelog</a> ·
-    <a href="https://t.me/zufarexplained">💬 Community</a> ·
+    <a href="https://t.me/festiva_birthday_bot">💬 Open Festiva</a> ·
+    <a href="#container-images">📦 Image</a> ·
+    <a href="CHANGELOG.md">📋 Changelog</a> ·
+    <a href="#-commands">🤖 Commands</a> ·
+    <a href="https://t.me/zufarexplainedit">💬 Tech chat</a> ·
     <a href="#-contributing">🤝 Contributing</a> ·
     <a href="https://github.com/Sunagatov/Festiva/issues">🐛 Issues</a>
   </p>
@@ -19,6 +21,16 @@
     </a>
   </p>
 </div>
+
+---
+
+## 📅 Set your first reminder
+
+1. Open [Festiva on Telegram](https://t.me/festiva_birthday_bot) and send `/start`.
+2. Use `/settings` to choose your time zone, notification hour and reminder intervals.
+3. Try `/add Alex 15.03.1995 friend` with a fictional entry. Check the preview before saving, then use `/list` to see the birthday in order.
+
+You can use the hosted bot without building anything. The [quick start](#-quick-start) below is for running your own instance.
 
 ---
 
@@ -77,6 +89,22 @@ docker compose --profile tools up -d mongo-express
 mvn test
 ```
 ✅ Tests use Testcontainers — Docker must be running.
+
+---
+
+<a name="container-images"></a>
+
+## 📦 Linux AMD64 image
+
+The [v2026.12.15 release](https://github.com/Sunagatov/Festiva/releases/tag/v2026.12.15) includes an `images.lock.json` file with the exact source revision and image digests.
+
+```sh
+docker pull ghcr.io/sunagatov/festiva:2026.12.15
+```
+
+Set up MongoDB and provide your bot token and username at runtime. Use a separate test bot for local experiments. See [environment variables](#bot-settings) for the complete list.
+
+**GitHub Packages** · [festiva](https://github.com/users/Sunagatov/packages/container/package/festiva)
 
 ---
 
@@ -177,6 +205,8 @@ src/main/java/com/festiva/
 ```
 
 ---
+
+<a name="bot-settings"></a>
 
 ## ⚙️ Environment Variables
 
