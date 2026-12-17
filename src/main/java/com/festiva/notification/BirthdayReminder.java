@@ -29,9 +29,6 @@ import java.util.Map;
 @SuppressWarnings("unused")
 public class BirthdayReminder {
 
-    @Value("${telegram.bot.username}")
-    private String botUsername;
-
     @Value("${festiva.reminder.startup-check.enabled:true}")
     private boolean startupCheckEnabled;
 
@@ -260,9 +257,9 @@ public class BirthdayReminder {
 
         if (lang == Lang.EN) {
             if (friend.hasYear()) {
-                return Messages.get(lang, key, escapedName, Messages.yearsRu(lang, friend.getNextAge(today)), botUsername);
+                return Messages.get(lang, key, escapedName, Messages.yearsRu(lang, friend.getNextAge(today)));
             }
-            return Messages.get(lang, key, escapedName, botUsername);
+            return Messages.get(lang, key, escapedName);
         }
 
         if (friend.hasYear()) {
@@ -270,15 +267,13 @@ public class BirthdayReminder {
                     escapedName,
                     friend.getRelationship() != null ? " " + friend.getRelationship().label(lang) : "",
                     friend.getZodiac(),
-                    Messages.yearsRu(lang, friend.getNextAge(today)),
-                    botUsername);
+                    Messages.yearsRu(lang, friend.getNextAge(today)));
         }
 
         return Messages.get(lang, key,
                 escapedName,
                 friend.getRelationship() != null ? " " + friend.getRelationship().label(lang) : "",
-                friend.getZodiac(),
-                botUsername);
+                friend.getZodiac());
     }
 
     private static final class ReminderRunStats {

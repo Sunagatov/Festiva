@@ -65,13 +65,12 @@ class MessagesTest extends MessagesTestSupport {
     @Test
     @DisplayName("notify_today EN — uses warmer copy without relationship or zodiac fragments")
     void notifyToday_en_usesWarmCopy() {
-        String value = Messages.get(Lang.EN, Messages.NOTIFY_TODAY, "Alice", "30", "festiva_bot");
+        String value = Messages.get(Lang.EN, Messages.NOTIFY_TODAY, "Alice", "30");
         assertThat(value).isEqualTo(
                 """
                 🎂 <b>Happy Birthday!</b>
                 <b>Alice</b> turns <b>30</b> today.
-                💌 Don't forget to wish them well!
-                👉 <a href="https://t.me/festiva_bot">Open Festiva</a>"""
+                💌 Don't forget to wish them well!"""
         );
         assertThat(value)
                 .doesNotContain("birthday day")
@@ -82,13 +81,12 @@ class MessagesTest extends MessagesTestSupport {
     @Test
     @DisplayName("notify_today_no_year EN — says has a birthday today")
     void notifyTodayNoYear_en_usesBirthdayTodayCopy() {
-        String value = Messages.get(Lang.EN, Messages.NOTIFY_TODAY_NO_YEAR, "Alice", "festiva_bot");
+        String value = Messages.get(Lang.EN, Messages.NOTIFY_TODAY_NO_YEAR, "Alice");
         assertThat(value).isEqualTo(
                 """
                 🎂 <b>Happy Birthday!</b>
                 <b>Alice</b> has a birthday today.
-                💌 Don't forget to wish them well!
-                👉 <a href="https://t.me/festiva_bot">Open Festiva</a>"""
+                💌 Don't forget to wish them well!"""
         );
         assertThat(value)
                 .doesNotContain("celebrating")

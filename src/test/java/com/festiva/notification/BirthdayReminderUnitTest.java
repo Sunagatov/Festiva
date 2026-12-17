@@ -13,7 +13,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -46,7 +45,6 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
     void setUp() {
         org.mockito.Mockito.lenient().when(journal.state(org.mockito.ArgumentMatchers.anyString())).thenReturn("EXPECTED");
         org.mockito.Mockito.lenient().when(journal.claim(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
-        ReflectionTestUtils.setField(reminder, "botUsername", "festiva_test_bot");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
