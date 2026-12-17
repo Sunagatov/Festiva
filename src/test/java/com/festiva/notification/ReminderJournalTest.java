@@ -11,6 +11,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.bson.Document;
 import org.junit.jupiter.api.*;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -40,7 +41,6 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
         friends = mock(FriendService.class); prefs = mock(UserPreferenceService.class); sender = mock(NotificationSender.class);
         meters = new SimpleMeterRegistry(); new TelegramPollingMetrics(meters);
         reminder = new BirthdayReminder(friends, sender, prefs, new ReminderMetrics(meters), journal);
-        org.springframework.test.util.ReflectionTestUtils.setField(reminder, "botUsername", "fixture_bot");
         when(friends.getAllUserIds()).thenReturn(List.of(1L));
         when(prefs.findByUserIds(List.of(1L))).thenReturn(Map.of());
     }
@@ -203,7 +203,6 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
         f.setNote("PrivateNote");
         var other = new Friend("Unknown year", null, 12, 11);
         other.setId("unknown");
-        other.setReminderMask(ReminderInterval.THREE.bit);
         var pref = new UserPreference(1, lang, 0, "Asia/Kathmandu", null, ReminderInterval.ALL);
         when(prefs.findByUserIds(anyList())).thenReturn(Map.of(1L, pref));
         when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(f, other)));
@@ -215,10 +214,18 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
             assertThat(journal.state(ReminderJournal.occurrence(1, "test", date, lead))).isEqualTo("ACCEPTED");
         }
         var body = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(sender, times(6)).send(eq(1L), body.capture(), any());
-        assertThat(body.getAllValues()).allSatisfy(t -> assertThat(t).doesNotContain("PrivateNote", "notify_", "%s"));
+        var actions = org.mockito.ArgumentCaptor.forClass(InlineKeyboardMarkup.class);
+        verify(sender, times(10)).send(eq(1L), body.capture(), actions.capture());
+        assertThat(body.getAllValues()).allSatisfy(text -> assertThat(text)
+                .doesNotContain("PrivateNote", "notify_", "%s", "t.me/", "Festiva", "👉")
+                .doesNotEndWith("\n"));
+        assertThat(actions.getAllValues()).allSatisfy(markup -> {
+            var card = markup.getKeyboard().getFirst().getFirst();
+            assertThat(card.getText()).isEqualTo(lang == Lang.EN ? "👤 Card" : "👤 Карточка");
+            assertThat(card.getCallbackData()).startsWith("FC:open:");
+        });
         assertThat(body.getAllValues().getFirst()).contains(lang == Lang.EN ? "one month" : "месяц");
-        assertThat(body.getAllValues().get(3)).contains(lang == Lang.EN ? "three days" : "3 дня");
+        assertThat(body.getAllValues().get(4)).contains(lang == Lang.EN ? "three days" : "3 дня");
         assertThat(evidence()).containsEntry("unresolvedReminders", 0L);
     }
 
@@ -235,7 +242,7 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
 
     @Test void explicitSnoozeSurvivesRestartAndCannotRetryAnUncertainFollowUp() {
         var handler = withBirthday(true);
-        var keyboard = org.mockito.ArgumentCaptor.forClass(org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup.class);
+        var keyboard = org.mockito.ArgumentCaptor.forClass(InlineKeyboardMarkup.class);
         verify(sender).send(eq(1L), anyString(), keyboard.capture());
         var actions = keyboard.getValue().getKeyboard();
         assertThat(actions.getFirst().getFirst().getUrl()).isEqualTo("https://t.me/example_contact");

@@ -357,9 +357,9 @@ No changes. Ownership scoping remains unchanged.
 |---|---|---|---|
 | Friend added without year | `friend_added_no_year` | "✅ %s added! (Birth year not specified)\n\nUse /list to view friends or /add to add another." | "✅ %s добавлен(а)! (Год рождения не указан)\n\nИспользуйте /list для просмотра или /add, чтобы добавить ещё." |
 | Skip year button | `date_skip_year` | "⏭ Skip year" | "⏭ Пропустить год" |
-| Reminder today (no year) | `notify_today_no_year` | "🎂 Today is **%s**%s's birthday %s!\n👉 <a href=\"https://t.me/%s\">Open Festiva</a>" | "🎂 Сегодня день рождения у **%s**%s %s!\n👉 <a href=\"https://t.me/%s\">Открыть Festiva</a>" |
-| Reminder tomorrow (no year) | `notify_tomorrow_no_year` | "🔔 Tomorrow is **%s**%s's birthday %s!\n👉 <a href=\"https://t.me/%s\">Open Festiva</a>" | "🔔 Завтра день рождения у **%s**%s %s!\n👉 <a href=\"https://t.me/%s\">Открыть Festiva</a>" |
-| Reminder week (no year) | `notify_week_no_year` | "📅 In one week it's **%s**%s's birthday %s!\n👉 <a href=\"https://t.me/%s\">Open Festiva</a>" | "📅 Через неделю день рождения у **%s**%s %s!\n👉 <a href=\"https://t.me/%s\">Открыть Festiva</a>" |
+| Reminder today (no year) | `notify_today_no_year` | 🎂 **Happy Birthday!**<br>**%s** has a birthday today.<br>💌 Don't forget to wish them well! | 🎂 **Праздничный день!**<br>**%s**%s %s празднует сегодня. |
+| Reminder tomorrow (no year) | `notify_tomorrow_no_year` | 🔔 **Birthday tomorrow.**<br>**%s** has a birthday tomorrow.<br>💌 A good reminder to reach out. | 🔔 **День рождения уже завтра.**<br>**%s**%s %s празднует завтра. |
+| Reminder week (no year) | `notify_week_no_year` | 📅 **Birthday in one week.**<br>**%s** has a birthday in 7 days.<br>💌 Plan a nice message ahead of time. | 📅 **До дня рождения неделя.**<br>**%s**%s %s празднует через 7 дней. |
 | CSV year column header | N/A (in code) | "Year" | "Год" |
 
 ---
