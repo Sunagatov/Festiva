@@ -34,6 +34,18 @@ You can use the hosted bot without building anything. The [quick start](#-quick-
 
 ---
 
+## 🎉 Holidays and personal dates
+
+Open `/holidays` or **More → Holidays** (**Ещё → Праздники**). All subscriptions start off.
+
+1. Choose Russian holidays, family and friends, professional holidays, Orthodox and traditional holidays, or Muslim holidays. Enable one date or a whole category. Teachers’ Day has one shared switch in both lists.
+2. Under **Add an event**, choose a type and send a date, for example `14.05.2018 Alex` or `14.05`. Custom events need a name. Switch on reminders in the event details. The year sets the first occurrence and anniversary count. Events repeat annually, with 29 February observed on 28 February in other years.
+3. **Select people** links saved birthday cards. Relevant relationships appear first. You decide whom to include. Festiva sends reminders only to you. A contact’s chat button opens Telegram for you to write your own message.
+4. **Reminders** lets you select a week before, the previous day (default), the day itself, or a combination. Holidays use the local hour and time zone from `/settings`. Birthday intervals stay independent.
+5. **Upcoming** shows enabled events in date order. Use **My events** to edit or delete personal dates.
+
+The catalogue includes unofficial observances. Orthodox dates follow the Julian Easter calculation. Dates marked ≈ use the JDK’s Umm al-Qura calendar and may differ from local announcements. No external calendar connection is required.
+
 ## 🚀 Quick Start
 
 **📋 Prerequisites:** Java 25, Maven 3.9+, Docker Desktop, Telegram Bot Token (from [@BotFather](https://t.me/BotFather))
@@ -174,6 +186,7 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 | `/missed` | Birthdays from the previous 60 days |
 | `/jubilee` | Upcoming milestone birthdays (multiples of 5) |
 | `/search` | Search friends by name |
+| `/holidays` | Choose holidays, add personal dates and link people to reminders |
 | `/stats` | Birthday statistics by relationship, month, age and zodiac sign |
 | `/export` | Download friends list as CSV |
 | `/settings` | Choose default reminder intervals, notification hour and time zone |

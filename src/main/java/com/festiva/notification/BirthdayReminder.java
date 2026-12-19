@@ -2,6 +2,8 @@ package com.festiva.notification;
 
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
+import com.festiva.holiday.HolidaySettings;
+import com.festiva.holiday.HolidayViews;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.user.UserPreference;
@@ -20,6 +22,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -81,7 +85,9 @@ public class BirthdayReminder {
         }
         try {
             Instant startedAt = Instant.now();
-            List<Long> userIds = friendService.getAllUserIds();
+            var recipients = new LinkedHashSet<>(friendService.getAllUserIds());
+            recipients.addAll(userPreferenceService.holidaySubscribers());
+            List<Long> userIds = List.copyOf(recipients);
             stats.scannedUsers = userIds.size();
 
             Map<Long, UserPreference> prefByUser = userPreferenceService.findByUserIds(userIds);
@@ -118,7 +124,7 @@ public class BirthdayReminder {
         } finally {
             boolean success = completed && stats.notificationFailures == 0 && stats.invalidTimezones == 0 && stats.processingFailures == 0;
             try {
-                journal.complete(scan, success, stats.expected, stats.notificationsSent,
+                journal.complete(scan, success, stats.expected, stats.notificationsSent + stats.alreadyAccepted,
                         stats.notificationFailures + stats.invalidTimezones + stats.processingFailures);
             } catch (RuntimeException unavailable) {
                 success = false;
@@ -146,7 +152,7 @@ public class BirthdayReminder {
         LocalDate today = userNow.toLocalDate();
         Lang lang = pref != null && pref.getLang() != null ? pref.getLang() : UserPreference.DEFAULT_LANG;
         record Delivery(Friend friend, ReminderInterval interval, String occurrence, boolean snooze) {}
-        var deliveries = new java.util.ArrayList<Delivery>();
+        var deliveries = new ArrayList<Delivery>();
         // Record every decision before the first send. A snooze is independent of the regular daily marker.
         for (Friend friend : friends) {
             LocalDate birthday = friend.nextBirthday(today);
@@ -164,7 +170,16 @@ public class BirthdayReminder {
                 deliveries.add(new Delivery(friend, interval, snooze ? id + ":snooze" : id, snooze));
             }
         }
-        if (suppression != null && deliveries.isEmpty()) return;
+        List<EventDelivery> events = List.of();
+        try {
+            events = eventDecisions(userId, pref, userNow, scheduledRun, lang, scan);
+            stats.expected += events.size();
+        } catch (RuntimeException invalidEvent) {
+            // Preserve already planned birthday deliveries and fail the scan.
+            stats.processingFailures++;
+            log.error("holiday_decision_failed");
+        }
+        if (suppression != null && deliveries.isEmpty() && events.isEmpty()) return;
         stats.processedUsers++;
         int due = 0;
         int sent = 0;
@@ -184,6 +199,41 @@ public class BirthdayReminder {
             userPreferenceService.markLastNotifiedDate(userId, today);
             stats.notifiedUsers++;
         }
+        // A birthday completion marker must never suppress a holiday (or vice versa).
+        for (var event : events) {
+            if ("ACCEPTED".equals(journal.state(event.occurrence()))) {
+                stats.alreadyAccepted++;
+                continue;
+            }
+            var message = new HolidayViews(lang, today, pref.getHolidays()).reminder(event.event(), event.lead(), friends);
+            if (deliver(userId, event.occurrence(), message.text, message.markup, stats) == DeliveryResult.RECIPIENT_UNAVAILABLE) {
+                reminderMetrics.recordUnavailableRecipient();
+                return;
+            }
+        }
+    }
+
+    private record EventDelivery(HolidaySettings.Event event, int lead, String occurrence) {}
+
+    private List<EventDelivery> eventDecisions(long user, UserPreference pref, ZonedDateTime now,
+                                               boolean scheduled, Lang lang, String scan) {
+        var settings = pref == null ? null : pref.getHolidays();
+        if (settings == null || settings.enabled().isEmpty()) return List.of();
+        var today = now.toLocalDate();
+        int hour = pref.getNotifyHour() >= 0 && pref.getNotifyHour() <= 23 ? pref.getNotifyHour() : 9;
+        // atZone moves a skipped spring hour forward and picks the first autumn occurrence.
+        var target = today.atTime(hour, 0).atZone(now.getZone());
+        var precision = scheduled ? ChronoUnit.MINUTES : ChronoUnit.HOURS;
+        if (!now.truncatedTo(precision).equals(target.truncatedTo(precision))) return List.of();
+        var due = new ArrayList<EventDelivery>();
+        for (var event : settings.upcoming(today, lang)) {
+            int lead = (int) ChronoUnit.DAYS.between(today, event.date());
+            boolean expected = settings.leads().contains(lead);
+            String occurrence = journal.eventDecision(scan, user, event.id(), event.date(), lead, today,
+                    now.getZone().getId(), expected ? "EXPECTED" : "NOT_DUE_DATE");
+            if (expected) due.add(new EventDelivery(event, lead, occurrence));
+        }
+        return due;
     }
 
     private ZoneId resolveZone(long userId, UserPreference pref, ReminderRunStats stats) {
@@ -210,7 +260,10 @@ public class BirthdayReminder {
 
     private DeliveryResult checkAndNotify(long userId, Friend friend, LocalDate today, Lang lang,
                                           ReminderRunStats stats, ReminderInterval interval, String occurrence, boolean snooze) {
-        if ("ACCEPTED".equals(journal.state(occurrence))) return DeliveryResult.SENT;
+        if ("ACCEPTED".equals(journal.state(occurrence))) {
+            stats.alreadyAccepted++;
+            return DeliveryResult.SENT;
+        }
         String message;
         InlineKeyboardMarkup actions;
         try {
@@ -227,6 +280,11 @@ public class BirthdayReminder {
             stats.notificationFailures++;
             return DeliveryResult.FAILED;
         }
+        return deliver(userId, occurrence, message, actions, stats);
+    }
+
+    private DeliveryResult deliver(long userId, String occurrence, String message,
+                                   InlineKeyboardMarkup actions, ReminderRunStats stats) {
         if (!journal.claim(occurrence)) {
             stats.notificationFailures++;
             return DeliveryResult.FAILED;
@@ -282,6 +340,7 @@ public class BirthdayReminder {
         private int processedUsers;
         private int notifiedUsers;
         private int notificationsSent;
+        private int alreadyAccepted;
         private int notificationFailures;
         private int processingFailures;
         private int invalidTimezones;

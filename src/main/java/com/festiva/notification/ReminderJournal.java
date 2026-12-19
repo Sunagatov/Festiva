@@ -57,9 +57,17 @@ public class ReminderJournal {
     String decision(String scan, long user, Friend friend, LocalDate date, String zone, String reason, boolean snooze) {
         long lead = java.time.temporal.ChronoUnit.DAYS.between(date, friend.nextBirthday(date));
         String occurrence = occurrence(user, friend.getId(), friend.nextBirthday(date), lead) + (snooze ? ":snooze" : "");
-        collection("reminder_decisions").insertOne(new Document("_id", scan + ":" + user + ":" + friend.getId())
+        return record(scan, user, "friend", friend.getId(), occurrence, date, zone, reason);
+    }
+
+    String eventDecision(String scan, long user, String event, LocalDate target, long lead, LocalDate date, String zone, String reason) {
+        return record(scan, user, "event", event, occurrence(user, "event:" + event, target, lead), date, zone, reason);
+    }
+
+    private String record(String scan, long user, String kind, String id, String occurrence, LocalDate date, String zone, String reason) {
+        collection("reminder_decisions").insertOne(new Document("_id", scan + ":" + user + ":" + ("event".equals(kind) ? "event:" : "") + id)
                 .append("scan", scan).append("occurrence", occurrence).append("user", user)
-                .append("friend", friend.getId()).append("localDate", date.toString()).append("zone", zone)
+                .append(kind, id).append("localDate", date.toString()).append("zone", zone)
                 .append("reason", reason).append("observedAt", System.currentTimeMillis()));
         if ("EXPECTED".equals(reason)) {
             collection("reminder_occurrences").updateOne(eq("_id", occurrence),
