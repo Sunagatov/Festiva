@@ -23,10 +23,10 @@ final class HolidayCalendar {
             if (group.equals(category)) return true;
             return switch (category) {
                 case "international" -> List.of("newyear", "valentine", "women", "friendship", "eve").contains(id);
-                case "british" -> List.of("newyear", "eve", "goodfriday", "westereaster", "decchristmas").contains(id);
+                case "british" -> BritishHolidays.includes(id);
                 case "main" -> id.equals("christmas");
                 case "work" -> id.equals("teacher");
-                default -> false;
+                default -> BritishHolidays.contains(category, id);
             };
         }
     }
@@ -53,10 +53,27 @@ final class HolidayCalendar {
             fixed("lawyer", "work", 12, 3), fixed("space", "work", 4, 12),
             weekday("admin", "work", 7, -1, FRIDAY), fixed("coach", "work", 10, 30),
             fixed("accountant", "work", 11, 21),
-            western("ukmother", "british", -21), weekday("ukfather", "british", 6, 3, SUNDAY),
-            weekday("mayday", "british", 5, 1, MONDAY), weekday("springbank", "british", 5, -1, MONDAY),
-            fixed("bonfire", "british", 11, 5), weekday("remembrance", "british", 11, 2, SUNDAY),
-            fixed("boxing", "british", 12, 26), fixed("decchristmas", "catholic", 12, 25),
+            western("pancake", "uk", -47), fixed("aprilfools", "uk", 4, 1),
+            fixed("halloween", "uk", 10, 31), fixed("armistice", "uk", 11, 11),
+            fixed("christmaseve", "uk", 12, 24), weekday("kingsbirthday", "uk", 6, 2, SATURDAY),
+            weekday("armedforces", "uk", 6, -1, SATURDAY), weekday("commonwealth", "uk", 3, 2, MONDAY),
+            fixed("george", "england", 4, 23), fixed("andrew", "scotland", 11, 30),
+            fixed("david", "wales", 3, 1), fixed("patrick", "ni", 3, 17),
+            fixed("burns", "scotland", 1, 25), fixed("hogmanay", "scotland", 12, 31),
+            fixed("boyne", "ni", 7, 12), fixed("secondjan", "scotland", 1, 2),
+            western("eastermonday", "bank", 1), weekday("summerbank", "bank", 8, -1, MONDAY),
+            weekday("scotsummer", "scotland", 8, 1, MONDAY),
+            BritishHolidays.substitute("xmassub", 12, 25), BritishHolidays.substitute("boxingsub", 12, 26),
+            BritishHolidays.substitute("newyearsat", 1, 1), BritishHolidays.substitute("newyearsun", 1, 1),
+            BritishHolidays.substitute("scotnewyear", 1, 1), BritishHolidays.substitute("secondsub", 1, 2),
+            BritishHolidays.substitute("andrewsub", 11, 30), BritishHolidays.substitute("patricksub", 3, 17),
+            BritishHolidays.substitute("boynesub", 7, 12),
+            western("ukmother", "uk", -21), weekday("ukfather", "uk", 6, 3, SUNDAY),
+            weekday("mayday", "bank", 5, 1, MONDAY),
+            annual("springbank", "bank", y -> y == 2022 ? LocalDate.of(2022, 6, 2)
+                    : LocalDate.of(y, 5, 1).with(TemporalAdjusters.lastInMonth(MONDAY))),
+            fixed("bonfire", "uk", 11, 5), weekday("remembrance", "uk", 11, 2, SUNDAY),
+            fixed("boxing", "uk", 12, 26), fixed("decchristmas", "catholic", 12, 25),
             western("goodfriday", "catholic", -2), western("westereaster", "catholic", 0),
             western("pentecost", "catholic", 49), fixed("allsaints", "catholic", 11, 1),
             fixed("presentation", "orthodox", 2, 15), fixed("annunciation", "orthodox", 4, 7),
@@ -119,7 +136,8 @@ final class HolidayCalendar {
         if (personal != null) return personal.next(id, from, lang);
         var rule = RULES.stream().filter(r -> r.id.equals(id)).findFirst().orElseThrow(IllegalArgumentException::new);
         String label = Messages.get(lang, "holiday_" + id);
-        if (rule.group.equals("islam")) label += " ≈";
-        return new HolidaySettings.Event(id, rule.group, label, rule.next.apply(from));
+        LocalDate date = rule.next.apply(from);
+        if (rule.group.equals("islam") || (id.equals("kingsbirthday") && date.getYear() > 2027)) label += " ≈";
+        return new HolidaySettings.Event(id, rule.group, label, date);
     }
 }

@@ -34,10 +34,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
 
     CallbackResult home() {
         var rows = new ArrayList<InlineKeyboardRow>();
-        for (String group : GROUPS) {
-            long count = RULES.stream().filter(r -> r.belongsTo(group) && settings.enabled().contains(r.id())).count();
-            rows.add(row(label(group) + " · " + count + "/" + RULES.stream().filter(r -> r.belongsTo(group)).count(), "cat:" + group + ":0"));
-        }
+        for (String group : GROUPS) rows.add(categoryButton(group, false));
         long enabledPersonal = settings.personal().keySet().stream().filter(settings.enabled()::contains).count();
         rows.add(row(label("personal") + " · " + enabledPersonal, "cat:personal:0"));
         rows.add(row(label("add"), "types"));
@@ -50,11 +47,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
     CallbackResult manage(int fallback, String zone, String backTo) {
         var rows = new ArrayList<InlineKeyboardRow>();
         rows.add(row(label(settings.isPaused() ? "resume" : "pause"), settings.isPaused() ? "resume" : "pause"));
-        for (String group : GROUPS) {
-            var rules = RULES.stream().filter(r -> r.belongsTo(group)).toList();
-            long count = rules.stream().filter(r -> settings.enabled().contains(r.id())).count();
-            rows.add(row(label(group) + " · " + count + "/" + rules.size(), "group:" + group + ":0"));
-        }
+        for (String group : GROUPS) rows.add(categoryButton(group, true));
         rows.add(row(label("personal") + " · " + settings.personal().keySet().stream().filter(settings.enabled()::contains).count()
                 + "/" + settings.personal().size(), "group:personal:0"));
         rows.add(row(label("alerts"), "alerts"));
@@ -65,7 +58,29 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         return view(summary + (settings.isPaused() ? "\n" + label("paused") : ""), rows);
     }
 
+    private InlineKeyboardRow categoryButton(String group, boolean quick) {
+        var rules = RULES.stream().filter(r -> r.belongsTo(group)).toList();
+        long count = rules.stream().filter(r -> settings.enabled().contains(r.id())).count();
+        return row(label(group) + " · " + count + "/" + rules.size(), (quick ? "group:" : "cat:") + group + ":0");
+    }
+
+    private CallbackResult britain(boolean quick) {
+        var rows = new ArrayList<InlineKeyboardRow>();
+        for (String group : BritishHolidays.GROUPS) rows.add(categoryButton(group, quick));
+        rows.add(new InlineKeyboardRow(button(label("enable_all"), quick ? "H:enable:british" : "H:all:british"),
+                button(label("disable_all"), quick ? "H:disable:british" : "H:none:british")));
+        rows.add(back(quick ? "manage" : "home"));
+        return view("<b>" + label("title_british") + "</b>\n" + label("uk_hint")
+                + (settings.isPaused() ? "\n" + label("paused") : ""), rows);
+    }
+
+    private String shortDate(Event event) {
+        String pattern = event.date().isAfter(today.plusYears(1)) ? "dd.MM.yyyy" : "dd.MM";
+        return event.date().format(java.time.format.DateTimeFormatter.ofPattern(pattern, lang.locale()));
+    }
+
     CallbackResult group(String group, int page) {
+        if (group.equals("british")) return britain(true);
         var selection = inGroup(group);
         var events = selection.events();
         page = Math.min(page, Math.max(0, (events.size() - 1) / PAGE));
@@ -75,11 +90,12 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
                 + Messages.get(lang, "holiday_tap", selected, events.size());
         if (selection.invalidCount() > 0) title += "\n" + label("incomplete");
         if (settings.isPaused()) title += "\n" + label("paused");
+        if (BritishHolidays.GROUPS.contains(group)) title += "\n" + label("uk_hint");
         if (group.equals("islam")) title += "\n" + label("estimate");
-        if (!group.equals("personal")) title += "\n" + label("shared");
+        if (!group.equals("personal") && !BritishHolidays.GROUPS.contains(group)) title += "\n" + label("shared");
         for (var event : slice(events, page)) {
             boolean on = settings.enabled().contains(event.id());
-            String date = event.date().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM", lang.locale()));
+            String date = shortDate(event);
             rows.add(row(check(on) + date + "  " + event.title(),
                     (on ? "unset:" : "set:") + group + ":" + page + ":" + event.id()));
         }
@@ -91,7 +107,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
             rows.add(bulk);
         }
         rows.add(row(label("details"), "cat:" + group + ":" + page));
-        rows.add(back("manage"));
+        rows.add(back(BritishHolidays.GROUPS.contains(group) ? "group:british:0" : "manage"));
         return view(title, rows);
     }
 
@@ -111,6 +127,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
     }
 
     CallbackResult category(String group, int page) {
+        if (group.equals("british")) return britain(false);
         var rows = new ArrayList<InlineKeyboardRow>();
         var selection = group.equals("soon") ? settings.upcoming(today, lang) : inGroup(group);
         var events = selection.events();
@@ -125,6 +142,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
                 if (events.stream().anyMatch(e -> settings.enabled().contains(e.id())))
                     controls.add(button(label("disable_all"), "H:none:" + group));
                 rows.add(controls);
+                if (BritishHolidays.GROUPS.contains(group)) text += "\n" + label("uk_hint");
                 if (group.equals("islam")) text += "\n" + label("estimate");
                 if (group.equals("work") || group.equals("main")) text += "\n" + label("shared");
             }
@@ -136,11 +154,11 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         String origin = ":H:cat:" + group + ":" + page;
         for (var e : slice(events, page)) {
             String status = group.equals("soon") ? "" : check(settings.enabled().contains(e.id()));
-            rows.add(row(status + e.date().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
+            rows.add(row(status + shortDate(e)
                     + "  " + e.title(), "view:" + e.id() + origin));
         }
         navigation(rows, page, events.size(), "cat:" + group + ":");
-        rows.add(group.equals("personal") ? Navigation.back(lang, "NAV:events") : back("home"));
+        rows.add(group.equals("personal") ? Navigation.back(lang, "NAV:events") : back(BritishHolidays.GROUPS.contains(group) ? "cat:british:0" : "home"));
         return view(text, rows);
     }
 
@@ -254,8 +272,8 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
     private boolean suggested(Event event, Friend friend) {
         if (friend.getRelationship() == null) return false;
         return switch (friend.getRelationship()) {
-            case MUM, STEPMUM -> event.id().equals("mother");
-            case DAD, STEPDAD -> event.id().equals("father");
+            case MUM, STEPMUM -> event.id().equals("mother") || event.id().equals("ukmother");
+            case DAD, STEPDAD -> event.id().equals("father") || event.id().equals("ukfather");
             case GRANDMOTHER, GRANDFATHER -> event.id().equals("grandparents");
             case SON, STEPSON -> event.id().equals("son");
             case DAUGHTER, STEPDAUGHTER -> event.id().equals("daughter");
