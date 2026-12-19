@@ -81,9 +81,7 @@ public class EditCallbackHandler {
     CallbackResult menu(Friend found, Lang lang, String origin) {
         String id = found.getId();
         String name = found.getName();
-        String currentDate = found.hasYear()
-                ? found.getBirthDate().format(MessageBuilder.DATE_FORMATTER)
-                : String.format("%02d.%02d", found.getBirthMonthDay().getDayOfMonth(), found.getBirthMonthDay().getMonthValue());
+        String currentDate = MessageBuilder.compactDate(found);
         String relationship = found.getRelationship() != null ? found.getRelationship().label(lang) : ("—");
         boolean notifyOn = found.isNotifyEnabled();
         InlineKeyboardMarkup markup = InlineKeyboardMarkup.builder().keyboard(List.of(
@@ -105,5 +103,4 @@ public class EditCallbackHandler {
                 : "\n\n💞 Current: <b>" + relationship + "</b>\n🔔 Reminders: <b>" + Messages.get(lang, notifyOn ? Messages.NOTIFY_STATUS_ON : Messages.NOTIFY_STATUS_OFF) + "</b>";
         return new CallbackResult(Messages.get(lang, Messages.EDIT_CHOOSE_FIELD, HtmlEscaper.escape(name), currentDate) + summary, markup);
     }
-
 }

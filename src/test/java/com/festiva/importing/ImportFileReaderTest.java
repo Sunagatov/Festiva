@@ -36,4 +36,18 @@ class ImportFileReaderTest {
                     .isInstanceOf(IOException.class).hasMessageContaining("line allowance");
         }
     }
+
+    @Test
+    void skipsOnlyTheInitialUtfEightMarker() throws IOException {
+        var content = "\uFEFFname,birthday\nA\uFEFFB,01.02.".getBytes(StandardCharsets.UTF_8);
+        assertThat(ImportFileReader.read(new ByteArrayInputStream(content)))
+                .containsExactly("name,birthday", "A\uFEFFB,01.02.");
+    }
+
+    @Test
+    void invalidEncodingCannotSilentlyChangeAnImportedName() {
+        byte[] malformed = {(byte) 0xc3, 0x28};
+        assertThatThrownBy(() -> ImportFileReader.read(new ByteArrayInputStream(malformed)))
+                .isInstanceOf(IOException.class);
+    }
 }

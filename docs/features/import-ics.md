@@ -15,7 +15,9 @@ a filename extension. `ImportFileReader` downloads UTF-8 data in memory with a
 512 KiB byte limit, at most 10,000 physical lines and 4,096 characters per line.
 Unfolded logical lines also have a 4,096-character limit. Imports are rate limited.
 
-The parser unfolds space/tab continuations and examines at most 1,000 events.
+IcsBirthdayParser unfolds space/tab continuations and examines at most 1,000 events.
+Cancelled events and metadata inside nested alarms are ignored. The file reader
+strips a leading UTF-8 byte order mark and rejects malformed UTF-8.
 It accepts explicit birthday markers (`BDAY`, Google's birthday content type,
 or birthday categories), or yearly events with a birthday-like summary. It does
 not import every recurring yearly meeting. `SUMMARY` parameters and property
@@ -23,10 +25,11 @@ names are case insensitive. Calendar text escapes are decoded once: escaped
 commas, semicolons and backslashes are preserved as text, while escaped newlines
 become spaces. A literal backslash followed by `n` or `N` remains literal.
 
-`DTSTART` supports date and date-time values; `BDAY` can supply the date for an
-explicit birthday event. Impossible dates are rejected rather than adjusted to
-a different calendar day. A birth year is retained only from a trusted birthday
-source when it is after 1900 and before the current year. Other dates retain
+`DTSTART` supports date and date-time values; `BDAY` takes precedence
+regardless of property order. Invalid birth dates never fall back to an anchor.
+The parser checks the entire date or date-time, including the time of day.
+It keeps the calendar date as written. A birth year is retained only from a trusted birthday
+source when it is after 1900 and before the current year in the user’s time zone. Other dates retain
 month/day with an unknown year, avoiding an age inferred from a recurrence anchor.
 
 Entries are converted directly to `Friend` objects, not through synthetic CSV.
@@ -66,7 +69,7 @@ summary. Production settings and credentials belong to Vault.
 
 ## Verification
 
-`ImportIcsCommandHandlerTest` covers parsing, folding, date validity and escape
+`IcsBirthdayParserTest` covers parsing, folding, date validity and escape
 handling. `ImportIcsCommandHandlerStateTest` covers upload/preview behavior.
 `PendingIcsImportServiceTest` covers absolute expiry, the exact one-hour boundary,
 missing timestamps and consistent creation time. `CallbackQueryHandlerTest`

@@ -3,6 +3,7 @@ package com.festiva.holiday;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.MonthDay;
 import java.time.format.DateTimeFormatter;
@@ -37,7 +38,10 @@ public record HolidaySettings(Set<String> enabled, Map<String, Personal> persona
         }
 
         Event next(String id, LocalDate from, Lang lang) {
+            if (type == null || !HolidayCalendar.TYPES.contains(type) || name == null
+                    || (type.equals("custom") && name.isBlank())) throw new IllegalArgumentException();
             MonthDay anniversary = MonthDay.of(month, day);
+            if (year != null && (year < 1 || !anniversary.isValidYear(year))) throw new IllegalArgumentException();
             LocalDate date = anniversary.atYear(year == null ? from.getYear() : Math.max(from.getYear(), year));
             if (date.isBefore(from)) date = anniversary.atYear(from.getYear() + 1);
             String title = type.equals("custom") ? "✨ " + name : Messages.get(lang, "holiday_" + type)
@@ -51,8 +55,23 @@ public record HolidaySettings(Set<String> enabled, Map<String, Personal> persona
         }
     }
 
-    public List<Event> upcoming(LocalDate from, Lang lang) {
-        return enabled.stream().map(id -> HolidayCalendar.resolve(id, this, from, lang))
-                .sorted(Comparator.comparing(Event::date).thenComparing(Event::id)).toList();
+    public record EventList(List<Event> events, int invalidCount) {}
+
+    public EventList upcoming(LocalDate from, Lang lang) {
+        return resolveEvents(enabled, from, lang);
+    }
+
+    EventList resolveEvents(Collection<String> ids, LocalDate from, Lang lang) {
+        var events = new ArrayList<Event>();
+        int invalid = 0;
+        for (String id : ids) {
+            try {
+                events.add(HolidayCalendar.resolve(id, this, from, lang));
+            } catch (IllegalArgumentException | DateTimeException badRecord) {
+                invalid++;
+            }
+        }
+        events.sort(Comparator.comparing(Event::date).thenComparing(Event::id));
+        return new EventList(List.copyOf(events), invalid);
     }
 }

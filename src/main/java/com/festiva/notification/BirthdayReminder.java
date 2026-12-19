@@ -122,10 +122,11 @@ public class BirthdayReminder {
                     .log();
             completed = true;
         } finally {
-            boolean success = completed && stats.notificationFailures == 0 && stats.invalidTimezones == 0 && stats.processingFailures == 0;
+            int accepted = stats.notificationsSent + stats.alreadyAccepted;
+            int failures = stats.notificationFailures + stats.invalidTimezones + stats.processingFailures;
+            boolean success = completed && failures == 0 && accepted == stats.expected;
             try {
-                journal.complete(scan, success, stats.expected, stats.notificationsSent + stats.alreadyAccepted,
-                        stats.notificationFailures + stats.invalidTimezones + stats.processingFailures);
+                journal.complete(scan, success, stats.expected, accepted, failures);
             } catch (RuntimeException unavailable) {
                 success = false;
                 log.error("birthday_reminder_journal_completion_failed");
@@ -185,7 +186,7 @@ public class BirthdayReminder {
         }
         List<EventDelivery> events = List.of();
         try {
-            events = eventDecisions(userId, pref, userNow, scheduledRun, lang, scan);
+            events = eventDecisions(userId, pref, userNow, scheduledRun, lang, scan, stats);
             stats.expected += events.size();
         } catch (RuntimeException invalidEvent) {
             // Preserve already planned birthday deliveries and fail the scan.
@@ -229,7 +230,7 @@ public class BirthdayReminder {
     private record EventDelivery(HolidaySettings.Event event, int lead, String occurrence) {}
 
     private List<EventDelivery> eventDecisions(long user, UserPreference pref, ZonedDateTime now,
-                                               boolean scheduled, Lang lang, String scan) {
+                                               boolean scheduled, Lang lang, String scan, ReminderRunStats stats) {
         var settings = pref == null ? null : pref.getHolidays();
         if (settings == null || settings.enabled().isEmpty()) return List.of();
         var today = now.toLocalDate();
@@ -238,7 +239,12 @@ public class BirthdayReminder {
         var precision = scheduled ? ChronoUnit.MINUTES : ChronoUnit.HOURS;
         if (!now.truncatedTo(precision).equals(target.truncatedTo(precision))) return List.of();
         var due = new ArrayList<EventDelivery>();
-        for (var event : settings.upcoming(today, lang)) {
+        var selection = settings.upcoming(today, lang);
+        if (selection.invalidCount() > 0) {
+            stats.processingFailures += selection.invalidCount();
+            log.error("holiday_invalid_record");
+        }
+        for (var event : selection.events()) {
             int lead = (int) ChronoUnit.DAYS.between(today, event.date());
             boolean expected = settings.leads().contains(lead);
             String occurrence = journal.eventDecision(scan, user, event.id(), event.date(), lead, today,

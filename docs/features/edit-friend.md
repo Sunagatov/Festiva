@@ -40,7 +40,7 @@ Name editing is text-based; date editing reuses the date picker; relationship ed
 ## 4. Non-Functional Requirements
 
 - **i18n:** All messages in both `messages_en.properties` and `messages_ru.properties`.
-- **Pagination:** 10 friends per page (`EditFriendCommandHandler.PAGE_SIZE`). Prev/next navigation buttons shown only when needed.
+- **Pagination:** 10 friends per page (`FriendPicker.PAGE_SIZE`). Prev/next navigation buttons shown only when needed.
 - **ID-based lookup:** All callback operations use MongoDB `_id` to find the friend, not name. This prevents stale-name bugs.
 - **Validation:** Name validation identical to `add-friend` (blank, max 100 chars, duplicate check with same-name exception).
 
@@ -215,7 +215,7 @@ Edits the `friends` collection. No new documents created.
 
 - **Ownership not enforced on edit:** `findFriendById` does not verify `telegramUserId` matches the caller. A crafted callback with another user's friend ID would succeed. (Compare: `handleRemove` in `CallbackQueryHandler` does check ownership.)
 - **No log event for name update or notify toggle** — gaps in observability.
-- **Pagination page size (10) is hardcoded** in `EditFriendCommandHandler.PAGE_SIZE`.
+- **Pagination page size (10) is hardcoded** in `FriendPicker.PAGE_SIZE`.
 
 ---
 

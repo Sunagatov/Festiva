@@ -1,6 +1,10 @@
 package com.festiva.command;
 
 import com.festiva.command.handler.ImportIcsCommandHandler;
+import com.festiva.ai.IcsNameExtractorService;
+import com.festiva.user.api.UserDateService;
+import java.time.LocalDate;
+import java.util.Optional;
 import com.festiva.abuse.BotAbuseGuard;
 import com.festiva.importing.ImportFileReader;
 import com.festiva.friend.api.FriendService;
@@ -40,19 +44,24 @@ class ImportIcsCommandHandlerStateTest extends MessagesTestSupport {
     @Mock ImportFileReader importFileReader;
     @Mock BotAbuseGuard abuseGuard;
     @Mock FriendService friendService;
+    @Mock UserDateService dates;
+    @Mock IcsNameExtractorService extractor;
     private ImportIcsCommandHandler handler;
 
     @BeforeEach
     void defaults() {
         lenient().when(userPreferenceService.getLanguage(anyLong())).thenReturn(Lang.EN);
         lenient().when(abuseGuard.allowImport(anyLong())).thenReturn(true);
+        lenient().when(dates.todayFor(1L)).thenReturn(LocalDate.of(2026, 1, 1));
         handler = new ImportIcsCommandHandler(
                 friendService,
                 userStateService,
                 userPreferenceService,
                 pendingIcsImportService,
                 importFileReader,
-                abuseGuard
+                abuseGuard,
+                dates,
+                Optional.of(extractor)
         );
     }
 
@@ -69,8 +78,6 @@ class ImportIcsCommandHandlerStateTest extends MessagesTestSupport {
 
     @Test
     void oversizedCalendarIsRejectedBeforeAiAndFriendWrites() throws Exception {
-        var extractor = mock(com.festiva.ai.IcsNameExtractorService.class);
-        org.springframework.test.util.ReflectionTestUtils.setField(handler, "icsNameExtractorService", extractor);
         var lines = new java.util.ArrayList<String>();
         for (int i = 0; i < 1001; i++) lines.addAll(java.util.List.of("BEGIN:VEVENT", "END:VEVENT"));
         when(importFileReader.download("file-id")).thenReturn(lines);
@@ -81,8 +88,6 @@ class ImportIcsCommandHandlerStateTest extends MessagesTestSupport {
 
     @Test
     void validCalendarLimitsAiAndRetainsRemainingOriginalNames() throws Exception {
-        var extractor = mock(com.festiva.ai.IcsNameExtractorService.class);
-        org.springframework.test.util.ReflectionTestUtils.setField(handler, "icsNameExtractorService", extractor);
         when(extractor.extractName(org.mockito.ArgumentMatchers.anyString())).thenAnswer(i -> i.getArgument(0));
         var lines = new java.util.ArrayList<String>();
         for (int i = 0; i < 15; i++) lines.addAll(java.util.List.of("BEGIN:VEVENT", "SUMMARY:Birthday of Name" + i,
@@ -103,8 +108,6 @@ class ImportIcsCommandHandlerStateTest extends MessagesTestSupport {
 
     @Test
     void namesakesCountTowardCapacityBeforeEnrichment() throws Exception {
-        var extractor = mock(com.festiva.ai.IcsNameExtractorService.class);
-        org.springframework.test.util.ReflectionTestUtils.setField(handler, "icsNameExtractorService", extractor);
         when(importFileReader.download("file-id")).thenReturn(java.util.List.of("BEGIN:VEVENT", "SUMMARY:Birthday of Fixture",
                 "DTSTART;VALUE=DATE:19900101", "RRULE:FREQ=YEARLY", "END:VEVENT"));
         when(friendService.getFriends(1L)).thenReturn(java.util.stream.IntStream.range(0, FriendService.FRIEND_CAP)
@@ -112,6 +115,22 @@ class ImportIcsCommandHandlerStateTest extends MessagesTestSupport {
         assertThat(handler.handleState(documentUpdate(100L)).getText())
                 .contains(Messages.get(Lang.EN, Messages.BULK_CAP_EXCEEDED, 0, FriendService.FRIEND_CAP));
         org.mockito.Mockito.verifyNoInteractions(extractor, pendingIcsImportService);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void previewUsesLocalYearAndReportsInvalidAndDuplicateEntriesWithoutLineZero(Lang lang) throws Exception {
+        when(userPreferenceService.getLanguage(1L)).thenReturn(lang);
+        when(dates.todayFor(1L)).thenReturn(LocalDate.of(2025, 12, 31));
+        when(importFileReader.download("file-id")).thenReturn(java.util.List.of(
+                "BEGIN:VEVENT", "SUMMARY:Fixture", "BDAY:20250101", "END:VEVENT",
+                "BEGIN:VEVENT", "SUMMARY:Fixture", "BDAY:20250101", "END:VEVENT",
+                "BEGIN:VEVENT", "SUMMARY:" + "x".repeat(101), "BDAY:19800301", "END:VEVENT"));
+        when(pendingIcsImportService.save(anyLong(), org.mockito.ArgumentMatchers.anyList())).thenReturn("preview");
+        var text = handler.handleState(documentUpdate(300L)).getText();
+        assertThat(text).contains("01.01.", lang == Lang.EN ? "skipped: 1" : "записей: 1",
+                        lang == Lang.EN ? "more than once" : "несколько раз")
+                .doesNotContain("2025", "{0}", "Line 0", "Строка 0");
     }
 
     private Update documentUpdate(Long size) {

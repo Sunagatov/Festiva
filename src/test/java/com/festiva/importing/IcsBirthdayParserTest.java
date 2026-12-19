@@ -1,6 +1,8 @@
-package com.festiva.command;
+package com.festiva.importing;
 
-import com.festiva.command.handler.ImportIcsCommandHandler;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -8,13 +10,13 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("ImportIcsCommandHandler — ICS parsing")
+@DisplayName("ICS birthday parsing")
 @SuppressWarnings("unused")
-class ImportIcsCommandHandlerTest {
+class IcsBirthdayParserTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"20230229", "20240230", "20260431", "19000229", "00000228"})
     void impossibleCalendarDatesAreRejectedInsteadOfNormalized(String date) {
-        assertThat(ImportIcsCommandHandler.extractYearlyEntries(List.of(
+        assertThat(parse(List.of(
                 "BEGIN:VEVENT", "SUMMARY:Alice birthday", "DTSTART;VALUE=DATE:" + date,
                 "RRULE:FREQ=YEARLY", "END:VEVENT"))).isEmpty();
     }
@@ -29,16 +31,32 @@ class ImportIcsCommandHandlerTest {
     void excessiveEventsAndFoldedLinesAreRejectedBeforeConversion() {
         var events = new java.util.ArrayList<String>();
         for (int i = 0; i < 1001; i++) events.addAll(List.of("BEGIN:VEVENT", "END:VEVENT"));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ImportIcsCommandHandler.extractYearlyEntries(events))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> parse(events))
                 .isInstanceOf(IllegalArgumentException.class);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ImportIcsCommandHandler.extractYearlyEntries(
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> parse(
                 List.of("SUMMARY:" + "a".repeat(4000), " " + "b".repeat(200))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
 
+    private static List<IcsBirthdayParser.IcsEntry> parse(List<String> lines) {
+        return IcsBirthdayParser.parse(lines, LocalDate.of(2026, 1, 1));
+    }
+
     private static List<String> extract(String... lines) {
-        return ImportIcsCommandHandler.extractYearlyCsvLines(List.of(lines));
+        var format = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
+        return parse(List.of(lines)).stream()
+                .map(entry -> entry.summary() + "," + entry.date().format(format)).toList();
+    }
+
+    @Test
+    void usesTheImportersLocalYearAndRecognizesRussianSummaries() {
+        var lines = List.of("BEGIN:VEVENT", "SUMMARY:Fixture", "bday:20250101", "END:VEVENT",
+                "BEGIN:VEVENT", "SUMMARY:День рождения", "DTSTART:19800101", "rrule:freq=yearly", "END:VEVENT",
+                "BEGIN:VEVENT", "SUMMARY:Other", "CATEGORIES:Family, Birthdays", "DTSTART:19800101", "END:VEVENT");
+        assertThat(parse(lines)).extracting(IcsBirthdayParser.IcsEntry::yearTrusted)
+                .containsExactly(true, false, false);
+        assertThat(IcsBirthdayParser.parse(lines, LocalDate.of(2025, 12, 31)).getFirst().yearTrusted()).isFalse();
     }
 
     @Test
@@ -226,7 +244,7 @@ class ImportIcsCommandHandlerTest {
     @Test
     @DisplayName("escaped commas and semicolons in SUMMARY are decoded")
     void summaryEscapes_areDecoded() {
-        var entries = ImportIcsCommandHandler.extractYearlyEntries(List.of(
+        var entries = parse(List.of(
                 "begin:vevent",
                 "summary:Smith\\, Alice\\; birthday",
                 "dtstart;value=date:19900315",
@@ -234,14 +252,14 @@ class ImportIcsCommandHandlerTest {
                 "end:vevent"));
 
         assertThat(entries).singleElement()
-                .extracting(ImportIcsCommandHandler.IcsEntry::summary)
+                .extracting(IcsBirthdayParser.IcsEntry::summary)
                 .isEqualTo("Smith, Alice; birthday");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"n", "N"})
     void escapedBackslashBeforeLetterIsNotDecodedAgain(String letter) {
-        var entries = ImportIcsCommandHandler.extractYearlyEntries(List.of(
+        var entries = parse(List.of(
                 "BEGIN:VEVENT",
                 "SUMMARY:Alice\\\\" + letter + " birthday",
                 "DTSTART;VALUE=DATE:19900315",
@@ -249,13 +267,13 @@ class ImportIcsCommandHandlerTest {
                 "END:VEVENT"));
 
         assertThat(entries).singleElement()
-                .extracting(ImportIcsCommandHandler.IcsEntry::summary)
+                .extracting(IcsBirthdayParser.IcsEntry::summary)
                 .isEqualTo("Alice\\" + letter + " birthday");
     }
 
     @Test
     void textEscapesAreDecodedOnceAndUnknownEscapesArePreserved() {
-        var entries = ImportIcsCommandHandler.extractYearlyEntries(List.of(
+        var entries = parse(List.of(
                 "BEGIN:VEVENT",
                 "SUMMARY:Alice birthday\\nBob\\NCarol\\\\\\, Dave\\; Eve\\x\\",
                 "DTSTART;VALUE=DATE:19900315",
@@ -263,14 +281,14 @@ class ImportIcsCommandHandlerTest {
                 "END:VEVENT"));
 
         assertThat(entries).singleElement()
-                .extracting(ImportIcsCommandHandler.IcsEntry::summary)
+                .extracting(IcsBirthdayParser.IcsEntry::summary)
                 .isEqualTo("Alice birthday Bob Carol\\, Dave; Eve\\x\\");
     }
 
     @Test
     @DisplayName("generic recurring birthday date does not claim a trusted birth year")
     void genericRecurringBirthday_yearIsNotTrusted() {
-        var entries = ImportIcsCommandHandler.extractYearlyEntries(List.of(
+        var entries = parse(List.of(
                 "BEGIN:VEVENT",
                 "SUMMARY:Alice birthday",
                 "DTSTART;VALUE=DATE:19900315",
@@ -278,7 +296,45 @@ class ImportIcsCommandHandlerTest {
                 "END:VEVENT"));
 
         assertThat(entries).singleElement()
-                .extracting(ImportIcsCommandHandler.IcsEntry::yearTrusted)
+                .extracting(IcsBirthdayParser.IcsEntry::yearTrusted)
                 .isEqualTo(false);
+    }
+
+    @Test
+    void explicitBirthDateWinsRegardlessOfPropertyOrder() {
+        assertThat(extract("BEGIN:VEVENT", "SUMMARY:Fixture", "BDAY:19800502",
+                "DTSTART;VALUE=DATE:20260501", "END:VEVENT",
+                "BEGIN:VEVENT", "SUMMARY:Other", "DTSTART:20260501", "BDAY:19800502", "END:VEVENT"))
+                .containsExactly("Fixture,02.05.1980", "Other,02.05.1980");
+        assertThat(extract("BEGIN:VEVENT", "SUMMARY:Fixture", "BDAY:19800231",
+                "DTSTART:20260501", "END:VEVENT")).isEmpty();
+    }
+
+    @Test
+    void alarmMetadataCannotReplaceTheBirthdayOrCancelItsParent() {
+        assertThat(extract("BEGIN:VEVENT", "SUMMARY:Fixture birthday",
+                "DTSTART;TZID=Europe/London:19800502T230000", "RRULE:FREQ=YEARLY",
+                "BEGIN:VALARM", "SUMMARY:Alarm", "STATUS:CANCELLED", "END:VALARM", "END:VEVENT"))
+                .containsExactly("Fixture birthday,02.05.1980");
+    }
+
+    @Test
+    void cancelledOrMisidentifiedEventsAreSkipped() {
+        for (String marker : List.of("RRULE:X-FREQ=YEARLY", "RRULE:FREQ=YEARLYOTHER",
+                "CATEGORIES:NonBirthday", "X-GOOGLE-CALENDAR-CONTENT-TYPE:notbirthday")) {
+            assertThat(extract("BEGIN:VEVENT", "SUMMARY:Fixture birthday", "DTSTART:20000101",
+                    marker, "END:VEVENT")).isEmpty();
+        }
+        assertThat(extract("BEGIN:VEVENT", "SUMMARY:Fixture", "BDAY:20000101",
+                "status:cancelled", "END:VEVENT")).isEmpty();
+        assertThat(extract("BEGIN:VEVENT", "SUMMARY:Fixture", "DTSTARTED:20000101",
+                "CATEGORIES:BIRTHDAY", "END:VEVENT")).isEmpty();
+    }
+
+    @Test
+    void invalidTimeAndTrailingTextDoNotBecomeValidBirthdays() {
+        for (String value : List.of("20000101junk", "20000101T246000Z", "20000101T")) {
+            assertThat(extract("BEGIN:VEVENT", "SUMMARY:Fixture", "BDAY:" + value, "END:VEVENT")).isEmpty();
+        }
     }
 }

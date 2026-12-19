@@ -7,10 +7,9 @@ import com.festiva.friend.entity.Friend;
 import com.festiva.friend.handler.DatePickerCallbackHandler;
 import com.festiva.friend.handler.DatePickerKeyboard;
 import com.festiva.friend.handler.EditCallbackHandler;
-import com.festiva.friend.handler.EditFriendCommandHandler;
+import com.festiva.friend.handler.FriendPicker;
 import com.festiva.friend.handler.FriendCards;
 import com.festiva.friend.handler.ListCommandHandler;
-import com.festiva.friend.handler.RemoveCommandHandler;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.BotState;
@@ -48,8 +47,6 @@ public class FriendCallbackService {
     private final UserStateService userStateService;
     private final DatePickerCallbackHandler datePickerHandler;
     private final EditCallbackHandler editHandler;
-    private final RemoveCommandHandler removeCommandHandler;
-    private final EditFriendCommandHandler editFriendCommandHandler;
     private final UserDateService userDateService;
     private final ListCommandHandler listHandler;
 
@@ -116,8 +113,8 @@ public class FriendCallbackService {
     }
 
     private CallbackResult dispatchEdit(String data, long userId, Lang lang) {
-        if (data.startsWith(EditFriendCommandHandler.EDIT_PAGE_PREFIX)) {
-            return handleEditPage(data, userId, lang);
+        if (data.startsWith(FriendPicker.EDIT.pagePrefix())) {
+            return pickerPage(FriendPicker.EDIT, data, userId, lang);
         }
         if (data.startsWith(EditCallbackHandler.EDIT_FIELD_NOTIFY)) {
             return editHandler.handleEditNotify(data, userId, lang);
@@ -138,8 +135,8 @@ public class FriendCallbackService {
     }
 
     private CallbackResult dispatchRemove(String data, long userId, Lang lang) {
-        if (data.startsWith(RemoveCommandHandler.REMOVE_PAGE_PREFIX)) {
-            return handleRemovePage(data, userId, lang);
+        if (data.startsWith(FriendPicker.REMOVE.pagePrefix())) {
+            return pickerPage(FriendPicker.REMOVE, data, userId, lang);
         }
         if (data.equals("CANCEL_REMOVE")) return sessionExpired(lang);
         if (data.startsWith(CONFIRM_PREFIX) || data.startsWith(CANCEL_REMOVE)) {
@@ -234,48 +231,10 @@ public class FriendCallbackService {
         }
     }
 
-    private CallbackResult handleRemovePage(String data, long userId, Lang lang) {
-        String rawPage = data.substring(RemoveCommandHandler.REMOVE_PAGE_PREFIX.length());
-        try {
-            int page = Integer.parseInt(rawPage);
-            if (page < 0) {
-                return sessionExpired(lang);
-            }
-
-            var friends = friendService.getFriendsSortedByDayMonth(userId);
-            if (friends.isEmpty()) {
-                return new CallbackResult(Messages.get(lang, Messages.FRIENDS_EMPTY), MessageBuilder.emptyStateAddMarkup(lang));
-            }
-            return new CallbackResult(Messages.get(lang, Messages.SELECT_REMOVE),
-                    removeCommandHandler.keyboard(friends, page, lang));
-        } catch (NumberFormatException e) {
-            log.atDebug()
-                    .setMessage("callback_remove_page_parse_failed")
-                    .log();
-            return sessionExpired(lang);
-        }
-    }
-
-    private CallbackResult handleEditPage(String data, long userId, Lang lang) {
-        String rawPage = data.substring(EditFriendCommandHandler.EDIT_PAGE_PREFIX.length());
-        try {
-            int page = Integer.parseInt(rawPage);
-            if (page < 0) {
-                return sessionExpired(lang);
-            }
-
-            var friends = friendService.getFriendsSortedByDayMonth(userId);
-            if (friends.isEmpty()) {
-                return new CallbackResult(Messages.get(lang, Messages.FRIENDS_EMPTY), MessageBuilder.emptyStateAddMarkup(lang));
-            }
-            return new CallbackResult(Messages.get(lang, Messages.EDIT_SELECT),
-                    editFriendCommandHandler.keyboard(friends, page, lang));
-        } catch (NumberFormatException e) {
-            log.atDebug()
-                    .setMessage("callback_edit_page_parse_failed")
-                    .log();
-            return sessionExpired(lang);
-        }
+    private CallbackResult pickerPage(FriendPicker picker, String data, long userId, Lang lang) {
+        String suffix = data.substring(picker.pagePrefix().length());
+        if (!suffix.matches("[0-9]{1,9}")) return sessionExpired(lang);
+        return picker.page(friendService.getFriendsSortedByDayMonth(userId), Integer.parseInt(suffix), lang);
     }
 
     private CallbackResult handleRemove(String data, long userId, Lang lang) {

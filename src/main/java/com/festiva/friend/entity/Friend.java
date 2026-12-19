@@ -48,14 +48,7 @@ public class Friend {
     }
 
     public Friend(String name, Integer year, int month, int day) {
-        String sanitizedName = name == null ? null : name.trim();
-        if (sanitizedName == null || sanitizedName.isBlank()) {
-            throw new IllegalArgumentException("Friend name cannot be blank");
-        }
-        if (sanitizedName.length() > 100) {
-            throw new IllegalArgumentException("Friend name cannot be longer than 100 characters");
-        }
-
+        String sanitizedName = sanitizeName(name);
         this.name = sanitizedName;
         this.normalizedName = normalizeName(sanitizedName);
 
@@ -68,6 +61,17 @@ public class Friend {
     public Friend(String name, Integer year, int month, int day, Relationship relationship) {
         this(name, year, month, day);
         this.relationship = relationship;
+    }
+
+    public static String sanitizeName(String name) {
+        String sanitizedName = name == null ? null : name.trim();
+        if (sanitizedName == null || sanitizedName.isBlank() || sanitizedName.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("Friend name cannot be blank");
+        }
+        if (sanitizedName.length() > 100) {
+            throw new IllegalArgumentException("Friend name cannot be longer than 100 characters");
+        }
+        return sanitizedName;
     }
 
     public static String normalizeName(String name) {

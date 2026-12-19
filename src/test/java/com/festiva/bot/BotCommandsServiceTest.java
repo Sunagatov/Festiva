@@ -37,6 +37,7 @@ class BotCommandsServiceTest extends com.festiva.i18n.MessagesTestSupport {
     @Test
     void refreshesExistingChatMenusOnceAndAfterLanguageChanges() throws Exception {
         TelegramClient client = mock(TelegramClient.class);
+        when(client.execute(any(SetMyCommands.class))).thenReturn(true);
         BotCommandsService service = new BotCommandsService(client, new BotCommandsProvider());
         service.ensureCommandsForUser(42L, Lang.EN);
         service.ensureCommandsForUser(42L, Lang.EN);
@@ -50,5 +51,30 @@ class BotCommandsServiceTest extends com.festiva.i18n.MessagesTestSupport {
             assertThat(command.getCommand()).isEqualTo("supportproject");
             assertThat(command.getDescription()).contains("Поддержать проект");
         });
+    }
+
+    @Test
+    void cachesOnlyConfirmedChangesAndKeepsFailuresPrivate() throws Exception {
+        TelegramClient client = mock(TelegramClient.class);
+        when(client.execute(any(SetMyCommands.class))).thenReturn(false).thenReturn(null)
+                .thenThrow(new org.telegram.telegrambots.meta.exceptions.TelegramApiException("private detail"))
+                .thenThrow(new IllegalStateException("private detail")).thenReturn(true);
+        var service = new BotCommandsService(client, new BotCommandsProvider());
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(BotCommandsService.class);
+        var events = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        events.start();
+        logger.addAppender(events);
+        try {
+            for (int i = 0; i < 6; i++) service.ensureCommandsForUser(987654321L, Lang.EN);
+            verify(client, times(5)).execute(any(SetMyCommands.class));
+            assertThat(events.list).hasSize(4).allSatisfy(event -> {
+                assertThat(event.getFormattedMessage()).isEqualTo("bot_commands_update_failed");
+                assertThat(event.getThrowableProxy()).isNull();
+                assertThat(String.valueOf(event.getKeyValuePairs())).doesNotContain("987654321", "private detail");
+            });
+        } finally {
+            logger.detachAppender(events);
+            events.stop();
+        }
     }
 }

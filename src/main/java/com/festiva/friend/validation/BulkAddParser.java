@@ -6,13 +6,15 @@ import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.util.HtmlEscaper;
 
-import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
+import java.time.DateTimeException;
+import java.time.MonthDay;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -21,7 +23,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-@Slf4j
 public final class BulkAddParser {
 
     public static final int MAX_ENTRIES = 50;
@@ -77,8 +78,8 @@ public final class BulkAddParser {
             for (int i = 0; i < records.size(); i++) {
                 parseRow(records.get(i), i + 1, existingNames, seenInBatch, lang, today, valid, errors);
             }
-        } catch (IOException e) {
-            errors.add(Messages.get(lang, Messages.BULK_ERROR_FORMAT, 0));
+        } catch (IOException | UncheckedIOException e) {
+            errors.add(Messages.get(lang, "bulk_invalid_csv"));
         }
 
         return new ParseResult(valid, errors, false);
@@ -87,7 +88,7 @@ public final class BulkAddParser {
     private static void parseRow(CSVRecord record, int lineNum, Set<String> existingNames,
                                  Set<String> seenInBatch, Lang lang, LocalDate today,
                                  List<Friend> valid, List<String> errors) {
-        if (record.size() < 2) {
+        if (record.size() < 2 || record.size() > 3) {
             errors.add(Messages.get(lang, Messages.BULK_ERROR_FORMAT, lineNum));
             return;
         }
@@ -107,13 +108,16 @@ public final class BulkAddParser {
             return;
         }
 
-        RelationshipParseResult relResult = parseRelationship(relStr, name, lineNum, lang);
-        if (relResult.warning() != null) {
-            errors.add(relResult.warning());
+        Relationship relationship;
+        try {
+            relationship = relStr.isBlank() ? null : Relationship.valueOf(relStr.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            errors.add(Messages.get(lang, Messages.BULK_ERROR_RELATIONSHIP_INVALID, lineNum,
+                    display(name), display(relStr)));
             return;
         }
-        seenInBatch.add(name.toLowerCase(Locale.ROOT));
-        valid.add(new Friend(name, dateResult.year(), dateResult.month(), dateResult.day(), relResult.relationship()));
+        seenInBatch.add(Friend.normalizeName(name));
+        valid.add(new Friend(name, dateResult.year(), dateResult.month(), dateResult.day(), relationship));
     }
 
     private static boolean looksLikeHeader(String line) {
@@ -123,13 +127,16 @@ public final class BulkAddParser {
 
     private static String validateName(String name, int lineNum, Set<String> existingNames,
                                        Set<String> seenInBatch, Lang lang) {
+        if (name.indexOf('\0') >= 0) {
+            return Messages.get(lang, Messages.BULK_ERROR_FORMAT, lineNum);
+        }
         if (name.isBlank()) {
             return Messages.get(lang, Messages.BULK_ERROR_NAME_EMPTY, lineNum);
         }
         if (name.length() > 100) {
             return Messages.get(lang, Messages.BULK_ERROR_NAME_LONG, lineNum);
         }
-        String lower = name.toLowerCase(Locale.ROOT);
+        String lower = Friend.normalizeName(name);
         if (existingNames.contains(lower)) {
             return Messages.get(lang, Messages.BULK_ERROR_EXISTS, lineNum, display(name));
         }
@@ -141,51 +148,26 @@ public final class BulkAddParser {
 
     private static DateParseResult parseDate(String dateStr, String name, int lineNum, Lang lang, LocalDate today, List<String> errors) {
         try {
-            if (dateStr.endsWith(".") || dateStr.matches("\\d{2}\\.\\d{2}$")) {
-                String normalized = dateStr.endsWith(".") ? dateStr.substring(0, dateStr.length() - 1) : dateStr;
-                String[] parts = normalized.split("\\.");
-                if (parts.length == 2) {
-                    int day = Integer.parseInt(parts[0]);
-                    int month = Integer.parseInt(parts[1]);
-                    java.time.MonthDay birthday = java.time.MonthDay.of(month, day);
-                    return new DateParseResult(null, birthday.getMonthValue(), birthday.getDayOfMonth());
-                }
+            if (dateStr.matches("\\d{1,2}\\.\\d{1,2}\\.|\\d{2}\\.\\d{2}")) {
+                String[] parts = dateStr.split("\\.");
+                MonthDay birthday = MonthDay.of(Integer.parseInt(parts[1]), Integer.parseInt(parts[0]));
+                return new DateParseResult(null, birthday.getMonthValue(), birthday.getDayOfMonth());
             }
-
             LocalDate date = LocalDate.parse(dateStr, FMT);
             if (date.isAfter(today)) {
                 errors.add(Messages.get(lang, Messages.BULK_ERROR_DATE_FUTURE, lineNum, display(name)));
                 return null;
             }
             return new DateParseResult(date.getYear(), date.getMonthValue(), date.getDayOfMonth());
-        } catch (Exception e) {
-            log.debug("bulk.parse.date.invalid: line={}, value={}", lineNum, dateStr, e);
+        } catch (DateTimeException e) {
             errors.add(Messages.get(lang, Messages.BULK_ERROR_DATE_INVALID, lineNum,
                     display(name), display(dateStr)));
             return null;
         }
     }
 
-    private record RelationshipParseResult(Relationship relationship, String warning) {}
-
-    private static RelationshipParseResult parseRelationship(String relStr, String name, int lineNum, Lang lang) {
-        if (relStr.isBlank()) {
-            return new RelationshipParseResult(null, null);
-        }
-        try {
-            return new RelationshipParseResult(Relationship.valueOf(relStr.toUpperCase(Locale.ROOT)), null);
-        } catch (IllegalArgumentException e) {
-            log.debug("bulk.parse.unknown.relationship: line={}, value={}", lineNum, relStr, e);
-            return new RelationshipParseResult(
-                    null,
-                    Messages.get(lang, Messages.BULK_ERROR_RELATIONSHIP_INVALID, lineNum,
-                            display(name), display(relStr))
-            );
-        }
-    }
-
     private static String display(String value) {
-        String clipped = value.length() <= 100 ? value : value.substring(0, 97) + "…";
+        String clipped = value.codePointCount(0, value.length()) <= 100 ? value : value.substring(0, value.offsetByCodePoints(0, 97)) + "…";
         return HtmlEscaper.escape(clipped);
     }
 }

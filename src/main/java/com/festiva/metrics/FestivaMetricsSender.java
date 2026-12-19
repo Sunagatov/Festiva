@@ -59,21 +59,11 @@ public class FestivaMetricsSender {
             String json = buildJson(update, status, processingTimeMillis);
             producer.send(new ProducerRecord<>(topic, json), (_, ex) -> {
                 if (ex != null) {
-                    log.atWarn()
-                            .setMessage("metrics_kafka_send_failed")
-                            .addKeyValue("topic", topic)
-                            .addKeyValue("status", status)
-                            .setCause(ex)
-                            .log();
+                    log.warn("metrics_kafka_send_failed");
                 }
             });
         } catch (RuntimeException e) {
-            log.atWarn()
-                    .setMessage("metrics_payload_build_failed")
-                    .addKeyValue("topic", topic)
-                    .addKeyValue("status", status)
-                    .setCause(e)
-                    .log();
+            log.warn("metrics_payload_build_failed");
         }
     }
 

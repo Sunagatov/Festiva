@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -54,7 +55,9 @@ public class ImportFileReader {
             bytes.write(buffer, 0, count);
         }
         if (bytes.size() > MAX_BYTES) throw new IOException("Import exceeds byte allowance");
-        List<String> lines = bytes.toString(StandardCharsets.UTF_8).lines().toList();
+        String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes.toByteArray())).toString();
+        if (text.startsWith("\uFEFF")) text = text.substring(1);
+        List<String> lines = text.lines().limit(MAX_LINES + 1).toList();
         if (lines.size() > MAX_LINES || lines.stream().anyMatch(line -> line.length() > MAX_LINE_CHARS)) {
             throw new IOException("Import exceeds line allowance");
         }

@@ -37,7 +37,7 @@ Deletion is irreversible — there is no undo.
 ## 4. Non-Functional Requirements
 
 - **i18n:** All messages in both `messages_en.properties` and `messages_ru.properties`.
-- **Pagination:** 10 friends per page (`RemoveCommandHandler.PAGE_SIZE`). Prev/next buttons shown only when needed.
+- **Pagination:** 10 friends per page (`FriendPicker.PAGE_SIZE`). Prev/next buttons shown only when needed.
 - **Irreversibility:** No soft-delete or undo. Deletion is immediate and permanent.
 - Both lookup and deletion require the owner and friend ID.
 
