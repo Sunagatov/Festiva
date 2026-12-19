@@ -55,7 +55,9 @@ Use `/holidays` to browse dates, see details or link contacts.
 4. Under **Add an event**, enter a date such as `14.05.2018 Alex` or `14.05`. Custom events require a name. Newly created dates are selected automatically and respect the pause switch. The year sets the first occurrence and anniversary count. Events repeat annually, with 29 February observed on 28 February in other years.
 5. **Details and contacts** opens event cards. Link people explicitly. Only the owner receives reminders. **Upcoming** continues to show selected dates while alerts are paused.
 
-The catalogue includes observances and recurring British holiday dates, excluding substitute days and one-off bank holidays. Western Easter uses the Gregorian calculation and Orthodox Easter uses the Julian calculation. Dates marked ≈ use the JDK’s Umm al-Qura calendar and may differ from local announcements. No external calendar connection is required.
+Open **British** to choose UK celebrations, bank holidays across all four nations, or England, Scotland, Wales or Northern Ireland. The regional lists include local observances as well as days off. A weekend celebration and its substitute weekday have separate switches. For example, Boxing Day is on 26 December 2026 and its substitute is on 28 December. Shared events keep one selection when you switch regions. Existing subscriptions do not automatically expand.
+
+Regional rules are checked against the recurring dates in the [GOV.UK calendar](https://www.gov.uk/bank-holidays.json) for 2021–2029. One-off holidays and changes announced later require a catalogue update. The [King’s Birthday Parade](https://www.kbp.army.mod.uk/) uses an estimated second Saturday in June after 2027, marked ≈. Western Easter uses the Gregorian calculation and Orthodox Easter uses the Julian calculation. Islamic dates marked ≈ use the JDK’s Umm al-Qura calendar and may differ from local announcements. No external calendar connection is required.
 
 ## 🚀 Quick Start
 

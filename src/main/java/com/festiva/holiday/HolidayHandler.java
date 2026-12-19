@@ -123,7 +123,7 @@ public class HolidayHandler implements StatefulCommandHandler {
                 save(user, timed);
                 return alerts(user, new HolidayViews(view.lang(), view.today(), timed));
             case "group", "set", "unset":
-                if (!GROUPS.contains(id) && !id.equals("personal")) throw new IllegalArgumentException();
+                if (!calendarGroup(id) && !id.equals("personal")) throw new IllegalArgumentException();
                 if (!parts[3].matches("[0-9]{1,4}")) throw new IllegalArgumentException();
                 if (!action.equals("group")) {
                     boolean valid = id.equals("personal") ? settings.personal().containsKey(parts[4])
@@ -148,7 +148,7 @@ public class HolidayHandler implements StatefulCommandHandler {
                 if (id.equals("personal") && quick) {
                     settings.personal().keySet().forEach(key -> select(settings.enabled(), key, enable));
                 } else {
-                    if (!GROUPS.contains(id)) throw new IllegalArgumentException();
+                    if (!calendarGroup(id)) throw new IllegalArgumentException();
                     for (Rule rule : RULES) {
                         if (rule.belongsTo(id)) select(settings.enabled(), rule.id(), enable);
                     }
@@ -206,8 +206,12 @@ public class HolidayHandler implements StatefulCommandHandler {
         return view.detail(e, friends.getFriends(user), origin);
     }
 
+    private static boolean calendarGroup(String group) {
+        return GROUPS.contains(group) || BritishHolidays.GROUPS.contains(group);
+    }
+
     private static boolean isCategory(String group) {
-        return GROUPS.contains(group) || group.equals("personal") || group.equals("soon");
+        return calendarGroup(group) || group.equals("personal") || group.equals("soon");
     }
 
     // Only a read-only screen can be embedded as the Back button.

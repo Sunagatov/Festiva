@@ -391,7 +391,7 @@ class HolidayFlowTest extends MessagesTestSupport {
     @ParameterizedTest @EnumSource(Lang.class)
     void oneTapGroupChangesKeepThePageAndShareAStableHolidayId(Lang lang) {
         preferences.setLanguage(1, lang);
-        assertThat(tap("manage").text).contains("09:00", "59");
+        assertThat(tap("manage").text).contains("09:00", "87");
         var group = tap("group:main:1");
         var toggle = group.markup.getKeyboard().getFirst().getFirst().getCallbackData();
         assertThat(toggle).startsWith("H:set:main:1:");
@@ -480,5 +480,39 @@ class HolidayFlowTest extends MessagesTestSupport {
         verify(sender).send(eq(1L), contains("In two weeks"), isNull());
         verify(sender).send(eq(1L), contains("In three days"), isNull());
         verifyNoMoreInteractions(sender);
+    }
+
+    @ParameterizedTest @EnumSource(Lang.class)
+    void regionalButtonsShareSelectionsAndKeepBankDaysSeparate(Lang lang) {
+        preferences.setLanguage(1L, lang);
+        for (String mode : List.of("group", "cat")) {
+            var menu = tap(mode + ":british:0");
+            assertThat(menu.markup.getKeyboard().stream().flatMap(List::stream).map(b -> b.getCallbackData()))
+                    .contains("H:" + mode + ":england:0", "H:" + mode + ":wales:0", "H:" + mode + ":scotland:0",
+                            "H:" + mode + ":ni:0", "H:" + mode + ":uk:0", "H:" + mode + ":bank:0");
+            assertThat(tap(mode + ":scotland:0").markup.getKeyboard().getLast().getFirst().getCallbackData())
+                    .isEqualTo("H:" + mode + ":british:0");
+        }
+        tap("enable:scotland");
+        assertThat(preferences.holidays(1).enabled()).contains("scotsummer", "secondsub", "burns", "hogmanay")
+                .doesNotContain("summerbank", "eastermonday", "george", "david");
+        tap("enable:ni");
+        tap("enable:england");
+        tap("enable:wales");
+        assertThat(preferences.holidays(1).enabled()).containsOnlyOnce("george", "patrick", "david", "xmassub");
+        tap("disable:british");
+        assertThat(preferences.holidays(1).enabled()).isEmpty();
+        assertThat(handler.handle("H:set:england:0:scotsummer", 1, lang).markup).isNull();
+        tap("set:bank:0:boxingsub");
+        tap("set:england:0:boxingsub");
+        assertThat(preferences.holidays(1).enabled()).containsExactly("boxingsub");
+        when(sender.send(anyLong(), anyString(), any())).thenReturn(true);
+        tick("2026-12-25T09:00Z");
+        verifyNoInteractions(sender);
+        tick("2026-12-27T09:00Z");
+        tick("2026-12-27T09:00Z");
+        verify(sender).send(eq(1L), contains(lang == Lang.EN ? "Boxing Day substitute" : "Перенос Дня подарков"), isNull());
+        verifyNoMoreInteractions(sender);
+        assertThat(new ReminderJournal(mongo).state("1:event:boxingsub:2026-12-28:1")).isEqualTo("ACCEPTED");
     }
 }

@@ -39,7 +39,7 @@ class HolidayCalendarTest extends MessagesTestSupport {
         var today = LocalDate.of(2026, 12, 31);
         assertThat(settings.upcoming(today, Lang.EN).events()).isEmpty();
         for (var rule : HolidayCalendar.RULES) assertThat(settings.enabled().add(rule.id())).isTrue();
-        assertThat(settings.enabled()).hasSize(59);
+        assertThat(settings.enabled()).hasSize(87);
         for (Lang lang : Lang.values()) {
             var selection = settings.upcoming(today, lang);
             assertThat(selection.invalidCount()).isZero();
@@ -48,7 +48,7 @@ class HolidayCalendarTest extends MessagesTestSupport {
             assertThat(events).extracting(HolidaySettings.Event::date).isSorted();
             for (var event : events) {
                 assertThat(event.title()).doesNotContain("holiday_");
-                assertThat(event.date()).isBetween(today, today.plusYears(1));
+                assertThat(event.date()).isBetween(today, today.plusYears(event.group().equals("bank") ? 12 : 1));
             }
             for (String type : HolidayCalendar.TYPES) {
                 var personal = HolidaySettings.Personal.parse(type, "08.03 Test");
