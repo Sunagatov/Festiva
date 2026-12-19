@@ -46,14 +46,15 @@ public final class Navigation {
                     row(lang, "holiday_personal", "H:cat:personal:0"),
                     row(lang, Messages.MORE_JUBILEE_BTN, CALLBACK_JUBILEE),
                     row(lang, "nav_month", "NAV:month"),
-                    row(lang, Messages.MORE_MISSED_BTN, CALLBACK_MISSED), back(lang, "NAV:home"));
+                    row(lang, Messages.MORE_MISSED_BTN, CALLBACK_MISSED),
+                    row(lang, "holiday_configure", "H:manage"), back(lang, "NAV:home"));
             case "NAV:import", "NAV:files" -> screen(lang, "nav_import",
                     row(lang, Messages.BULK_ADD_CSV_BTN, BulkAddCommandHandler.CALLBACK_CSV),
                     row(lang, Messages.BULK_ADD_ICS_BTN, BulkAddCommandHandler.CALLBACK_ICS),
                     back(lang, action.equals("NAV:files") ? "NAV:data" : "NAV:add"));
             case "NAV:alerts" -> screen(lang, "nav_alerts",
                     row(lang, "nav_birthdays", "FC:times:-:MORE_SETTINGS"),
-                    row(lang, "nav_event_alerts", "H:alerts"), back(lang, CALLBACK_SETTINGS));
+                    row(lang, "nav_event_alerts", "H:manage"), back(lang, CALLBACK_SETTINGS));
             case "NAV:data" -> screen(lang, "nav_data",
                     row(lang, Messages.MORE_IMPORT_BTN, "NAV:files"),
                     row(lang, Messages.MORE_EXPORT_BTN, CALLBACK_EXPORT),

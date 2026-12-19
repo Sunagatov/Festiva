@@ -146,6 +146,7 @@ public class SettingsCommandHandler implements CommandHandler {
     public static InlineKeyboardMarkup menu(Lang lang) {
         return InlineKeyboardMarkup.builder().keyboard(List.of(
                 Navigation.row(lang, "intervals", "NAV:alerts"),
+                Navigation.row(lang, "nav_event_alerts", "H:settings"),
                 Navigation.row(lang, "nav_hour", "NAV:hour"),
                 Navigation.row(lang, "nav_zone", "NAV:zone"),
                 Navigation.row(lang, Messages.MORE_LANGUAGE_BTN, MoreCommandHandler.CALLBACK_LANGUAGE),

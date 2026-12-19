@@ -82,9 +82,25 @@ public class UserPreferenceService {
                 .orElseGet(HolidaySettings::new);
     }
 
+    public String beginHolidaySetup(long userId) {
+        if (userPreferenceRepository.existsById(userId) || mongo.exists(
+                Query.query(Criteria.where("telegramUserId").is(userId)), com.festiva.friend.entity.Friend.class)) return null;
+        var token = new org.bson.types.ObjectId().toHexString();
+        var pref = new UserPreference();
+        pref.setTelegramUserId(userId);
+        var empty = new HolidaySettings();
+        pref.setHolidays(new HolidaySettings(empty.enabled(), empty.personal(), empty.contacts(),
+                empty.leads(), 1, false, null, token));
+        try {
+            userPreferenceRepository.insert(pref);
+            return token;
+        } catch (org.springframework.dao.DuplicateKeyException concurrentStart) {
+            return null;
+        }
+    }
+
     public boolean saveHolidays(long userId, HolidaySettings settings) {
-        var next = new HolidaySettings(settings.enabled(), settings.personal(), settings.contacts(),
-                settings.leads(), settings.revision() + 1);
+        var next = settings.nextRevision();
         var query = Query.query(Criteria.where("telegramUserId").is(userId));
         if (settings.revision() == 0) {
             query.addCriteria(Criteria.where("holidays").is(null));

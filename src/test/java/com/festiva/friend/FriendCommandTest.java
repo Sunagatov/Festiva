@@ -227,7 +227,7 @@ class FriendCommandTest extends IntegrationTestBase {
         assertThat(click(user, action(prompt.getReplyMarkup(), "NAV:add")).getReplyMarkup()).isEqualTo(add);
         assertThat(userStateService.getState(user)).isEqualTo(com.festiva.state.BotState.IDLE);
         var events = send(user, home.getFirst().getLast().getText());
-        assertThat(events.getKeyboard()).hasSize(7);
+        assertThat(events.getKeyboard()).hasSize(8);
         var calendar = click(user, action(events, "H:home"));
         assertThat(click(user, action(calendar.getReplyMarkup(), "NAV:events")).getReplyMarkup()).isEqualTo(events);
         var list = send(user, home.get(1).getFirst().getText());
@@ -242,7 +242,7 @@ class FriendCommandTest extends IntegrationTestBase {
             assertThat(click(user + 1, target).getText()).doesNotContain("Sample");
         }
         var settings = send(user, home.getLast().getFirst().getText());
-        assertThat(settings.getKeyboard()).hasSize(6);
+        assertThat(settings.getKeyboard()).hasSize(7);
         var hours = click(user, action(settings, "NAV:hour")).getReplyMarkup();
         assertThat(hours.getKeyboard()).flatExtracting(row -> row).hasSize(25);
         assertThat(click(user, action(hours, "MORE_SETTINGS")).getReplyMarkup()).isEqualTo(settings);

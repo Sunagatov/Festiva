@@ -59,7 +59,7 @@ class MenuPromptsTest extends MessagesTestSupport {
             var title = views.category(group, 0).text;
             assertThat(title).contains(lang == Lang.RU ? "Выберите" : "Choose").doesNotContain("holiday_");
             assertThat(label(home.markup, "H:cat:" + group + ":0"))
-                    .isEqualTo(Messages.get(lang, "holiday_" + group)).doesNotContain("Выберите", "Choose");
+                    .startsWith(Messages.get(lang, "holiday_" + group) + " · 0/").doesNotContain("Выберите", "Choose");
         }
         assertThat(views.category("personal", 0).text).contains(lang == Lang.RU ? "Управляйте" : "Manage");
         assertThat(views.category("soon", 0).text).contains(lang == Lang.RU ? "Посмотрите" : "See");

@@ -68,6 +68,17 @@ the user's day complete. A per-user processing or preference-write failure is
 isolated, increments `processingFailures` and makes the run unsuccessful.
 A top-level database-read failure also leaves the run unsuccessful.
 
+Event reminders use the owner's time zone and an optional separate local hour.
+Existing documents with no hour or pause flag inherit the birthday hour and remain
+unpaused. Paused events are recorded as disabled during the notification window.
+The selected event IDs remain available for browsing. Birthday decisions are independent.
+
+At a single check, events for the same target date share a Telegram request in
+groups of up to eight. Each occurrence keeps its own claim and outcome, and a
+previously accepted or unresolved occurrence is never added to another request.
+Delivery counters count individual reminders, including those in a shared request.
+An interrupted outcome write leaves outstanding claims unresolved.
+
 At the notification time an unknown holiday ID or malformed personal date
 counts as a processing failure. Valid events and birthdays for that user
 still run. Upcoming lists warn about incomplete results in both languages.

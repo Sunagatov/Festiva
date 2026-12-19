@@ -63,6 +63,7 @@ public class HolidayHandler implements StatefulCommandHandler {
             if (settings.personal().entrySet().stream().anyMatch(p -> !p.getKey().equals(id) && p.getValue().equals(entry)))
                 return MessageBuilder.html(user, Messages.get(lang, "holiday_duplicate"));
             settings.personal().put(id, entry);
+            if (create) settings.enabled().add(id);
         } catch (IllegalArgumentException | DateTimeException invalid) {
             return MessageBuilder.html(user, Messages.get(lang, "holiday_invalid"));
         }
@@ -78,10 +79,10 @@ public class HolidayHandler implements StatefulCommandHandler {
             if (parts.length < 2 || !parts[0].equals("H") || data.length() > 64) throw new IllegalArgumentException();
             String action = parts[1];
             int count = switch (action) {
-                case "home", "alerts", "types" -> 2;
-                case "cat", "people", "show", "delete", "keep" -> 4;
+                case "home", "alerts", "types", "manage", "settings", "pause", "resume", "hours" -> 2;
+                case "cat", "people", "show", "delete", "keep", "group", "setup", "apply" -> 4;
                 case "view", "on", "off" -> parts.length == 7 && validOrigin(parts) ? 7 : 3;
-                case "+", "-" -> 5;
+                case "+", "-", "set", "unset" -> 5;
                 default -> 3;
             };
             if (parts.length != count) throw new IllegalArgumentException();
@@ -102,6 +103,36 @@ public class HolidayHandler implements StatefulCommandHandler {
         String id = parts.length > 2 ? parts[2] : "";
         switch (action) {
             case "home": return view.home();
+            case "setup", "apply":
+                int mask = HolidaySetup.validate(settings, id, parts[3]);
+                if (action.equals("setup")) return HolidaySetup.choices(id, view.lang(), mask);
+                HolidaySetup.apply(settings, mask);
+                save(user, settings);
+                if (mask == 0) return com.festiva.command.Navigation.menu("NAV:home", view.lang());
+                return manage(user, view, "NAV:home");
+            case "settings": return manage(user, view, "MORE_SETTINGS");
+            case "manage": return manage(user, view, "NAV:events");
+            case "pause", "resume":
+                var changed = settings.withTiming(action.equals("pause"), settings.hour());
+                save(user, changed);
+                return manage(user, new HolidayViews(view.lang(), view.today(), changed), "NAV:events");
+            case "hours": return view.hours(preferences.getNotifyHour(user));
+            case "hour":
+                if (!id.equals("default") && !id.matches("[0-9]|1[0-9]|2[0-3]")) throw new IllegalArgumentException();
+                var timed = settings.withTiming(settings.isPaused(), id.equals("default") ? null : Integer.valueOf(id));
+                save(user, timed);
+                return alerts(user, new HolidayViews(view.lang(), view.today(), timed));
+            case "group", "set", "unset":
+                if (!GROUPS.contains(id) && !id.equals("personal")) throw new IllegalArgumentException();
+                if (!parts[3].matches("[0-9]{1,4}")) throw new IllegalArgumentException();
+                if (!action.equals("group")) {
+                    boolean valid = id.equals("personal") ? settings.personal().containsKey(parts[4])
+                            : RULES.stream().anyMatch(r -> r.id().equals(parts[4]) && r.belongsTo(id));
+                    if (!valid) throw new IllegalArgumentException();
+                    select(settings.enabled(), parts[4], action.equals("set"));
+                    save(user, settings);
+                }
+                return view.group(id, Integer.parseInt(parts[3]));
             case "types": return view.types();
             case "new":
                 if (!TYPES.contains(id)) throw new IllegalArgumentException();
@@ -111,16 +142,22 @@ public class HolidayHandler implements StatefulCommandHandler {
             case "cat":
                 if (!isCategory(id)) throw new IllegalArgumentException();
                 return view.category(id, Integer.parseInt(parts[3]));
-            case "all", "none":
-                if (!GROUPS.contains(id)) throw new IllegalArgumentException();
-                for (Rule rule : RULES) {
-                    if (rule.belongsTo(id)) select(settings.enabled(), rule.id(), action.equals("all"));
+            case "all", "none", "enable", "disable":
+                boolean quick = action.equals("enable") || action.equals("disable");
+                boolean enable = action.equals("all") || action.equals("enable");
+                if (id.equals("personal") && quick) {
+                    settings.personal().keySet().forEach(key -> select(settings.enabled(), key, enable));
+                } else {
+                    if (!GROUPS.contains(id)) throw new IllegalArgumentException();
+                    for (Rule rule : RULES) {
+                        if (rule.belongsTo(id)) select(settings.enabled(), rule.id(), enable);
+                    }
                 }
                 save(user, settings);
-                return view.category(id, 0);
+                return quick ? view.group(id, 0) : view.category(id, 0);
             case "lead", "drop", "alerts":
                 if (!action.equals("alerts")) {
-                    if (!Set.of("0", "1", "7").contains(id)) throw new IllegalArgumentException();
+                    if (!HolidaySettings.INTERVALS.contains(Integer.valueOf(id))) throw new IllegalArgumentException();
                     if (action.equals("drop") && settings.leads().size() == 1) return alerts(user, view);
                     select(settings.leads(), Integer.parseInt(id), action.equals("lead"));
                     save(user, settings);
@@ -184,8 +221,12 @@ public class HolidayHandler implements StatefulCommandHandler {
         return String.join(":", parts[3], parts[4], parts[5], parts[6]);
     }
 
+    private CallbackResult manage(long user, HolidayViews view, String back) {
+        return view.manage(preferences.getNotifyHour(user), preferences.getTimezone(user), back);
+    }
+
     private CallbackResult alerts(long user, HolidayViews view) {
-        return view.alerts("%02d:00".formatted(preferences.getNotifyHour(user)), preferences.getTimezone(user));
+        return view.alerts("%02d:00".formatted(view.settings().effectiveHour(preferences.getNotifyHour(user))), preferences.getTimezone(user));
     }
 
     private static <T> void select(Set<T> values, T item, boolean enabled) {

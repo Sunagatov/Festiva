@@ -109,14 +109,15 @@ class HolidayFlowTest extends MessagesTestSupport {
         assertThat(preferences.holidaySubscribers()).isEmpty();
         tap("all:main");
         tap("all:work");
-        assertThat(preferences.holidays(1).enabled()).hasSize(23);
+        assertThat(preferences.holidays(1).enabled()).hasSize(25);
         tap("none:main");
         tap("none:work");
         tap("new:custom");
         assertThat(message("31.02 <Example>")).contains("/cancel");
         assertThat(message("14.05.2018 <Example>")).contains("&lt;Example&gt;").doesNotContain("<Example>");
         String id = preferences.holidays(1).personal().keySet().iterator().next();
-        assertThat(preferences.holidaySubscribers()).isEmpty();
+        assertThat(preferences.holidaySubscribers()).containsExactly(1L);
+        tap("off:" + id);
         assertThat(tap("home").markup.getKeyboard().stream().flatMap(List::stream)
                 .filter(b -> "H:cat:personal:0".equals(b.getCallbackData())).findFirst().orElseThrow().getText())
                 .endsWith(" · 0");
@@ -291,6 +292,9 @@ class HolidayFlowTest extends MessagesTestSupport {
     @Test void isolatedRestorePreservesEnabledDatesAndReplayBarrier() throws Exception {
         tap("new:custom");
         message("08.03 Saved event");
+        tap("hour:16");
+        tap("lead:14");
+        tap("pause");
         var id = preferences.holidays(1).personal().keySet().iterator().next();
         tap("on:" + id);
         var journal = new ReminderJournal(mongo);
@@ -304,7 +308,11 @@ class HolidayFlowTest extends MessagesTestSupport {
         assertThat(db.execInContainer("mongorestore", "--archive=/tmp/holiday.archive", "--nsFrom=holiday_flow.*",
                 "--nsTo=restored_holidays.*", "--drop").getExitCode()).isZero();
         var restored = new MongoTemplate(client, "restored_holidays");
-        var event = restored.findById(1L, UserPreference.class).getHolidays().upcoming(today, Lang.EN).events().getFirst();
+        var settings = restored.findById(1L, UserPreference.class).getHolidays();
+        assertThat(settings.isPaused()).isTrue();
+        assertThat(settings.hour()).isEqualTo(16);
+        assertThat(settings.leads()).containsExactlyInAnyOrder(1, 14);
+        var event = settings.upcoming(today, Lang.EN).events().getFirst();
         assertThat(event.title()).contains("Saved event");
         assertThat(event.date()).isEqualTo(today.plusDays(1));
         var recovered = new ReminderJournal(restored);
@@ -337,5 +345,140 @@ class HolidayFlowTest extends MessagesTestSupport {
                 .contains("UP:30:other:2");
         handler.handle("H:on:teacher:H:delete:teacher", 1L, Lang.EN);
         assertThat(preferences.holidays(1).enabled()).doesNotContain("teacher");
+    }
+
+    @ParameterizedTest @EnumSource(Lang.class)
+    void quickSetupIsOptionalPrivateAndCanBeAppliedOnlyOnce(Lang lang) {
+        String token = preferences.beginHolidaySetup(1);
+        assertThat(token).isNotNull();
+        assertThat(preferences.beginHolidaySetup(1)).isNull();
+        preferences.setLanguage(1, lang);
+        var draft = com.festiva.holiday.HolidaySetup.first(token, lang);
+        var buttons = draft.markup.getKeyboard();
+        assertThat(buttons.getFirst().getFirst().getText()).startsWith("✅");
+        var apply = buttons.get(buttons.size() - 2).getFirst().getCallbackData();
+        assertThat(handler.handle(apply, 2, lang).markup).isNull();
+        assertThat(preferences.holidaySubscribers()).isEmpty();
+        tap(apply.substring(2));
+        assertThat(preferences.holidays(1).enabled()).containsExactlyInAnyOrder("newyear","valentine","women","friendship","eve");
+        assertThat(preferences.holidays(1).leads()).containsExactlyInAnyOrder(0,1);
+        tap("disable:international");
+        assertThat(handler.handle(apply, 1, lang).markup).isNull();
+        assertThat(preferences.holidays(1).enabled()).isEmpty();
+        String skip = preferences.beginHolidaySetup(2);
+        handler.handle("H:apply:" + skip + ":0", 2, lang);
+        assertThat(preferences.holidays(2).enabled()).isEmpty();
+        assertThat(preferences.beginHolidaySetup(2)).isNull();
+    }
+
+    @Test void existingUsersKeepSelectionsAndOldDocumentsFollowTheirBirthdayHour() {
+        preferences.setNotifyHour(1, 15);
+        assertThat(preferences.beginHolidaySetup(1)).isNull();
+        var legacy = new Friend("Fixture", 2000, 1, 1);
+        legacy.setTelegramUserId(2);
+        mongo.insert(legacy);
+        assertThat(preferences.beginHolidaySetup(2)).isNull();
+        tap("on:teacher");
+        mongo.getCollection("user_preferences").updateOne(new org.bson.Document("_id", 1L),
+                new org.bson.Document("$unset", new org.bson.Document("holidays.paused", "")
+                        .append("holidays.hour", "").append("holidays.setupId", "")));
+        var previous = preferences.holidays(1);
+        assertThat(previous.isPaused()).isFalse();
+        assertThat(previous.effectiveHour(preferences.getNotifyHour(1))).isEqualTo(15);
+        assertThat(previous.enabled()).containsExactly("teacher");
+    }
+
+    @ParameterizedTest @EnumSource(Lang.class)
+    void oneTapGroupChangesKeepThePageAndShareAStableHolidayId(Lang lang) {
+        preferences.setLanguage(1, lang);
+        assertThat(tap("manage").text).contains("09:00", "59");
+        var group = tap("group:main:1");
+        var toggle = group.markup.getKeyboard().getFirst().getFirst().getCallbackData();
+        assertThat(toggle).startsWith("H:set:main:1:");
+        var changed = tap(toggle.substring(2));
+        assertThat(changed.markup.getKeyboard().getFirst().getFirst().getCallbackData())
+                .isEqualTo(toggle.replace(":set:", ":unset:"));
+        tap(toggle.substring(2));
+        assertThat(preferences.holidays(1).enabled()).hasSize(1);
+        tap("enable:main");
+        tap("enable:orthodox");
+        assertThat(preferences.holidays(1).enabled()).containsOnlyOnce("christmas");
+        tap("disable:orthodox");
+        assertThat(preferences.holidays(1).enabled()).doesNotContain("christmas").contains("teacher");
+        assertThat(handler.handle("H:set:british:0:teacher", 1L, lang).markup).isNull();
+        assertThat(handler.handle("H:hour:24", 1L, lang).markup).isNull();
+        tap("enable:british");
+        tap("enable:catholic");
+        assertThat(preferences.holidays(1).enabled()).containsOnlyOnce("decchristmas", "westereaster");
+        tap("group:british:1");
+        tap("settings");
+        tap("hours");
+    }
+
+    @Test void pauseAndCustomHolidayHourNeverChangeBirthdayDelivery() {
+        var birthday = new Friend("Birthday", 2000, 12, 31);
+        birthday.setId("sample");
+        when(friends.getAllUserIds()).thenReturn(List.of(1L));
+        when(friends.getFriendsByUserIds(List.of(1L))).thenReturn(Map.of(1L, List.of(birthday)));
+        when(sender.send(anyLong(), anyString(), any())).thenReturn(true);
+        tap("on:newyear");
+        tap("hour:13");
+        tap("lead:3");
+        tap("lead:14");
+        tap("pause");
+        tick("2026-12-31T09:00Z");
+        tick("2026-12-31T13:00Z");
+        verify(sender).send(eq(1L), contains("Birthday"), any());
+        verifyNoMoreInteractions(sender);
+        assertThat(preferences.holidays(1).enabled()).containsExactly("newyear");
+        assertThat(preferences.holidays(1).leads()).containsExactlyInAnyOrder(1,3,14);
+        tap("resume");
+        tick("2026-12-31T13:00Z");
+        verify(sender).send(eq(1L), contains("New Year"), isNull());
+        verifyNoMoreInteractions(sender);
+        assertThat(preferences.getNotifyHour(1)).isEqualTo(9);
+        tap("hour:default");
+        assertThat(preferences.holidays(1).hour()).isNull();
+    }
+
+    @ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void oneMessageForSameDayRetainsIndividualReceiptsAndDoesNotReplay(boolean accepted) {
+        tap("on:newyear");
+        tap("new:custom");
+        message("01.01 A <B>");
+        var id = preferences.holidays(1).personal().keySet().iterator().next();
+        when(sender.send(anyLong(), anyString(), any())).thenReturn(accepted);
+        tick("2026-12-31T09:00Z");
+        tick("2026-12-31T09:00Z");
+        var body = ArgumentCaptor.forClass(String.class);
+        verify(sender).send(eq(1L), body.capture(), any());
+        assertThat(body.getValue()).contains("A &lt;B&gt;", "New Year");
+        verifyNoMoreInteractions(sender);
+        var journal = new ReminderJournal(mongo);
+        for (var key : List.of(id,"newyear")) {
+            assertThat(journal.state("1:event:" + key + ":2027-01-01:1")).isEqualTo(accepted ? "ACCEPTED" : "UNKNOWN");
+        }
+        for (var row : mongo.getCollection("reminder_scans").find()) {
+            assertThat(row.getInteger("expected")).isEqualTo(2);
+            assertThat(row.getInteger("accepted")).isEqualTo(accepted ? 2 : 0);
+            assertThat(row.getString("state")).isEqualTo(accepted ? "SUCCESS" : "FAILED");
+        }
+    }
+
+    @Test void separateTargetDatesUseSeparateMessagesAndNewLeadsWorkInLocalTime() {
+        preferences.setTimezone(1, "Asia/Kathmandu");
+        tap("hour:10");
+        tap("lead:14");
+        tap("lead:3");
+        tap("on:newyear");
+        tap("new:custom");
+        message("21.12 Test");
+        when(sender.send(anyLong(), anyString(), any())).thenReturn(true);
+        tick("2026-12-18T04:00Z");
+        verifyNoInteractions(sender);
+        tick("2026-12-18T04:15Z");
+        verify(sender).send(eq(1L), contains("In two weeks"), isNull());
+        verify(sender).send(eq(1L), contains("In three days"), isNull());
+        verifyNoMoreInteractions(sender);
     }
 }
