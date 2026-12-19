@@ -1,5 +1,7 @@
 package com.festiva.bot;
 
+import com.festiva.command.Navigation;
+import com.festiva.holiday.UpcomingEventsHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.command.handler.BirthdayFilterHandler;
 import com.festiva.command.handler.BirthdayPeriodListService;
@@ -49,6 +51,7 @@ public class CallbackQueryHandler {
 
     public static final String ACTION_ABOUT = "ACTION_ABOUT";
 
+    private final UpcomingEventsHandler events;
     private final HolidayHandler holidays;
     private final FriendCardHandler cards;
     private final AddFriendCommandHandler add;
@@ -106,6 +109,11 @@ public class CallbackQueryHandler {
     }
 
     private CallbackResult dispatch(String data, long chatId, long userId, Lang lang) {
+        if (data.startsWith("UP:")) {
+            if (chatId != userId) return null;
+            if (UpcomingEventsHandler.isPage(data)) userStateService.clearState(userId);
+            return events.browse(data, userId, lang);
+        }
         if (data.startsWith("H:")) return chatId == userId ? holidays.handle(data, userId, lang) : null;
         CallbackResult r;
         if (data.startsWith("FD:" + BirthdayView.PREFIX)) return birthdayFilters.browse(data, userId, lang);
@@ -171,6 +179,18 @@ public class CallbackQueryHandler {
         }
 
         switch (data) {
+            case "NAV:birthday" -> {
+                var prompt = handleActionAdd(userId, lang);
+                return new CallbackResult(prompt.text, Navigation.backMarkup(lang, "NAV:add"));
+            }
+            case "NAV:hour" -> {
+                return new CallbackResult(Messages.get(lang, "nav_hour"),
+                        SettingsCommandHandler.hours(notifyHourOf(userId), lang));
+            }
+            case "NAV:zone" -> {
+                return new CallbackResult(Messages.get(lang, Messages.SETTINGS_TZ_HEADER),
+                        SettingsCommandHandler.zones(timezoneOf(userId), lang, null));
+            }
             case FriendAction.ACTION_ADD -> {
                 return handleActionAdd(userId, lang);
             }
@@ -186,7 +206,7 @@ public class CallbackQueryHandler {
             }
             case BulkAddCommandHandler.CALLBACK_ICS -> {
                 userStateService.setState(userId, BotState.WAITING_FOR_ICS_FILE);
-                return new CallbackResult(Messages.get(lang, Messages.ICS_PROMPT), MessageBuilder.backToMoreMarkup(lang));
+                return new CallbackResult(Messages.get(lang, Messages.ICS_PROMPT), Navigation.backMarkup(lang, "NAV:add"));
             }
             case AccountDeletionAction.CONFIRM_DELETE -> {
                 return handleConfirmDeleteAccount(userId, lang);
@@ -221,8 +241,7 @@ public class CallbackQueryHandler {
             }
             userPreferenceService.setNotifyHour(userId, hour);
             return new CallbackResult(Messages.get(lang, Messages.SETTINGS_HOUR_SET, hour),
-                    SettingsCommandHandler.combined(hour, timezoneOf(userId), lang,
-                            SettingsCommandHandler.regionForTimezone(timezoneOf(userId))));
+                    SettingsCommandHandler.menu(lang));
         } catch (NumberFormatException e) {
             log.atDebug()
                     .setMessage("callback_settings_hour_parse_failed")
@@ -241,8 +260,7 @@ public class CallbackQueryHandler {
         }
         return new CallbackResult(Messages.get(lang, Messages.SETTINGS_HEADER) + "\n\n" +
                 Messages.get(lang, Messages.SETTINGS_TZ_HEADER),
-                SettingsCommandHandler.combined(notifyHourOf(userId),
-                        timezoneOf(userId), lang, region));
+                SettingsCommandHandler.zones(timezoneOf(userId), lang, region));
     }
 
     private CallbackResult handleSettingsTz(String data, long userId, Lang lang) {
@@ -258,8 +276,7 @@ public class CallbackQueryHandler {
         }
         userPreferenceService.setTimezone(userId, tz);
         return new CallbackResult(Messages.get(lang, Messages.SETTINGS_TZ_SET, tz),
-                SettingsCommandHandler.combined(notifyHourOf(userId), tz, lang,
-                        SettingsCommandHandler.regionForTimezone(tz)));
+                SettingsCommandHandler.menu(lang));
     }
 
     // ── Upcoming ─────────────────────────────────────────────────────────────

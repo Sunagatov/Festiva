@@ -63,7 +63,7 @@ class BirthdaysCommandHandlerTest extends MessagesTestSupport {
                 handler.handle(update()).getReplyMarkup();
         assertThat(keyboard.getKeyboard()).hasSize(5);
         assertThat(keyboard.getKeyboard().getLast().getFirst().getCallbackData())
-                .isEqualTo(com.festiva.command.handler.MoreCommandHandler.CALLBACK_BACK);
+                .isEqualTo("NAV:events");
     }
 
     @Test

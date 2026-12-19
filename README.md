@@ -34,15 +34,25 @@ You can use the hosted bot without building anything. The [quick start](#-quick-
 
 ---
 
+## Telegram keyboard
+
+Send `/menu` to refresh the keyboard after an update or language change.
+**Add** offers a birthday, a personal date, multiple friends or a file import.
+**Events** groups monthly birthday browsing, holidays, personal dates, milestones and missed birthdays.
+**Friends** opens five cards per page with search, filters and sorting.
+**Upcoming** combines birthdays and enabled dates using your local day. Choose today, 7 days or 30 days, then filter by type.
+**Settings** contains reminder intervals, time, time zone, language and data controls.
+**More** opens statistics, help, bot information and support.
+
 ## 🎉 Holidays and personal dates
 
-Open `/holidays` or **More → Holidays** (**Ещё → Праздники**). All subscriptions start off.
+Open `/holidays` or **Events → Holidays** (**Праздники → Календарные праздники**). All subscriptions start off.
 
 1. Choose Russian holidays, family and friends, professional holidays, Orthodox and traditional holidays, or Muslim holidays. Enable one date or a whole category. Teachers’ Day has one shared switch in both lists.
 2. Under **Add an event**, choose a type and send a date, for example `14.05.2018 Alex` or `14.05`. Custom events need a name. Switch on reminders in the event details. The year sets the first occurrence and anniversary count. Events repeat annually, with 29 February observed on 28 February in other years.
 3. **Select people** links saved birthday cards. Relevant relationships appear first. You decide whom to include. Festiva sends reminders only to you. A contact’s chat button opens Telegram for you to write your own message.
 4. **Reminders** lets you select a week before, the previous day (default), the day itself, or a combination. Holidays use the local hour and time zone from `/settings`. Birthday intervals stay independent.
-5. **Upcoming** shows enabled events in date order. Use **My events** to edit or delete personal dates.
+5. **Upcoming** shows enabled events in date order. Use **Personal dates** to edit or delete personal dates.
 
 The catalogue includes unofficial observances. Orthodox dates follow the Julian Easter calculation. Dates marked ≈ use the JDK’s Umm al-Qura calendar and may differ from local announcements. No external calendar connection is required.
 
@@ -168,9 +178,9 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 | 🎯 Command | 📝 Description |
 |---|---|
 | `/start` | Welcome message and command overview |
-| `/menu` | Show the command menu |
+| `/menu` | Refresh the Telegram keyboard |
 | `/help` | Alias for `/menu` |
-| [`/more`](src/main/java/com/festiva/command/handler/MoreCommandHandler.java) | Open shortcuts for browsing, statistics, import, export and settings |
+| [`/more`](src/main/java/com/festiva/command/handler/MoreCommandHandler.java) | Statistics, help, bot information and support |
 | `/about` | About Festiva |
 | `/supportproject` | Support Festiva through Buy Me a Coffee |
 | `/add` | Add a friend with their birthdate |
@@ -186,6 +196,7 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 | `/missed` | Birthdays from the previous 60 days |
 | `/jubilee` | Upcoming milestone birthdays (multiples of 5) |
 | `/search` | Search friends by name |
+| `/upcoming` | Birthdays and enabled events in chronological order |
 | `/holidays` | Choose holidays, add personal dates and link people to reminders |
 | `/stats` | Birthday statistics by relationship, month, age and zodiac sign |
 | `/export` | Download friends list as CSV |

@@ -52,7 +52,7 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.SEARCH_PROMPT));
         var markup = (org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup) result.getReplyMarkup();
         assertThat(markup.getKeyboard().getFirst().getFirst().getCallbackData())
-                .isEqualTo(com.festiva.command.handler.MoreCommandHandler.CALLBACK_BACK);
+                .isEqualTo("NAV:list");
     }
 
     @Test

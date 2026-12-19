@@ -45,7 +45,7 @@ class SettingsCommandHandlerTest extends MessagesTestSupport {
         assertThat(handler.handle(update()).getText())
                 .contains(Messages.get(Lang.EN, Messages.SETTINGS_HEADER));
         assertThat(handler.handle(update()).getText())
-                .contains(Messages.get(Lang.EN, Messages.SETTINGS_TZ_HEADER));
+                .contains("09:00", "UTC");
     }
 
     @Test
@@ -102,9 +102,9 @@ class SettingsCommandHandlerTest extends MessagesTestSupport {
     }
 
     @Test
-    @DisplayName("combined with expanded region → includes only that region's timezones")
-    void combined_expandedRegionShowsFilteredTimezones() {
-        InlineKeyboardMarkup markup = SettingsCommandHandler.combined(9, "UTC", Lang.EN, SettingsCommandHandler.REGION_UTC);
+    @DisplayName("zones with expanded region → includes only that region's timezones")
+    void zones_expandedRegionShowsFilteredTimezones() {
+        InlineKeyboardMarkup markup = SettingsCommandHandler.zones("UTC", Lang.EN, SettingsCommandHandler.REGION_UTC);
         var callbacks = markup.getKeyboard().stream()
                 .flatMap(Collection::stream)
                 .map(InlineKeyboardButton::getCallbackData)

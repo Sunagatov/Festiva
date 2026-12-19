@@ -99,7 +99,7 @@ class HolidayFlowTest extends MessagesTestSupport {
     @ParameterizedTest @EnumSource(Lang.class)
     void optInCategoriesAndAnnualEventLifecycle(Lang lang) {
         preferences.setLanguage(1, lang);
-        assertThat(message("/holidays")).contains(lang == Lang.RU ? "Праздники" : "Holidays");
+        assertThat(message("/holidays")).contains(lang == Lang.RU ? "Календарные праздники" : "Holidays");
         tap("cat:main:1");
         tap("cat:islam:0");
         tap("types");

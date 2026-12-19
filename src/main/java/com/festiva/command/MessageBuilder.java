@@ -237,7 +237,7 @@ public final class MessageBuilder {
                                         .callbackData(MoreCommandHandler.CALLBACK_BROWSE)
                                         .build()
                         ),
-                        backToMoreRow(lang)
+                        Navigation.back(lang, "NAV:events")
                 ))
                 .build();
     }
@@ -267,11 +267,13 @@ public final class MessageBuilder {
     }
 
     public static InlineKeyboardMarkup withBackToMore(Lang lang, InlineKeyboardMarkup markup) {
+        return withBack(lang, markup, MoreCommandHandler.CALLBACK_BACK);
+    }
+
+    public static InlineKeyboardMarkup withBack(Lang lang, InlineKeyboardMarkup markup, String target) {
         List<InlineKeyboardRow> rows = new ArrayList<>();
-        if (markup != null) {
-            rows.addAll(markup.getKeyboard());
-        }
-        rows.add(backToMoreRow(lang));
+        if (markup != null) rows.addAll(markup.getKeyboard());
+        rows.add(Navigation.back(lang, target));
         return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
 
@@ -305,7 +307,10 @@ public final class MessageBuilder {
 
     // EN labels → command
     private static final Map<String, String> LABEL_TO_COMMAND_EN = Map.ofEntries(
-            Map.entry("➕ Add", "/add"),
+            Map.entry("➕ Add", "NAV:add"),
+            Map.entry("🎉 Events", "NAV:events"),
+            Map.entry("⚙️ Settings", "/settings"),
+            Map.entry("☰ More", "/more"),
             Map.entry("🎂 Today", "/today"),
             Map.entry("📅 This month", "/thismonth"),
             Map.entry("👥 Friends", "/list"),
@@ -313,7 +318,7 @@ public final class MessageBuilder {
             Map.entry("\uD83D\uDDD1 Remove", "/remove"),
             Map.entry("\uD83D\uDCCB List", "/list"),
             Map.entry("\uD83C\uDF82 Birthdays", "/birthdays"),
-            Map.entry("\uD83D\uDD14 Upcoming", "/upcomingbirthdays"),
+            Map.entry("\uD83D\uDD14 Upcoming", "/upcoming"),
             Map.entry("\uD83C\uDF89 Today", "/today"),
             Map.entry("\uD83C\uDFC6 Jubilee", "/jubilee"),
             Map.entry("\uD83D\uDCDD Edit", "/edit"),
@@ -327,7 +332,10 @@ public final class MessageBuilder {
 
     // RU labels → command
     private static final Map<String, String> LABEL_TO_COMMAND_RU = Map.ofEntries(
-            Map.entry("➕ Добавить", "/add"),
+            Map.entry("➕ Добавить", "NAV:add"),
+            Map.entry("🎉 Праздники", "NAV:events"),
+            Map.entry("⚙️ Настройки", "/settings"),
+            Map.entry("☰ Ещё", "/more"),
             Map.entry("🎂 Сегодня", "/today"),
             Map.entry("📅 Этот месяц", "/thismonth"),
             Map.entry("👥 Друзья", "/list"),
@@ -335,7 +343,7 @@ public final class MessageBuilder {
             Map.entry("\uD83D\uDDD1 Удалить", "/remove"),
             Map.entry("\uD83D\uDCCB Список", "/list"),
             Map.entry("\uD83C\uDF82 Дни рождения", "/birthdays"),
-            Map.entry("\uD83D\uDD14 Ближайшие", "/upcomingbirthdays"),
+            Map.entry("\uD83D\uDD14 Ближайшие", "/upcoming"),
             Map.entry("\uD83C\uDF89 Сегодня", "/today"),
             Map.entry("\uD83C\uDFC6 Юбилеи", "/jubilee"),
             Map.entry("\uD83D\uDCDD Изменить", "/edit"),
@@ -361,13 +369,13 @@ public final class MessageBuilder {
                 .keyboard(List.of(
                         new KeyboardRow(List.of(
                                 new KeyboardButton(ru ? "➕ Добавить" : "➕ Add"),
-                                new KeyboardButton(ru ? "🎂 Сегодня" : "🎂 Today"))),
-                        new KeyboardRow(List.of(
-                                new KeyboardButton(ru ? "📅 Этот месяц" : "📅 This month"),
-                                new KeyboardButton(ru ? "🔔 Ближайшие" : "🔔 Upcoming"))),
+                                new KeyboardButton(ru ? "🎉 Праздники" : "🎉 Events"))),
                         new KeyboardRow(List.of(
                                 new KeyboardButton(ru ? "👥 Друзья" : "👥 Friends"),
-                                new KeyboardButton(ru ? "⚙️ Ещё" : "⚙️ More")))
+                                new KeyboardButton(ru ? "🔔 Ближайшие" : "🔔 Upcoming"))),
+                        new KeyboardRow(List.of(
+                                new KeyboardButton(ru ? "⚙️ Настройки" : "⚙️ Settings"),
+                                new KeyboardButton(ru ? "☰ Ещё" : "☰ More")))
                 ))
                 .resizeKeyboard(true)
                 .isPersistent(true)

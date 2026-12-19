@@ -1,5 +1,6 @@
 package com.festiva.friend.handler;
 
+import com.festiva.holiday.UpcomingEventsHandler;
 import com.festiva.bot.CallbackResult;
 import com.festiva.command.MessageBuilder;
 import com.festiva.command.handler.BirthdayView;
@@ -40,6 +41,7 @@ public class FriendCardHandler {
 
     // Only allow navigation as a return address, never an arbitrary callback or a write.
     private boolean validOrigin(String origin) {
+        if (UpcomingEventsHandler.isPage(origin)) return true;
         if (origin.matches("(SEARCH|TODAY)_PAGE_[0-9]{1,2}|BD_[0-9]{1,7}")) return true;
         return origin.startsWith("BV:") && origin.length() <= 25
                 && BirthdayView.parse(origin.split(":", -1)).data().equals(origin);
@@ -138,7 +140,7 @@ public class FriendCardHandler {
     private CallbackResult intervals(long user, Friend f, Lang lang, String action, String suffix) {
         boolean global = f == null;
         Integer individual = global ? null : f.getReminderMask();
-        String back = global ? "MORE_SETTINGS" : "FC:open" + suffix;
+        String back = global ? "NAV:alerts" : "FC:open" + suffix;
         if (action.startsWith("s") || action.equals("reset")) {
             Integer mask = action.equals("reset") ? null : ReminderInterval.checked(Integer.parseInt(action.substring(1)));
             if (global) prefs.setReminderMask(user, mask);

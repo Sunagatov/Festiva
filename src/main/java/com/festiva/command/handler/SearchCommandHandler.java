@@ -1,5 +1,6 @@
 package com.festiva.command.handler;
 
+import com.festiva.command.Navigation;
 import com.festiva.command.MessageBuilder;
 import com.festiva.command.StatefulCommandHandler;
 import com.festiva.friend.api.FriendService;
@@ -50,7 +51,7 @@ public class SearchCommandHandler implements StatefulCommandHandler {
         long userId = update.getMessage().getFrom().getId();
         userStateService.setState(userId, BotState.WAITING_FOR_SEARCH);
         Lang lang = userPreferenceService.getLanguage(userId);
-        return MessageBuilder.html(chatId, Messages.get(lang, Messages.SEARCH_PROMPT), MessageBuilder.backToMoreMarkup(lang));
+        return MessageBuilder.html(chatId, Messages.get(lang, Messages.SEARCH_PROMPT), Navigation.backMarkup(lang, "NAV:list"));
     }
 
     @Override
@@ -62,16 +63,16 @@ public class SearchCommandHandler implements StatefulCommandHandler {
         String query = rawQuery.toLowerCase(Locale.ROOT);
 
         if (query.isBlank()) {
-            return MessageBuilder.html(chatId, Messages.get(lang, Messages.SEARCH_PROMPT), MessageBuilder.backToMoreMarkup(lang));
+            return MessageBuilder.html(chatId, Messages.get(lang, Messages.SEARCH_PROMPT), Navigation.backMarkup(lang, "NAV:list"));
         }
         if (rawQuery.length() > 100) {
-            return MessageBuilder.html(chatId, Messages.get(lang, Messages.SEARCH_TOO_LONG), MessageBuilder.backToMoreMarkup(lang));
+            return MessageBuilder.html(chatId, Messages.get(lang, Messages.SEARCH_TOO_LONG), Navigation.backMarkup(lang, "NAV:list"));
         }
         List<Friend> matches = findMatches(userId, query);
 
         if (matches.isEmpty()) {
             userStateService.setState(userId, BotState.WAITING_FOR_SEARCH);
-            return MessageBuilder.html(chatId, Messages.get(lang, Messages.SEARCH_NONE, HtmlEscaper.escape(rawQuery)), MessageBuilder.backToMoreMarkup(lang));
+            return MessageBuilder.html(chatId, Messages.get(lang, Messages.SEARCH_NONE, HtmlEscaper.escape(rawQuery)), Navigation.backMarkup(lang, "NAV:list"));
         }
 
         userStateService.clearState(userId);
@@ -91,7 +92,7 @@ public class SearchCommandHandler implements StatefulCommandHandler {
         List<Friend> matches = findMatches(userId, rawQuery.toLowerCase(Locale.ROOT));
         if (matches.isEmpty()) {
             return new View(Messages.get(lang, Messages.SEARCH_NONE, HtmlEscaper.escape(rawQuery)),
-                    MessageBuilder.backToMoreMarkup(lang));
+                    Navigation.backMarkup(lang, "NAV:list"));
         }
 
         LocalDate today = userDateService.todayFor(userId);

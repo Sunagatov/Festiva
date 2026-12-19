@@ -80,7 +80,7 @@ class BulkAddCommandHandlerTest extends MessagesTestSupport {
         assertThat(result.getText()).contains("/cancel");
         var markup = (org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup) result.getReplyMarkup();
         assertThat(markup.getKeyboard().getFirst().getFirst().getCallbackData())
-                .isEqualTo(com.festiva.command.handler.MoreCommandHandler.CALLBACK_BACK);
+                .isEqualTo("NAV:add");
     }
 
     @Test

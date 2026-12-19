@@ -1,5 +1,6 @@
 package com.festiva.command.handler;
 
+import com.festiva.command.Navigation;
 import com.festiva.command.MessageBuilder;
 import com.festiva.abuse.BotAbuseGuard;
 import com.festiva.importing.ImportFileReader;
@@ -106,7 +107,7 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
 
     public SendMessage promptPaste(long chatId, long userId, Lang lang) {
         userStateService.setState(userId, BotState.WAITING_FOR_BULK_ADD);
-        return MessageBuilder.html(chatId, Messages.get(lang, Messages.BULK_ADD_PROMPT), MessageBuilder.backToMoreMarkup(lang));
+        return MessageBuilder.html(chatId, Messages.get(lang, Messages.BULK_ADD_PROMPT), Navigation.backMarkup(lang, "NAV:add"));
     }
 
     @Override

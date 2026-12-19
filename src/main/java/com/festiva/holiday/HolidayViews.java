@@ -1,5 +1,6 @@
 package com.festiva.holiday;
 
+import com.festiva.command.Navigation;
 import com.festiva.bot.CallbackResult;
 import com.festiva.command.MessageBuilder;
 import com.festiva.friend.entity.Friend;
@@ -40,7 +41,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         rows.add(row(label("personal") + " · " + settings.personal().size(), "cat:personal:0"));
         rows.add(row(label("add"), "types"));
         rows.add(new InlineKeyboardRow(button(label("soon"), "H:cat:soon:0"), button(label("alerts"), "H:alerts")));
-        rows.add(MessageBuilder.backToMoreRow(lang));
+        rows.add(Navigation.back(lang, "NAV:events"));
         return view("<b>" + label("header") + "</b>\n\n" + label("intro"), rows);
     }
 
@@ -72,7 +73,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
                     + "  " + e.title(), "view:" + e.id()));
         }
         navigation(rows, page, events.size(), "cat:" + group + ":");
-        rows.add(back("home"));
+        rows.add(group.equals("personal") ? Navigation.back(lang, "NAV:events") : back("home"));
         return view(text, rows);
     }
 
@@ -86,7 +87,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
     CallbackResult types() {
         var rows = new ArrayList<InlineKeyboardRow>();
         for (String type : TYPES) rows.add(row(label(type), "new:" + type));
-        rows.add(back("cat:personal:0"));
+        rows.add(Navigation.back(lang, "NAV:add"));
         return view(label("choose"), rows);
     }
 
@@ -108,12 +109,16 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
             boolean on = settings.leads().contains(lead);
             rows.add(row(check(on) + label("lead_" + lead), (on ? "drop:" : "lead:") + lead));
         }
-        rows.add(back("home"));
+        rows.add(Navigation.back(lang, "NAV:alerts"));
         return view("<b>" + label("alerts") + "</b>\n" + hour + " · " + escape(zone)
                 + "\n" + label("timing"), rows);
     }
 
     CallbackResult detail(Event e, List<Friend> friends, boolean confirm) {
+        return detail(e, friends, confirm, null);
+    }
+
+    CallbackResult detail(Event e, List<Friend> friends, boolean confirm, String origin) {
         String title = "<b>" + escape(e.title()) + "</b>\n" + e.dateLabel(lang);
         if (confirm) return view(title + "\n\n" + label("confirm"),
                 List.of(row(label("remove"), "delete:" + e.id()), back("view:" + e.id())));
@@ -131,7 +136,8 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         if (e.group().equals("islam")) title += "\n" + label("estimate");
         if (enabled) title += "\n" + settings.leads().stream().sorted(Comparator.reverseOrder())
                 .map(day -> label("lead_" + day)).collect(java.util.stream.Collectors.joining(" · "));
-        rows.add(back("cat:" + e.group() + ":" + inGroup(e.group()).indexOf(e) / PAGE));
+        rows.add(origin == null ? back("cat:" + e.group() + ":" + inGroup(e.group()).indexOf(e) / PAGE)
+                : Navigation.back(lang, origin));
         rows.add(row(label("header"), "home"));
         return view(title + names(linked), rows);
     }
