@@ -135,8 +135,8 @@ class FriendCommandTest extends IntegrationTestBase {
         String friendId = friendService.getFriends(3L).getFirst().getId();
 
         commandRouter.route(update(3L, "/remove"));
-        callbackQueryHandler.handle(callback(3L, "REMOVE_" + friendId));
-        callbackQueryHandler.handle(callback(3L, "CONFIRM_REMOVE_" + friendId));
+        var prompt = click(3L, "REMOVE_" + friendId);
+        click(3L, action(prompt.getReplyMarkup(), "CONFIRM_REMOVE_"));
 
         assertThat(friendService.getFriends(3L)).isEmpty();
     }
@@ -333,7 +333,6 @@ class FriendCommandTest extends IntegrationTestBase {
         click(user, DatePickerKeyboard.DATE_MONTH_PREFIX + "4");
         click(user, DatePickerKeyboard.DATE_DAY_PREFIX + "15");
         click(user, "RELATIONSHIP_FRIEND");
-        friendService.deleteFriend(user, "test");
         var all = friendService.getFriendsSortedByDayMonth(user);
         assertThat(all).hasSize(2);
         var second = all.getLast();
@@ -443,5 +442,46 @@ class FriendCommandTest extends IntegrationTestBase {
         when(cq.getData()).thenReturn(data);
         when(cq.getMessage()).thenReturn(message);
         return cq;
+    }
+
+    @Test
+    void accountDeletionRequiresTheCurrentOwnersSingleUsePrompt() {
+        long user = 880;
+        friendService.addFriend(user, new Friend("Fixture", null, 6, 1));
+        friendService.addFriend(user + 1, new Friend("Other", null, 6, 1));
+        String yes = "CONFIRM_DELETE_ACCOUNT";
+        var old = send(user, "/deleteaccount");
+        String stale = action(old, yes);
+        click(user, action(old, "CANCEL_DELETE_ACCOUNT"));
+        click(user, stale);
+        click(user, yes);
+        String current = action(send(user, "/deleteaccount"), yes);
+        click(user, stale);
+        click(user + 1, current);
+        assertThat(friendService.getFriends(user)).hasSize(1);
+        assertThat(friendService.getFriends(user + 1)).hasSize(1);
+        click(user, current);
+        assertThat(friendService.getFriends(user)).isEmpty();
+        friendService.addFriend(user, new Friend("New", null, 7, 1));
+        click(user, current);
+        assertThat(friendService.getFriends(user)).hasSize(1);
+    }
+
+    @Test
+    void cancelledRemovalCannotDeleteANewSelectionOrInterruptAnotherFlow() {
+        long user = 881;
+        friendService.addFriend(user, new Friend("Fixture", null, 6, 1));
+        String id = friendService.getFriends(user).getFirst().getId();
+        var prompt = click(user, "REMOVE_" + id).getReplyMarkup();
+        String stale = action(prompt, "CONFIRM_REMOVE_");
+        click(user, action(prompt, "CANCEL_REMOVE"));
+        click(user, stale);
+        var current = click(user, "REMOVE_" + id).getReplyMarkup();
+        click(user, stale);
+        assertThat(friendService.getFriends(user)).hasSize(1);
+        commandRouter.route(update(user, "/search"));
+        click(user, action(current, "CONFIRM_REMOVE_"));
+        assertThat(userStateService.getState(user)).isEqualTo(com.festiva.state.BotState.WAITING_FOR_SEARCH);
+        assertThat(friendService.getFriends(user)).hasSize(1);
     }
 }

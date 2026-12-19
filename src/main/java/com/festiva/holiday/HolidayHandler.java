@@ -8,6 +8,7 @@ import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.BotState;
 import com.festiva.state.UserStateService;
+import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
 import lombok.RequiredArgsConstructor;
 import org.bson.types.ObjectId;
@@ -16,8 +17,6 @@ import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.Update;
 
 import java.time.DateTimeException;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -29,12 +28,13 @@ public class HolidayHandler implements StatefulCommandHandler {
     private final UserPreferenceService preferences;
     private final UserStateService sessions;
     private final FriendService friends;
+    private final UserDateService dates;
 
     @Override public String command() { return "/holidays"; }
     @Override public Set<BotState> handledStates() { return Set.of(BotState.WAITING_FOR_EVENT); }
 
     private HolidayViews views(long user, Lang lang) {
-        return new HolidayViews(lang, LocalDate.now(ZoneId.of(preferences.getTimezone(user))), preferences.holidays(user));
+        return new HolidayViews(lang, dates.todayFor(user), preferences.holidays(user));
     }
 
     @Override public SendMessage handle(Update update) {
@@ -68,24 +68,29 @@ public class HolidayHandler implements StatefulCommandHandler {
         }
         sessions.clearState(user);
         if (!preferences.saveHolidays(user, settings)) return MessageBuilder.html(user, Messages.get(lang, "holiday_stale"));
-        var screen = view.detail(resolve(id, settings, view.today(), lang), friends.getFriends(user), false);
+        var screen = view.detail(resolve(id, settings, view.today(), lang), friends.getFriends(user), null);
         return MessageBuilder.html(user, screen.text, screen.markup);
     }
 
     public CallbackResult handle(String data, long user, Lang lang) {
         try {
             String[] parts = data.split(":", -1);
+            if (parts.length < 2 || !parts[0].equals("H") || data.length() > 64) throw new IllegalArgumentException();
             String action = parts[1];
             int count = switch (action) {
                 case "home", "alerts", "types" -> 2;
-                case "cat", "people", "show" -> 4;
-                case "view" -> parts.length == 7 && UpcomingEventsHandler.isPage(origin(parts)) ? 7 : 3;
+                case "cat", "people", "show", "delete", "keep" -> 4;
+                case "view", "on", "off" -> parts.length == 7 && validOrigin(parts) ? 7 : 3;
                 case "+", "-" -> 5;
                 default -> 3;
             };
-            if (!parts[0].equals("H") || parts.length != count || data.length() > 64) throw new IllegalArgumentException();
+            if (parts.length != count) throw new IllegalArgumentException();
             var view = views(user, lang);
-            if (sessions.getState(user) == BotState.WAITING_FOR_EVENT) sessions.clearState(user);
+            // A stale deletion button must never discard a newer text input.
+            if (!Set.of("new", "edit", "delete", "keep").contains(action)
+                    && sessions.getState(user) == BotState.WAITING_FOR_EVENT) {
+                sessions.clearState(user);
+            }
             return navigate(view, user, action, parts);
         } catch (IllegalArgumentException | IndexOutOfBoundsException | DateTimeException invalid) {
             return new CallbackResult(Messages.get(lang, "holiday_stale"), null);
@@ -104,7 +109,7 @@ public class HolidayHandler implements StatefulCommandHandler {
                 sessions.beginEvent(user, id);
                 return view.input(id, null);
             case "cat":
-                if (!(GROUPS.contains(id) || id.equals("personal") || id.equals("soon"))) throw new IllegalArgumentException();
+                if (!isCategory(id)) throw new IllegalArgumentException();
                 return view.category(id, Integer.parseInt(parts[3]));
             case "all", "none":
                 if (!GROUPS.contains(id)) throw new IllegalArgumentException();
@@ -124,14 +129,17 @@ public class HolidayHandler implements StatefulCommandHandler {
         }
         var e = resolve(id, settings, view.today(), view.lang());
         switch (action) {
-            case "edit", "confirm", "delete" -> {
+            case "edit", "confirm", "delete", "keep" -> {
                 if (!settings.personal().containsKey(id)) throw new IllegalArgumentException();
                 if (action.equals("edit")) {
                     sessions.clearState(user);
                     sessions.beginEvent(user, id);
                     return view.input(settings.personal().get(id).type(), id);
                 }
-                if (action.equals("confirm")) return view.detail(e, java.util.List.of(), true);
+                String target = "H:delete:" + id;
+                if (action.equals("confirm")) return view.confirmRemoval(e, sessions.beginRemoval(user, target));
+                if (!sessions.consumeRemoval(user, target, parts[3])) throw new IllegalArgumentException();
+                if (action.equals("keep")) return view.detail(e, friends.getFriends(user), null);
                 settings.personal().remove(id);
                 settings.enabled().remove(id);
                 settings.contacts().remove(id);
@@ -158,7 +166,18 @@ public class HolidayHandler implements StatefulCommandHandler {
             default -> throw new IllegalArgumentException();
         }
         String origin = parts.length == 7 ? origin(parts) : null;
-        return view.detail(e, friends.getFriends(user), false, origin);
+        return view.detail(e, friends.getFriends(user), origin);
+    }
+
+    private static boolean isCategory(String group) {
+        return GROUPS.contains(group) || group.equals("personal") || group.equals("soon");
+    }
+
+    // Only a read-only screen can be embedded as the Back button.
+    private static boolean validOrigin(String[] parts) {
+        return UpcomingEventsHandler.isPage(origin(parts))
+                || (parts[3].equals("H") && parts[4].equals("cat") && isCategory(parts[5])
+                && parts[6].matches("[0-9]{1,4}"));
     }
 
     private static String origin(String[] parts) {

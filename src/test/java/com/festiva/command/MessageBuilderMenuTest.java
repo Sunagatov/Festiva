@@ -26,4 +26,20 @@ class MessageBuilderMenuTest {
                 .containsEntry("📅 This month", "/thismonth")
                 .containsEntry("📅 Этот месяц", "/thismonth");
     }
+
+    @Test
+    void replyAndInlineKeyboardsUseTheSameLabelsWithTheExpectedDestinations() {
+        for (Lang lang : Lang.values()) {
+            var labels = MessageBuilder.mainMenu(lang).getKeyboard().stream()
+                    .flatMap(java.util.List::stream).map(button -> button.getText()).toList();
+            var inline = Navigation.menu("NAV:home", lang).markup.getKeyboard();
+            assertThat(inline).hasSize(3).allSatisfy(row -> assertThat(row).hasSize(2));
+            assertThat(inline).flatExtracting(row -> row).extracting(button -> button.getText())
+                    .containsExactlyElementsOf(labels);
+            assertThat(inline).flatExtracting(row -> row).extracting(button -> button.getCallbackData())
+                    .containsExactly("NAV:add", "NAV:events", "NAV:list", "UP:30:all:0", "MORE_SETTINGS", "MORE_BACK");
+            assertThat(labels).extracting(label -> MessageBuilder.LABEL_TO_COMMAND.get(label))
+                    .containsExactly("NAV:add", "NAV:events", "/list", "/upcoming", "/settings", "/more");
+        }
+    }
 }

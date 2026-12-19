@@ -8,7 +8,6 @@ import com.festiva.friend.entity.Friend;
 import com.festiva.friend.handler.FriendCards;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
-import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
 import com.festiva.util.HtmlEscaper;
@@ -32,7 +31,6 @@ public class JubileeCommandHandler implements CommandHandler {
     private static final int PAGE_SIZE = 10;
 
     private final FriendService friendService;
-    private final UserStateService userStateService;
     private final UserPreferenceService userPreferenceService;
     private final UserDateService userDateService;
 

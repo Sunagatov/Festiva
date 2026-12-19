@@ -131,7 +131,7 @@ class BulkAddCommandHandlerTest extends MessagesTestSupport {
     void handleState_atCap_capsAndAddsCap() {
         List<Friend> full = new java.util.ArrayList<>();
         for (int i = 0; i < FriendService.FRIEND_CAP; i++) {
-            full.add(new Friend("Person" + i, LocalDate.of(1990, 1, 1)));
+            full.add(new Friend("Person", LocalDate.of(1900 + i, 1, 1)));
         }
         when(friendService.getFriends(1L)).thenReturn(full);
         var result = handler.handleState(update("Alice,15.03.1990"));

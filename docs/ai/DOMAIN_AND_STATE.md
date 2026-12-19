@@ -19,7 +19,7 @@ Important fields:
 
 - name cannot be blank
 - name max length is 100
-- duplicate normalized names are not allowed per user
+- interactive adds allow namesakes with distinct birthdays. Imports deduplicate by normalized name
 - birthdays may be:
   - full date with year
   - month/day only, year unknown
@@ -40,10 +40,11 @@ Do not silently convert unknown-year birthdays into full dates.
 
 ## Persistence-related rules
 
-Friend uniqueness is effectively based on:
-
-- `telegramUserId`
-- normalized friend name
+The unique index covers the owner and stored name key. Interactive adds
+distinguish namesakes by birthday. A matching month and day conflicts if either
+year is unknown or both years match. Use the owner and friend ID for edits and
+deletion. Compare normalized display names for imports, which count every
+existing record toward capacity even when names match.
 
 When changing name-related behavior, preserve:
 - trimming
@@ -71,6 +72,10 @@ whole stale preference snapshot over the other's setting or completion marker.
 `BotState` includes:
 
 - `IDLE`
+- `WAITING_FOR_EVENT`
+- `WAITING_FOR_QUICK_CONFIRM`
+- `WAITING_FOR_NOTE`
+- `WAITING_FOR_USERNAME`
 - `WAITING_FOR_ADD_FRIEND_NAME`
 - `WAITING_FOR_ADD_FRIEND_DATE`
 - `WAITING_FOR_ADD_FRIEND_RELATIONSHIP`
@@ -97,6 +102,11 @@ Be careful with:
 - expiring stale sessions
 - deleting pending ICS import data during state reset
 
+Account, friend and personal-date removal share one outstanding confirmation
+per user. A single-use token binds the buttons to that prompt and target.
+Restarting or replacing the session invalidates the prompt.
+
+ICS confirmation and cancellation require the matching preview ID.
 Pending ICS previews expire one hour after creation, even when continued activity
 keeps the conversational state cached. Confirmation checks the stored creation
 time; MongoDB's asynchronous TTL deletion is storage cleanup, not authorization

@@ -309,20 +309,27 @@ public final class MessageBuilder {
         return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
 
-    // EN labels → command
-    private static final Map<String, String> LABEL_TO_COMMAND_EN = Map.ofEntries(
-            Map.entry("➕ Add", "NAV:add"),
-            Map.entry("🎉 Events", "NAV:events"),
-            Map.entry("⚙️ Settings", "/settings"),
-            Map.entry("☰ More", "/more"),
+    private record MenuAction(String english, String russian, String command, String callback) {
+        String label(Lang lang) {
+            return lang == Lang.RU ? russian : english;
+        }
+    }
+
+    private static final List<List<MenuAction>> MAIN_MENU = List.of(
+            List.of(new MenuAction("➕ Add", "➕ Добавить", "NAV:add", "NAV:add"),
+                    new MenuAction("🎉 Events", "🎉 Праздники", "NAV:events", "NAV:events")),
+            List.of(new MenuAction("👥 Friends", "👥 Друзья", "/list", "NAV:list"),
+                    new MenuAction("🔔 Upcoming", "🔔 Ближайшие", "/upcoming", "UP:30:all:0")),
+            List.of(new MenuAction("⚙️ Settings", "⚙️ Настройки", "/settings", MoreCommandHandler.CALLBACK_SETTINGS),
+                    new MenuAction("☰ More", "☰ Ещё", "/more", MoreCommandHandler.CALLBACK_BACK)));
+
+    // Telegram can keep an older reply keyboard until the next /menu.
+    private static final Map<String, String> LEGACY_LABELS = Map.ofEntries(
             Map.entry("🎂 Today", "/today"),
             Map.entry("📅 This month", "/thismonth"),
-            Map.entry("👥 Friends", "/list"),
             Map.entry("⚙️ More", "/more"),
             Map.entry("\uD83D\uDDD1 Remove", "/remove"),
-            Map.entry("\uD83D\uDCCB List", "/list"),
             Map.entry("\uD83C\uDF82 Birthdays", "/birthdays"),
-            Map.entry("\uD83D\uDD14 Upcoming", "/upcoming"),
             Map.entry("\uD83C\uDF89 Today", "/today"),
             Map.entry("\uD83C\uDFC6 Jubilee", "/jubilee"),
             Map.entry("\uD83D\uDCDD Edit", "/edit"),
@@ -331,23 +338,12 @@ public final class MessageBuilder {
             Map.entry("ℹ️ About", "/about"),
             Map.entry("\uD83D\uDD0D Search", "/search"),
             Map.entry("\uD83D\uDCCA Stats", "/stats"),
-            Map.entry("\uD83D\uDD27 Settings", "/settings")
-    );
-
-    // RU labels → command
-    private static final Map<String, String> LABEL_TO_COMMAND_RU = Map.ofEntries(
-            Map.entry("➕ Добавить", "NAV:add"),
-            Map.entry("🎉 Праздники", "NAV:events"),
-            Map.entry("⚙️ Настройки", "/settings"),
-            Map.entry("☰ Ещё", "/more"),
+            Map.entry("\uD83D\uDD27 Settings", "/settings"),
             Map.entry("🎂 Сегодня", "/today"),
             Map.entry("📅 Этот месяц", "/thismonth"),
-            Map.entry("👥 Друзья", "/list"),
             Map.entry("⚙️ Ещё", "/more"),
             Map.entry("\uD83D\uDDD1 Удалить", "/remove"),
-            Map.entry("\uD83D\uDCCB Список", "/list"),
             Map.entry("\uD83C\uDF82 Дни рождения", "/birthdays"),
-            Map.entry("\uD83D\uDD14 Ближайшие", "/upcoming"),
             Map.entry("\uD83C\uDF89 Сегодня", "/today"),
             Map.entry("\uD83C\uDFC6 Юбилеи", "/jubilee"),
             Map.entry("\uD83D\uDCDD Изменить", "/edit"),
@@ -356,33 +352,36 @@ public final class MessageBuilder {
             Map.entry("ℹ️ О боте", "/about"),
             Map.entry("\uD83D\uDD0D Поиск", "/search"),
             Map.entry("\uD83D\uDCCA Статистика", "/stats"),
-            Map.entry("\uD83D\uDD27 Настройки", "/settings")
+            Map.entry("\uD83D\uDD27 Настройки", "/settings"),
+            Map.entry("📋 List", "/list"),
+            Map.entry("📋 Список", "/list")
     );
 
-    public static final Map<String, String> LABEL_TO_COMMAND;
+    static final Map<String, String> LABEL_TO_COMMAND;
     static {
-        var combined = new java.util.HashMap<String, String>();
-        combined.putAll(LABEL_TO_COMMAND_EN);
-        combined.putAll(LABEL_TO_COMMAND_RU);
-        LABEL_TO_COMMAND = java.util.Collections.unmodifiableMap(combined);
+        var labels = new java.util.HashMap<>(LEGACY_LABELS);
+        for (var row : MAIN_MENU) {
+            for (var action : row) {
+                labels.put(action.english(), action.command());
+                labels.put(action.russian(), action.command());
+            }
+        }
+        LABEL_TO_COMMAND = Map.copyOf(labels);
     }
 
-    public static ReplyKeyboardMarkup mainMenu(com.festiva.i18n.Lang lang) {
-        boolean ru = lang == com.festiva.i18n.Lang.RU;
-        return ReplyKeyboardMarkup.builder()
-                .keyboard(List.of(
-                        new KeyboardRow(List.of(
-                                new KeyboardButton(ru ? "➕ Добавить" : "➕ Add"),
-                                new KeyboardButton(ru ? "🎉 Праздники" : "🎉 Events"))),
-                        new KeyboardRow(List.of(
-                                new KeyboardButton(ru ? "👥 Друзья" : "👥 Friends"),
-                                new KeyboardButton(ru ? "🔔 Ближайшие" : "🔔 Upcoming"))),
-                        new KeyboardRow(List.of(
-                                new KeyboardButton(ru ? "⚙️ Настройки" : "⚙️ Settings"),
-                                new KeyboardButton(ru ? "☰ Ещё" : "☰ More")))
-                ))
-                .resizeKeyboard(true)
-                .isPersistent(true)
-                .build();
+    public static ReplyKeyboardMarkup mainMenu(Lang lang) {
+        var rows = MAIN_MENU.stream().map(row -> new KeyboardRow(row.stream()
+                .map(action -> new KeyboardButton(action.label(lang))).toList())).toList();
+        return ReplyKeyboardMarkup.builder().keyboard(rows).resizeKeyboard(true).isPersistent(true).build();
+    }
+
+    static InlineKeyboardMarkup inlineMenu(Lang lang) {
+        var rows = new ArrayList<InlineKeyboardRow>();
+        for (var actions : MAIN_MENU) {
+            var row = new InlineKeyboardRow();
+            for (var action : actions) row.add(BirthdayView.button(action.label(lang), action.callback()));
+            rows.add(row);
+        }
+        return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
 }

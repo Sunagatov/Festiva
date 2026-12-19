@@ -7,11 +7,9 @@ import com.festiva.friend.handler.EditCallbackHandler;
 import com.festiva.friend.handler.EditFriendCommandHandler;
 import com.festiva.friend.handler.ListCommandHandler;
 import com.festiva.friend.handler.RemoveCommandHandler;
-import com.festiva.friend.workflow.FriendWorkflowSessionService;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.i18n.MessagesTestSupport;
-import com.festiva.state.BotState;
 import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserDateService;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +40,6 @@ class FriendCallbackServiceTest extends MessagesTestSupport {
     @Mock private EditCallbackHandler editHandler;
     @Mock private RemoveCommandHandler removeCommandHandler;
     @Mock private EditFriendCommandHandler editFriendCommandHandler;
-    @Mock private FriendWorkflowSessionService friendWorkflowSessionService;
     @Mock private UserDateService userDateService;
     @Mock private ListCommandHandler listHandler;
     @InjectMocks private FriendCallbackService service;
@@ -61,9 +58,7 @@ class FriendCallbackServiceTest extends MessagesTestSupport {
 
         CallbackResult result = service.handle("REMOVE_id-alice", 1L, Lang.EN);
 
-        verify(friendWorkflowSessionService).setPendingName(1L, "Alice");
-        verify(friendWorkflowSessionService).setPendingId(1L, "id-alice");
-        verify(userStateService).setState(1L, BotState.WAITING_FOR_REMOVE_CONFIRM);
+        verify(userStateService).beginRemoval(1L, "CONFIRM_REMOVE_id-alice");
         assertThat(result.text).contains(Messages.get(Lang.EN, Messages.CONFIRM_REMOVE_ASK, "Alice"));
         assertThat(result.markup).isNotNull();
     }
@@ -75,10 +70,10 @@ class FriendCallbackServiceTest extends MessagesTestSupport {
         alice.setId("id-alice");
         when(friendService.findOwnedFriend("id-alice", 1L)).thenReturn(Optional.of(alice));
 
-        CallbackResult result = service.handle("CONFIRM_REMOVE_id-alice", 1L, Lang.EN);
+        when(userStateService.consumeRemoval(1L, "CONFIRM_REMOVE_id-alice", "example")).thenReturn(true);
+        CallbackResult result = service.handle("CONFIRM_REMOVE_id-alice:example", 1L, Lang.EN);
 
         verify(friendService).deleteFriendById("id-alice", 1L);
-        verify(userStateService).clearState(1L);
         assertThat(result.text).contains(Messages.get(Lang.EN, Messages.FRIEND_REMOVED, "Alice"));
     }
 

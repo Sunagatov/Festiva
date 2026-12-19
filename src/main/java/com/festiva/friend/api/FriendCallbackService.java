@@ -11,7 +11,6 @@ import com.festiva.friend.handler.EditFriendCommandHandler;
 import com.festiva.friend.handler.FriendCards;
 import com.festiva.friend.handler.ListCommandHandler;
 import com.festiva.friend.handler.RemoveCommandHandler;
-import com.festiva.friend.workflow.FriendWorkflowSessionService;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.BotState;
@@ -39,7 +38,7 @@ public class FriendCallbackService {
     private static final String MONTH_PREFIX = "MONTH_";
     private static final String REMOVE_PREFIX = "REMOVE_";
     private static final String CONFIRM_PREFIX = "CONFIRM_REMOVE_";
-    private static final String CANCEL_REMOVE = "CANCEL_REMOVE";
+    private static final String CANCEL_REMOVE = "CANCEL_REMOVE_";
     private static final String CURRENT_MONTH = "CURRENT";
     private static final String LIST_SORT_DATE = "LIST_SORT_DATE";
     private static final String LIST_SORT_NAME = "LIST_SORT_NAME";
@@ -51,7 +50,6 @@ public class FriendCallbackService {
     private final EditCallbackHandler editHandler;
     private final RemoveCommandHandler removeCommandHandler;
     private final EditFriendCommandHandler editFriendCommandHandler;
-    private final FriendWorkflowSessionService friendWorkflowSessionService;
     private final UserDateService userDateService;
     private final ListCommandHandler listHandler;
 
@@ -143,14 +141,18 @@ public class FriendCallbackService {
         if (data.startsWith(RemoveCommandHandler.REMOVE_PAGE_PREFIX)) {
             return handleRemovePage(data, userId, lang);
         }
-        if (data.startsWith(CONFIRM_PREFIX)) {
-            return handleConfirmRemove(userId, data.substring(CONFIRM_PREFIX.length()), lang);
+        if (data.equals("CANCEL_REMOVE")) return sessionExpired(lang);
+        if (data.startsWith(CONFIRM_PREFIX) || data.startsWith(CANCEL_REMOVE)) {
+            boolean confirm = data.startsWith(CONFIRM_PREFIX);
+            String[] parts = data.substring(confirm ? CONFIRM_PREFIX.length() : CANCEL_REMOVE.length()).split(":", -1);
+            if (parts.length != 2 || !userStateService.consumeRemoval(userId, CONFIRM_PREFIX + parts[0], parts[1])) {
+                return sessionExpired(lang);
+            }
+            if (!confirm) return new CallbackResult(Messages.get(lang, Messages.CONFIRM_REMOVE_CANCEL), MessageBuilder.listButtonMarkup(lang));
+            return handleConfirmRemove(userId, parts[0], lang);
         }
         if (data.startsWith(REMOVE_PREFIX)) {
             return handleRemove(data, userId, lang);
-        }
-        if (CANCEL_REMOVE.equals(data)) {
-            return handleCancelRemove(userId, lang);
         }
         return null;
     }
@@ -284,10 +286,10 @@ public class FriendCallbackService {
         }
 
         String name = friend.getName();
-        friendWorkflowSessionService.setPendingName(userId, name);
-        friendWorkflowSessionService.setPendingId(userId, id);
-        userStateService.setState(userId, BotState.WAITING_FOR_REMOVE_CONFIRM);
-        return new CallbackResult(Messages.get(lang, Messages.CONFIRM_REMOVE_ASK, HtmlEscaper.escape(name)) + "\n" + formatMonthCardDate(friend, lang), confirmKeyboard(id, lang));
+        String token = userStateService.beginRemoval(userId, CONFIRM_PREFIX + id);
+        String prompt = Messages.get(lang, Messages.CONFIRM_REMOVE_ASK, HtmlEscaper.escape(name));
+        return new CallbackResult(prompt + "\n" + MessageBuilder.birthdayLabel(friend, lang),
+                confirmKeyboard(id + ":" + token, lang));
     }
 
     private CallbackResult handleConfirmRemove(long userId, String id, Lang lang) {
@@ -298,13 +300,7 @@ public class FriendCallbackService {
 
         String name = friend.getName();
         friendService.deleteFriendById(id, userId);
-        userStateService.clearState(userId);
         return new CallbackResult(Messages.get(lang, Messages.FRIEND_REMOVED, HtmlEscaper.escape(name)), MessageBuilder.addAndListMarkup(lang));
-    }
-
-    private CallbackResult handleCancelRemove(long userId, Lang lang) {
-        userStateService.clearState(userId);
-        return new CallbackResult(Messages.get(lang, Messages.CONFIRM_REMOVE_CANCEL), MessageBuilder.listButtonMarkup(lang));
     }
 
     private CallbackResult handleMonth(long userId, String data, Lang lang) {
@@ -368,42 +364,7 @@ public class FriendCallbackService {
         int from = page * PAGE_SIZE;
         List<Friend> pageFriends = filtered.subList(from, Math.min(from + PAGE_SIZE, filtered.size()));
         StringBuilder sb = new StringBuilder(Messages.get(lang, Messages.BIRTHDAYS_HEADER, monthName) + "\n\n");
-        pageFriends.forEach(f -> {
-            long days = java.time.temporal.ChronoUnit.DAYS.between(today, f.nextBirthday(today));
-            LocalDate next = f.nextBirthday(today);
-            boolean alreadyCelebrated = next.equals(today) || next.getYear() > today.getYear();
-
-            sb.append(days == 0 ? "🎂 " : "")
-                    .append("<b>").append(com.festiva.util.HtmlEscaper.escape(f.getName())).append("</b>");
-            if (f.getRelationship() != null) {
-                String label = f.getRelationship().label(lang);
-                int firstSpace = label.indexOf(' ');
-                sb.append(" ").append(label);
-            }
-            sb.append("\n");
-
-            List<String> detail = new java.util.ArrayList<>();
-            detail.add(formatMonthCardDate(f, lang));
-            detail.add(f.getZodiac());
-            if (f.hasYear() && alreadyCelebrated) {
-                detail.add(Messages.yearsRu(lang, f.getAge(today)));
-            }
-            sb.append("↳ ").append(String.join(" ", detail)).append("\n");
-
-            List<String> status = new java.util.ArrayList<>();
-            if (!alreadyCelebrated) {
-                status.add(Messages.get(lang, Messages.LIST_DAYS_LEFT, days));
-                if (f.hasYear()) {
-                    status.add(Messages.get(lang, Messages.LIST_WILL_TURN, Messages.yearsRu(lang, f.getNextAge(today))));
-                }
-            } else if (days == 0) {
-                status.add(Messages.get(lang, Messages.LIST_DAYS_TODAY));
-            }
-            if (!status.isEmpty()) {
-                sb.append("  ").append(String.join(" ", status)).append("\n");
-            }
-            sb.append("\n");
-        });
+        pageFriends.forEach(f -> FriendCards.appendDetails(sb, f, today, lang));
         if (totalPages > 1) {
             sb.append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages)).append("\n");
         }
@@ -411,22 +372,10 @@ public class FriendCallbackService {
         return new CallbackResult(sb.toString(), FriendCards.buttons(markup, pageFriends, current.data()));
     }
 
-    private static String formatMonthCardDate(Friend friend, Lang lang) {
-        int month = friend.getBirthMonthDay().getMonthValue();
-        String rawMonth = Month.of(month).getDisplayName(TextStyle.SHORT, lang.locale());
-        String normalizedMonth = rawMonth.replace(".", "");
-        String trimmedMonth = normalizedMonth.length() > 3 ? normalizedMonth.substring(0, 3) : normalizedMonth;
-        String shortMonth = Character.toUpperCase(trimmedMonth.charAt(0)) + trimmedMonth.substring(1);
-        if (friend.hasYear()) {
-            return friend.getBirthMonthDay().getDayOfMonth() + " " + shortMonth + " " + friend.getBirthYear();
-        }
-        return friend.getBirthMonthDay().getDayOfMonth() + " " + shortMonth;
-    }
-
     private InlineKeyboardMarkup confirmKeyboard(String id, Lang lang) {
         return InlineKeyboardMarkup.builder().keyboard(List.of(new InlineKeyboardRow(
                 InlineKeyboardButton.builder().text(Messages.get(lang, Messages.CONFIRM_YES)).callbackData(CONFIRM_PREFIX + id).build(),
-                InlineKeyboardButton.builder().text(Messages.get(lang, Messages.CONFIRM_NO)).callbackData(CANCEL_REMOVE).build()
+                InlineKeyboardButton.builder().text(Messages.get(lang, Messages.CONFIRM_NO)).callbackData(CANCEL_REMOVE + id).build()
         ))).build();
     }
 

@@ -39,7 +39,7 @@ Deletion is irreversible — there is no undo.
 - **i18n:** All messages in both `messages_en.properties` and `messages_ru.properties`.
 - **Pagination:** 10 friends per page (`RemoveCommandHandler.PAGE_SIZE`). Prev/next buttons shown only when needed.
 - **Irreversibility:** No soft-delete or undo. Deletion is immediate and permanent.
-- **Ownership check:** `handleConfirmRemove` verifies `friend.getTelegramUserId() != userId` before deleting.
+- Both lookup and deletion require the owner and friend ID.
 
 ---
 
@@ -131,81 +131,26 @@ User sends: /remove with no friends
 
 ---
 
-## 10. Data Model
+## Data model and confirmation safety
 
-Deletes from the `friends` collection. No writes to other collections.
+`FriendCallbackService` looks up the selected friend by owner and ID. The
+confirmation includes the name and birthday so namesakes can be distinguished.
+The Yes and No buttons carry the ID and a one-time token for the active
+removal request. Cancelling or replacing it invalidates the earlier buttons.
+Old prompts without a token expire. A successful confirmation consumes the
+request and rechecks ownership before deleting the matching ID.
 
-| Operation | Collection | Condition |
-|---|---|---|
-| Delete by name | `friends` | `telegramUserId` + `name` (case-insensitive) |
+Deletion has no undo. The operation clears the conversation state and leaves
+other friends intact. Never log names, user IDs or confirmation tokens.
 
-> Lookup is by `id` (`_id`); deletion is by `name` via `deleteFriend(userId, name)`. The name is retrieved from the found friend document.
+## Verification
 
----
+`RemoveCommandHandlerTest` covers the selection screen.
+`FriendCallbackServiceTest`, `FriendServiceIntegrationTest` and
+`FriendCommandTest` cover selection, owner checks, deletion by ID, namesakes,
+cancellation and stale confirmations during another workflow.
 
-## 11. Security & Privacy
-
-- **Ownership enforced:** `handleConfirmRemove` checks `friend.getTelegramUserId() != userId` before deleting — cross-user deletion is blocked.
-- **Deletion:** Friend record is permanently removed. Also removed as part of `/deleteaccount`.
-- **Exposure:** MongoDB `id` appears in callback data (`REMOVE_<id>`, `CONFIRM_REMOVE_<id>`) but is not shown in any user-facing message text.
-
----
-
-## 12. Metrics & Observability
-
-| Event | Log Level | Key Fields |
-|---|---|---|
-| `callback.friend.removed` | `DEBUG` | `userId`, `name` |
-
----
-
-## 13. Known Limitations
-
-- **Deletion is by name, not by ID** — `FriendService.deleteFriend()` uses `deleteByTelegramUserIdAndNameIgnoreCase`. The ID is used to look up the friend, but the actual delete query uses the name. If two friends somehow had the same name (data inconsistency), both could be deleted.
-- **Pagination page size (10) is hardcoded** in `RemoveCommandHandler.PAGE_SIZE`.
-- **No undo** — deletion is immediate and permanent with no recovery path.
-
----
-
-## 14. Relationships to Other Features
-
-- Affects: `/list`, `/today`, `/upcomingbirthdays`, `/jubilee`, `/stats`, `/export`, birthday reminders
-- Empty state links to: `add-friend`
-- All friends removed by: `delete-account`
-
----
-
-## 15. Out of Scope
-
-- Bulk removal of multiple friends at once
-- Soft delete / archive
-- Undo after deletion
-
----
-
-## 16. Open Questions
-
-- [ ] Should `deleteFriend` use ID-based deletion instead of name-based to avoid the theoretical double-delete on name collision?
-- [ ] Should the confirmation message show the friend's birthdate as well, to help the user verify they selected the right person?
-
----
-
-## 17. Testing Notes
-
-| Test Class | What's Covered |
-|---|---|
-| `RemoveCommandHandlerTest.java` | Friend list shown, empty list, `/cancel` hint, RU language |
-
-**Not covered by tests:**
-- Friend selection callback (`handleRemove`)
-- Confirmation flow (`handleConfirmRemove`) — Yes and No paths
-- Ownership check (cross-user deletion attempt)
-- Session expiry between list and confirmation
-- Pagination (> 10 friends)
-
----
-
-## 18. Changelog
+## Changelog
 
 | Date | Change |
 |---|---|

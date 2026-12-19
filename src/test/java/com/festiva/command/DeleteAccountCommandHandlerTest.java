@@ -49,12 +49,12 @@ class DeleteAccountCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("/deleteaccount → keyboard has Yes and No buttons")
     void handle_keyboardHasYesAndNoButtons() {
+        when(userStateService.beginRemoval(1L, AccountDeletionAction.CONFIRM_DELETE)).thenReturn("example");
         var markup = (org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup)
                 handler.handle(update()).getReplyMarkup();
         var callbacks = markup.getKeyboard().getFirst().stream()
                 .map(InlineKeyboardButton::getCallbackData).toList();
-        assertThat(callbacks).contains(AccountDeletionAction.CONFIRM_DELETE);
-        assertThat(callbacks).contains(AccountDeletionAction.CANCEL_DELETE);
+        assertThat(callbacks).containsExactly(AccountDeletionAction.CONFIRM_DELETE + ":example", AccountDeletionAction.CANCEL_DELETE + ":example");
     }
 
     @Test

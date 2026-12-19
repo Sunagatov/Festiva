@@ -38,7 +38,8 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
             long count = RULES.stream().filter(r -> r.belongsTo(group) && settings.enabled().contains(r.id())).count();
             rows.add(row(label(group) + (count == 0 ? "" : " · " + count), "cat:" + group + ":0"));
         }
-        rows.add(row(label("personal") + " · " + settings.personal().size(), "cat:personal:0"));
+        long enabledPersonal = settings.personal().keySet().stream().filter(settings.enabled()::contains).count();
+        rows.add(row(label("personal") + " · " + enabledPersonal, "cat:personal:0"));
         rows.add(row(label("add"), "types"));
         rows.add(new InlineKeyboardRow(button(label("soon"), "H:cat:soon:0"), button(label("alerts"), "H:alerts")));
         rows.add(Navigation.back(lang, "NAV:events"));
@@ -67,10 +68,13 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
             }
         }
         if (events.isEmpty()) text += "\n" + label("empty");
+        // Disabling the last item on a page can shrink the upcoming list before Back.
+        page = Math.min(page, Math.max(0, (events.size() - 1) / PAGE));
+        String origin = ":H:cat:" + group + ":" + page;
         for (var e : slice(events, page)) {
             String status = group.equals("soon") ? "" : check(settings.enabled().contains(e.id()));
             rows.add(row(status + e.date().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
-                    + "  " + e.title(), "view:" + e.id()));
+                    + "  " + e.title(), "view:" + e.id() + origin));
         }
         navigation(rows, page, events.size(), "cat:" + group + ":");
         rows.add(group.equals("personal") ? Navigation.back(lang, "NAV:events") : back("home"));
@@ -96,7 +100,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         if (type.equals("custom")) text += "\n" + label("required");
         if (id != null) {
             var p = settings.personal().get(id);
-            String value = "%02d.%02d".formatted(p.day(), p.month()) + (p.year() == null ? "" : "." + p.year())
+            String value = "%02d.%02d".formatted(p.day(), p.month()) + (p.year() == null ? "" : ".%04d".formatted(p.year()))
                     + (p.name().isBlank() ? "" : " " + p.name());
             text += "\n\n" + label("current") + "\n<code>" + escape(value) + "</code>";
         }
@@ -114,18 +118,23 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
                 + "\n" + label("timing"), rows);
     }
 
-    CallbackResult detail(Event e, List<Friend> friends, boolean confirm) {
-        return detail(e, friends, confirm, null);
+    private String eventTitle(Event event) {
+        return "<b>" + escape(event.title()) + "</b>\n" + event.dateLabel(lang);
     }
 
-    CallbackResult detail(Event e, List<Friend> friends, boolean confirm, String origin) {
-        String title = "<b>" + escape(e.title()) + "</b>\n" + e.dateLabel(lang);
-        if (confirm) return view(title + "\n\n" + label("confirm"),
-                List.of(row(label("remove"), "delete:" + e.id()), back("view:" + e.id())));
+    CallbackResult confirmRemoval(Event event, String token) {
+        String suffix = event.id() + ":" + token;
+        return view(eventTitle(event) + "\n\n" + label("confirm"),
+                List.of(row(label("remove"), "delete:" + suffix), back("keep:" + suffix)));
+    }
+
+    CallbackResult detail(Event e, List<Friend> friends, String origin) {
+        String title = eventTitle(e);
         boolean enabled = settings.enabled().contains(e.id());
         var linked = linked(e, friends);
         var rows = new ArrayList<InlineKeyboardRow>();
-        rows.add(row(label(enabled ? "off" : "on"), (enabled ? "off:" : "on:") + e.id()));
+        String toggle = (enabled ? "off:" : "on:") + e.id() + (origin == null ? "" : ":" + origin);
+        rows.add(row(label(enabled ? "off" : "on"), toggle));
         rows.add(row(label("people") + " · " + linked.size(), "people:" + e.id() + ":0"));
         if (!linked.isEmpty()) rows.add(row(label("show"), "show:" + e.id() + ":0"));
         if (e.group().equals("personal")) {

@@ -109,6 +109,13 @@ public class CallbackQueryHandler {
     }
 
     private CallbackResult dispatch(String data, long chatId, long userId, Lang lang) {
+        if (data.startsWith(AccountDeletionAction.CONFIRM_DELETE) || data.startsWith(AccountDeletionAction.CANCEL_DELETE)) {
+            return chatId == userId ? handleAccountDecision(data, userId, lang) : null;
+        }
+        if (data.startsWith(ImportIcsCommandHandler.CALLBACK_ICS_CONFIRM)
+                || data.startsWith(ImportIcsCommandHandler.CALLBACK_ICS_CANCEL)) {
+            return chatId == userId ? handleImportDecision(data, userId, lang) : null;
+        }
         if (data.startsWith("UP:")) {
             if (chatId != userId) return null;
             if (UpcomingEventsHandler.isPage(data)) userStateService.clearState(userId);
@@ -207,19 +214,6 @@ public class CallbackQueryHandler {
             case BulkAddCommandHandler.CALLBACK_ICS -> {
                 userStateService.setState(userId, BotState.WAITING_FOR_ICS_FILE);
                 return new CallbackResult(Messages.get(lang, Messages.ICS_PROMPT), Navigation.backMarkup(lang, "NAV:add"));
-            }
-            case AccountDeletionAction.CONFIRM_DELETE -> {
-                return handleConfirmDeleteAccount(userId, lang);
-            }
-            case AccountDeletionAction.CANCEL_DELETE -> {
-                return new CallbackResult(Messages.get(lang, Messages.DELETE_ACCOUNT_CANCEL), MessageBuilder.settingsButtonMarkup(lang));
-            }
-            case ImportIcsCommandHandler.CALLBACK_ICS_CONFIRM -> {
-                return handleIcsConfirm(userId, lang);
-            }
-            case ImportIcsCommandHandler.CALLBACK_ICS_CANCEL -> {
-                userStateService.clearState(userId);
-                return new CallbackResult(Messages.get(lang, Messages.ICS_CANCELLED), null);
             }
             default -> {
                 return null;
@@ -369,24 +363,32 @@ public class CallbackQueryHandler {
         return new CallbackResult(Messages.get(lang, Messages.ENTER_NAME), null);
     }
 
-    private CallbackResult handleConfirmDeleteAccount(long userId, Lang lang) {
+    private CallbackResult handleAccountDecision(String data, long userId, Lang lang) {
+        boolean confirm = data.startsWith(AccountDeletionAction.CONFIRM_DELETE + ":");
+        if (!confirm && !data.startsWith(AccountDeletionAction.CANCEL_DELETE + ":")) return sessionExpired(lang);
+        String token = data.substring(data.indexOf(':') + 1);
+        if (!userStateService.consumeRemoval(userId, AccountDeletionAction.CONFIRM_DELETE, token)) return sessionExpired(lang);
+        if (!confirm) {
+            return new CallbackResult(Messages.get(lang, Messages.DELETE_ACCOUNT_CANCEL), MessageBuilder.settingsButtonMarkup(lang));
+        }
         accountDeletionService.deleteAccount(userId);
         return new CallbackResult(Messages.get(lang, Messages.DELETE_ACCOUNT_DONE), null);
     }
 
-    private CallbackResult handleIcsConfirm(long userId, Lang lang) {
-        if (userStateService.getState(userId) != BotState.WAITING_FOR_ICS_CONFIRM) {
+    private CallbackResult handleImportDecision(String data, long userId, Lang lang) {
+        if (userStateService.getState(userId) != BotState.WAITING_FOR_ICS_CONFIRM) return sessionExpired(lang);
+        var preview = pendingIcsImportService.get(userId);
+        if (preview == null || preview.getId() == null || preview.getFriends() == null || preview.getFriends().isEmpty()) {
             userStateService.clearState(userId);
             return sessionExpired(lang);
         }
-        List<Friend> pending = pendingIcsImportService != null
-                ? pendingIcsImportService.get(userId)
-                : userStateService.getPendingIcsImport(userId);
-        if (pending == null || pending.isEmpty()) {
+        // Old buttons must neither save nor clear a newer preview.
+        if (data.equals(ImportIcsCommandHandler.CALLBACK_ICS_CANCEL + ":" + preview.getId())) {
             userStateService.clearState(userId);
-            return sessionExpired(lang);
+            return new CallbackResult(Messages.get(lang, Messages.ICS_CANCELLED), null);
         }
-
+        if (!data.equals(ImportIcsCommandHandler.CALLBACK_ICS_CONFIRM + ":" + preview.getId())) return sessionExpired(lang);
+        List<Friend> pending = preview.getFriends();
         List<Friend> currentFriends = friendService.getFriends(userId);
         Set<String> existingNames = currentFriends.stream()
                 .map(friend -> Friend.normalizeName(friend.getName()))

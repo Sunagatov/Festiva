@@ -116,10 +116,11 @@ public class ImportIcsCommandHandler implements StatefulCommandHandler {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.ICS_NO_EVENTS), MessageBuilder.backToMoreMarkup(lang));
         }
 
-        Set<String> existing = friendService.getFriends(userId).stream()
+        List<Friend> current = friendService.getFriends(userId);
+        Set<String> existing = current.stream()
                 .map(friend -> Friend.normalizeName(friend.getName()))
                 .collect(Collectors.toSet());
-        if (existing.size() >= FriendService.FRIEND_CAP) {
+        if (current.size() >= FriendService.FRIEND_CAP) {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.BULK_CAP_EXCEEDED, 0, FriendService.FRIEND_CAP));
         }
 
@@ -156,15 +157,7 @@ public class ImportIcsCommandHandler implements StatefulCommandHandler {
             }
         }
 
-        int currentCount = existing.size();
-        if (currentCount + toSave.size() > FriendService.FRIEND_CAP) {
-            int allowed = Math.max(0, FriendService.FRIEND_CAP - currentCount);
-            if (allowed < toSave.size()) {
-                errors.add(Messages.get(lang, Messages.BULK_CAP_EXCEEDED, allowed, FriendService.FRIEND_CAP));
-                toSave = toSave.subList(0, allowed);
-            }
-        }
-
+        toSave = BulkAddCommandHandler.limitBatch(toSave, current.size(), errors, lang);
         if (toSave.isEmpty()) {
             userStateService.clearState(userId);
             String preview = buildPreviewLines(List.of(), errors, lang);
@@ -173,7 +166,7 @@ public class ImportIcsCommandHandler implements StatefulCommandHandler {
                     MessageBuilder.backToMoreMarkup(lang));
         }
 
-        pendingIcsImportService.save(userId, toSave);
+        String previewId = pendingIcsImportService.save(userId, toSave);
         userStateService.setState(userId, BotState.WAITING_FOR_ICS_CONFIRM);
 
         String preview = buildPreviewLines(toSave, errors, lang);
@@ -182,10 +175,10 @@ public class ImportIcsCommandHandler implements StatefulCommandHandler {
                 .keyboard(List.of(new InlineKeyboardRow(
                         InlineKeyboardButton.builder()
                                 .text(Messages.get(lang, Messages.ICS_CONFIRM_BTN, toSave.size()))
-                                .callbackData(CALLBACK_ICS_CONFIRM).build(),
+                                .callbackData(CALLBACK_ICS_CONFIRM + ":" + previewId).build(),
                         InlineKeyboardButton.builder()
                                 .text(Messages.get(lang, Messages.ICS_CANCEL_BTN))
-                                .callbackData(CALLBACK_ICS_CANCEL).build()
+                                .callbackData(CALLBACK_ICS_CANCEL + ":" + previewId).build()
                 ))).build();
         return MessageBuilder.html(chatId, text, kb);
     }

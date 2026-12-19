@@ -15,6 +15,7 @@ import com.festiva.state.UserSessionRepository;
 import com.festiva.state.UserStateService;
 import com.festiva.user.UserPreference;
 import com.festiva.user.UserPreferenceRepository;
+import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
 import com.mongodb.client.MongoClients;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -62,7 +63,9 @@ class HolidayFlowTest extends MessagesTestSupport {
                 mock(FriendWorkflowSessionService.class), mock(PendingIcsImportService.class));
         friends = mock(FriendService.class);
         sender = mock(NotificationSender.class);
-        handler = new HolidayHandler(preferences, sessions, friends);
+        var dates = mock(UserDateService.class);
+        when(dates.todayFor(1L)).thenReturn(LocalDate.of(2026, 10, 5));
+        handler = new HolidayHandler(preferences, sessions, friends, dates);
         router = new CommandRouter(sessions, preferences, List.of(handler, mock(CommandHandler.class)));
     }
 
@@ -114,7 +117,13 @@ class HolidayFlowTest extends MessagesTestSupport {
         assertThat(message("14.05.2018 <Example>")).contains("&lt;Example&gt;").doesNotContain("<Example>");
         String id = preferences.holidays(1).personal().keySet().iterator().next();
         assertThat(preferences.holidaySubscribers()).isEmpty();
+        assertThat(tap("home").markup.getKeyboard().stream().flatMap(List::stream)
+                .filter(b -> "H:cat:personal:0".equals(b.getCallbackData())).findFirst().orElseThrow().getText())
+                .endsWith(" · 0");
         tap("on:" + id);
+        assertThat(tap("home").markup.getKeyboard().stream().flatMap(List::stream)
+                .filter(b -> "H:cat:personal:0".equals(b.getCallbackData())).findFirst().orElseThrow().getText())
+                .endsWith(" · 1");
         tap("lead:7");
         tap("lead:0");
         tap("drop:1");
@@ -128,8 +137,14 @@ class HolidayFlowTest extends MessagesTestSupport {
         assertThat(message("15.05 Annual")).contains("Annual");
         assertThat(preferences.holidays(1).enabled()).containsExactly(id);
         tap("cat:soon:0");
-        tap("confirm:" + id);
-        tap("delete:" + id);
+        var prompt = tap("confirm:" + id).markup.getKeyboard();
+        String stale = prompt.getFirst().getFirst().getCallbackData();
+        tap(prompt.getLast().getFirst().getCallbackData().substring(2));
+        assertThat(handler.handle(stale, 1L, lang).markup).isNull();
+        assertThat(preferences.holidays(1).personal()).containsKey(id);
+        var current = tap("confirm:" + id).markup.getKeyboard().getFirst().getFirst().getCallbackData();
+        assertThat(handler.handle(stale, 1L, lang).markup).isNull();
+        tap(current.substring(2));
         assertThat(preferences.holidays(1).personal()).isEmpty();
         assertThat(preferences.holidaySubscribers()).isEmpty();
         assertThat(preferences.getLanguage(1)).isEqualTo(lang);
@@ -283,5 +298,29 @@ class HolidayFlowTest extends MessagesTestSupport {
         verifyNoInteractions(sender);
         restored.getDb().drop();
         db.execInContainer("rm", "/tmp/holiday.archive");
+    }
+
+    @Test void backKeepsTheOriginalCategoryForSharedHolidaysAndTheUpcomingScreen() {
+        tap("on:teacher");
+        for (String group : List.of("work", "soon")) {
+            var category = tap("cat:" + group + ":0");
+            String callback = category.markup.getKeyboard().stream().flatMap(List::stream)
+                    .map(b -> b.getCallbackData()).filter(s -> s.startsWith("H:view:teacher")).findFirst().orElseThrow();
+            var detail = tap(callback.substring(2));
+            assertThat(detail.markup.getKeyboard().stream().flatMap(List::stream).map(b -> b.getCallbackData()))
+                    .contains("H:cat:" + group + ":0");
+        }
+    }
+
+    @Test void togglingAnEventKeepsTheUpcomingReturnPage() {
+        tap("on:teacher");
+        var detail = tap("view:teacher:UP:30:other:2");
+        String toggle = detail.markup.getKeyboard().getFirst().getFirst().getCallbackData();
+        var disabled = tap(toggle.substring(2));
+        assertThat(preferences.holidays(1).enabled()).doesNotContain("teacher");
+        assertThat(disabled.markup.getKeyboard().stream().flatMap(List::stream).map(b -> b.getCallbackData()))
+                .contains("UP:30:other:2");
+        handler.handle("H:on:teacher:H:delete:teacher", 1L, Lang.EN);
+        assertThat(preferences.holidays(1).enabled()).doesNotContain("teacher");
     }
 }

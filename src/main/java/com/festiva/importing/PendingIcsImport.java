@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Data
+@lombok.ToString(onlyExplicitlyIncluded = true)
 @Document(collection = "pending_imports")
 @NoArgsConstructor
 @AllArgsConstructor

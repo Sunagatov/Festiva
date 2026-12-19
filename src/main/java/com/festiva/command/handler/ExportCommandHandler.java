@@ -5,7 +5,6 @@ import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
-import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserPreferenceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +27,6 @@ import java.util.Locale;
 public class ExportCommandHandler implements CommandHandler {
 
     private final FriendService friendService;
-    private final UserStateService userStateService;
     private final UserPreferenceService userPreferenceService;
     private final TelegramClient telegramClient;
 

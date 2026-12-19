@@ -7,7 +7,6 @@ import com.festiva.friend.entity.Relationship;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.i18n.MessagesTestSupport;
-import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserPreferenceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,7 +36,6 @@ import static org.mockito.Mockito.*;
 class ExportCommandHandlerTest extends MessagesTestSupport {
 
     @Mock FriendService friendService;
-    @Mock UserStateService userStateService;
     @Mock UserPreferenceService userPreferenceService;
     @Mock TelegramClient telegramClient;
     @InjectMocks ExportCommandHandler handler;

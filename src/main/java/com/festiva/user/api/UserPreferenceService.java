@@ -41,8 +41,8 @@ public class UserPreferenceService {
 
     public int getNotifyHour(long userId) {
         return userPreferenceRepository.findById(userId)
-                .map(UserPreference::getNotifyHour)
-                .orElse(9);
+                .map(UserPreference::effectiveNotifyHour)
+                .orElse(UserPreference.DEFAULT_NOTIFY_HOUR);
     }
 
     public Integer reminderMask(long userId) {
@@ -116,7 +116,7 @@ public class UserPreferenceService {
     private Update preferenceUpdate(String field, Object value) {
         Update update = new Update().set(field, value);
         if (!LANGUAGE_FIELD.equals(field)) update.setOnInsert(LANGUAGE_FIELD, UserPreference.DEFAULT_LANG);
-        if (!NOTIFY_HOUR_FIELD.equals(field)) update.setOnInsert(NOTIFY_HOUR_FIELD, 9);
+        if (!NOTIFY_HOUR_FIELD.equals(field)) update.setOnInsert(NOTIFY_HOUR_FIELD, UserPreference.DEFAULT_NOTIFY_HOUR);
         if (!TIMEZONE_FIELD.equals(field)) update.setOnInsert(TIMEZONE_FIELD, UserPreference.DEFAULT_TIMEZONE);
         return update;
     }

@@ -111,7 +111,7 @@ public final class Messages {
     public static final String LIST_TURNED            = "list_turned";
     public static final String LIST_WILL_TURN         = "list_will_turn";
     public static final String LIST_DAYS_TODAY        = "list_days_today";
-    public static final String LIST_DAYS_LEFT         = "list_days_left";
+    private static final String LIST_DAYS_LEFT         = "list_days_left";
     public static final String REMOVE_EMPTY_ADD       = "remove_empty_add";
     public static final String SELECT_REMOVE          = "select_remove";
     public static final String CONFIRM_REMOVE_ASK     = "confirm_remove_ask";
@@ -245,7 +245,12 @@ public final class Messages {
         return String.format(pattern, args);
     }
 
+    public static String daysLeft(Lang lang, long days) {
+        return get(lang, LIST_DAYS_LEFT, days, dayUnit(lang, days));
+    }
+
     public static String dayUnit(Lang lang, long days) {
+        if (lang == Lang.EN) return get(lang, days == 1 ? STATS_DAY_ONE : STATS_DAY_MANY);
         long last = days % 10;
         if (days % 100 < 11 || days % 100 > 14) {
             if (last == 1) return Messages.get(lang, Messages.STATS_DAY_ONE);

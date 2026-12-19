@@ -19,7 +19,7 @@ import static org.mockito.Mockito.*;
 
 @DisplayName("CommandRouter")
 @SuppressWarnings("unused")
-class CommandRouterTest {
+class CommandRouterTest extends com.festiva.i18n.MessagesTestSupport {
 
     UserStateService stateService;
     UserPreferenceService userPreferenceService;
@@ -156,5 +156,31 @@ class CommandRouterTest {
         when(h.handledStates()).thenReturn(states);
         when(h.handleState(any())).thenReturn(SendMessage.builder().chatId(1L).text("stateful").build());
         return h;
+    }
+
+    @Test
+    void documentCannotBecomeANameOrCancelThePendingInput() {
+        stateService.setState(1L, BotState.WAITING_FOR_ADD_FRIEND_NAME);
+        Update file = update(null);
+        when(file.getMessage().hasText()).thenReturn(false);
+        when(file.getMessage().hasDocument()).thenReturn(true);
+        assertThat(router.route(file).getText()).contains("/cancel");
+        verify(statefulHandler, never()).handleState(any());
+        assertThat(stateService.getState(1L)).isEqualTo(BotState.WAITING_FOR_ADD_FRIEND_NAME);
+        assertThat(router.route(update("Alice")).getText()).isEqualTo("stateful");
+    }
+
+    @Test
+    void onlyImportStatesAcceptFiles() {
+        for (var state : List.of(BotState.WAITING_FOR_BULK_ADD, BotState.WAITING_FOR_ICS_FILE)) {
+            var importer = statefulHandler(Set.of(state));
+            var imports = new CommandRouter(stateService, userPreferenceService, List.of(defaultHandler, importer));
+            stateService.setState(1L, state);
+            Update file = update(null);
+            when(file.getMessage().hasText()).thenReturn(false);
+            when(file.getMessage().hasDocument()).thenReturn(true);
+            assertThat(imports.route(file).getText()).isEqualTo("stateful");
+            verify(importer).handleState(file);
+        }
     }
 }

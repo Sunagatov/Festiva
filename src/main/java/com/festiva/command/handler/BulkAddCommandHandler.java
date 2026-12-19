@@ -133,7 +133,8 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.BULK_ADD_FILE_INVALID));
         }
 
-        Set<String> existing = friendService.getFriends(userId).stream()
+        List<Friend> current = friendService.getFriends(userId);
+        Set<String> existing = current.stream()
                 .map(friend -> Friend.normalizeName(friend.getName()))
                 .collect(Collectors.toSet());
 
@@ -143,17 +144,9 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
             return MessageBuilder.html(chatId, result.errors().getFirst());
         }
 
-        int currentCount = existing.size();
-        List<Friend> toAdd = result.valid();
         List<String> errors = new ArrayList<>(result.errors());
 
-        if (currentCount + toAdd.size() > FriendService.FRIEND_CAP) {
-            int allowed = Math.max(0, FriendService.FRIEND_CAP - currentCount);
-            if (allowed < toAdd.size()) {
-                errors.add(Messages.get(lang, Messages.BULK_CAP_EXCEEDED, allowed, FriendService.FRIEND_CAP));
-                toAdd = toAdd.subList(0, allowed);
-            }
-        }
+        List<Friend> toAdd = limitBatch(result.valid(), current.size(), errors, lang);
 
         List<Friend> added = new ArrayList<>();
         int rejectedCount = 0;
@@ -182,6 +175,13 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
         String response = buildResponse(lang, new BulkAddParser.ParseResult(added, errors, false));
         return added.isEmpty() ? MessageBuilder.html(chatId, response)
                 : MessageBuilder.html(chatId, response, MessageBuilder.coffeeMarkup(lang));
+    }
+
+    static List<Friend> limitBatch(List<Friend> candidates, int currentCount, List<String> errors, Lang lang) {
+        int available = Math.max(0, FriendService.FRIEND_CAP - currentCount);
+        if (candidates.size() <= available) return candidates;
+        errors.add(Messages.get(lang, Messages.BULK_CAP_EXCEEDED, available, FriendService.FRIEND_CAP));
+        return candidates.subList(0, available);
     }
 
     private String buildResponse(Lang lang, BulkAddParser.ParseResult result) {

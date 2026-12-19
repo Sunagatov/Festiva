@@ -20,7 +20,6 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.User;
 import org.telegram.telegrambots.meta.api.objects.Document;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
-import org.telegram.telegrambots.meta.generics.TelegramClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -89,12 +88,30 @@ class ImportIcsCommandHandlerStateTest extends MessagesTestSupport {
         for (int i = 0; i < 15; i++) lines.addAll(java.util.List.of("BEGIN:VEVENT", "SUMMARY:Birthday of Name" + i,
                 "DTSTART;VALUE=DATE:19900101", "RRULE:FREQ=YEARLY", "END:VEVENT"));
         when(importFileReader.download("file-id")).thenReturn(lines);
-        assertThat(handler.handleState(documentUpdate(100L)).getText()).contains("15");
+        when(pendingIcsImportService.save(anyLong(), org.mockito.ArgumentMatchers.anyList())).thenReturn("current");
+        var result = handler.handleState(documentUpdate(100L));
+        assertThat(result.getText()).contains("15");
+        var keyboard = (org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup) result.getReplyMarkup();
+        assertThat(keyboard.getKeyboard().getFirst()).extracting(button -> button.getCallbackData())
+                .containsExactly("ICS_CONFIRM:current", "ICS_CANCEL:current");
         verify(extractor, org.mockito.Mockito.times(10)).extractName(org.mockito.ArgumentMatchers.anyString());
         org.mockito.ArgumentCaptor<java.util.List<com.festiva.friend.entity.Friend>> captured = org.mockito.ArgumentCaptor.captor();
         verify(pendingIcsImportService).save(org.mockito.ArgumentMatchers.eq(1L), captured.capture());
         assertThat(captured.getValue()).hasSize(15);
         assertThat(captured.getValue().getLast().getName()).isEqualTo("Birthday of Name14");
+    }
+
+    @Test
+    void namesakesCountTowardCapacityBeforeEnrichment() throws Exception {
+        var extractor = mock(com.festiva.ai.IcsNameExtractorService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "icsNameExtractorService", extractor);
+        when(importFileReader.download("file-id")).thenReturn(java.util.List.of("BEGIN:VEVENT", "SUMMARY:Birthday of Fixture",
+                "DTSTART;VALUE=DATE:19900101", "RRULE:FREQ=YEARLY", "END:VEVENT"));
+        when(friendService.getFriends(1L)).thenReturn(java.util.stream.IntStream.range(0, FriendService.FRIEND_CAP)
+                .mapToObj(i -> new com.festiva.friend.entity.Friend("Same", 1900 + i, 1, 1)).toList());
+        assertThat(handler.handleState(documentUpdate(100L)).getText())
+                .contains(Messages.get(Lang.EN, Messages.BULK_CAP_EXCEEDED, 0, FriendService.FRIEND_CAP));
+        org.mockito.Mockito.verifyNoInteractions(extractor, pendingIcsImportService);
     }
 
     private Update documentUpdate(Long size) {

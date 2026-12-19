@@ -1,6 +1,5 @@
 package com.festiva.state;
 
-import com.festiva.friend.entity.Friend;
 import com.festiva.friend.workflow.FriendWorkflowSessionService;
 import com.festiva.importing.PendingIcsImportService;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -38,6 +37,8 @@ public class UserStateService {
                     && session.getLastActivity().isBefore(LocalDateTime.now().minusHours(1))) {
                 session = new UserSession();
             }
+            // Only the current in-memory prompt can authorize a removal.
+            if (session.getState() == BotState.WAITING_FOR_REMOVE_CONFIRM) session.setState(BotState.IDLE);
             session.setUserId(id);
             session.touch();
             return session;
@@ -54,8 +55,27 @@ public class UserStateService {
 
     public BotState getState(long userId) { return session(userId).getState(); }
     public void setState(long userId, BotState state) { 
-        session(userId).setState(state);
+        UserSession current = session(userId);
+        current.setPendingRemoval(null);
+        current.setState(state);
         saveSession(userId);
+    }
+
+    public String beginRemoval(long userId, String target) {
+        setState(userId, BotState.WAITING_FOR_REMOVE_CONFIRM);
+        // Short enough for a Telegram callback with a MongoDB id and the legacy prefix.
+        String token = Long.toHexString(java.util.UUID.randomUUID().getLeastSignificantBits());
+        session(userId).setPendingRemoval(target + ":" + token);
+        return token;
+    }
+
+    public boolean consumeRemoval(long userId, String target, String token) {
+        UserSession current = session(userId);
+        if (current.getState() != BotState.WAITING_FOR_REMOVE_CONFIRM
+                || !(target + ":" + token).equals(current.getPendingRemoval())
+                || !current.getLastActivity().isAfter(LocalDateTime.now().minusHours(1))) return false;
+        clearState(userId);
+        return true;
     }
 
     public void beginEvent(long userId, String idOrType) {
@@ -71,6 +91,7 @@ public class UserStateService {
         UserSession s = session(userId);
         s.setState(BotState.IDLE);
         s.setPendingEvent(null);
+        s.setPendingRemoval(null);
         friendWorkflowSessionService.clear(userId);
         pendingIcsImportService.delete(userId);
         saveSession(userId);
@@ -80,14 +101,6 @@ public class UserStateService {
         cache.invalidate(userId);
         sessionRepository.deleteById(userId);
         friendWorkflowSessionService.remove(userId);
-    }
-
-    public void setPendingIcsImport(long userId, java.util.List<Friend> friends) {
-        pendingIcsImportService.save(userId, friends);
-    }
-    
-    public java.util.List<Friend> getPendingIcsImport(long userId) {
-        return pendingIcsImportService.get(userId);
     }
 
     public void setLastSearchQuery(long userId, String query) {

@@ -83,4 +83,19 @@ class UserStateServiceTest {
 
         assertThat(service.getState(9L)).isEqualTo(BotState.IDLE);
     }
+
+    @Test
+    void expiredOrRestoredRemovalPromptsCannotAuthorizeDeletion() {
+        var session = new UserSession();
+        when(userSessionRepository.findById(11L)).thenReturn(Optional.of(session));
+        String token = service.beginRemoval(11L, "friend");
+        session.setLastActivity(LocalDateTime.now().minusHours(1));
+        assertThat(service.consumeRemoval(11L, "friend", token)).isFalse();
+
+        var restored = new UserSession();
+        restored.setState(BotState.WAITING_FOR_REMOVE_CONFIRM);
+        when(userSessionRepository.findById(12L)).thenReturn(Optional.of(restored));
+        assertThat(service.getState(12L)).isEqualTo(BotState.IDLE);
+        assertThat(service.consumeRemoval(12L, "friend", token)).isFalse();
+    }
 }

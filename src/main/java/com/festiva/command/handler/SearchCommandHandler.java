@@ -20,10 +20,7 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 @Component
@@ -60,24 +57,19 @@ public class SearchCommandHandler implements StatefulCommandHandler {
         long userId = update.getMessage().getFrom().getId();
         Lang lang = userPreferenceService.getLanguage(userId);
         String rawQuery = update.getMessage().getText().trim();
-        String query = rawQuery.toLowerCase(Locale.ROOT);
 
-        if (query.isBlank()) {
+        if (rawQuery.isBlank()) {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.SEARCH_PROMPT), Navigation.backMarkup(lang, "NAV:list"));
         }
         if (rawQuery.length() > 100) {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.SEARCH_TOO_LONG), Navigation.backMarkup(lang, "NAV:list"));
         }
-        List<Friend> matches = findMatches(userId, query);
-
-        if (matches.isEmpty()) {
-            userStateService.setState(userId, BotState.WAITING_FOR_SEARCH);
-            return MessageBuilder.html(chatId, Messages.get(lang, Messages.SEARCH_NONE, HtmlEscaper.escape(rawQuery)), Navigation.backMarkup(lang, "NAV:list"));
+        List<Friend> matches = findMatches(userId, rawQuery);
+        if (!matches.isEmpty()) {
+            userStateService.clearState(userId);
+            userStateService.setLastSearchQuery(userId, rawQuery);
         }
-
-        userStateService.clearState(userId);
-        userStateService.setLastSearchQuery(userId, rawQuery);
-        View view = view(userId, lang, rawQuery, 0);
+        View view = render(userId, lang, rawQuery, 0, false, matches);
         return MessageBuilder.html(chatId, view.text(), view.markup());
     }
 
@@ -89,67 +81,39 @@ public class SearchCommandHandler implements StatefulCommandHandler {
         if (rawQuery == null || rawQuery.isBlank()) {
             return null;
         }
-        List<Friend> matches = findMatches(userId, rawQuery.toLowerCase(Locale.ROOT));
+        return render(userId, lang, rawQuery, requestedPage, detailed, findMatches(userId, rawQuery));
+    }
+
+    private View render(long userId, Lang lang, String rawQuery, int requestedPage, boolean detailed, List<Friend> matches) {
         if (matches.isEmpty()) {
             return new View(Messages.get(lang, Messages.SEARCH_NONE, HtmlEscaper.escape(rawQuery)),
                     Navigation.backMarkup(lang, "NAV:list"));
         }
 
-        LocalDate today = userDateService.todayFor(userId);
-        int totalPages = (int) Math.ceil((double) matches.size() / PAGE_SIZE);
+        int totalPages = Math.ceilDiv(matches.size(), PAGE_SIZE);
         int page = Math.max(0, Math.min(requestedPage, totalPages - 1));
         int from = page * PAGE_SIZE;
         List<Friend> pageMatches = matches.subList(from, Math.min(from + PAGE_SIZE, matches.size()));
-        StringBuilder sb = new StringBuilder(Messages.get(lang, Messages.SEARCH_RESULTS, HtmlEscaper.escape(rawQuery)) + "\n\n");
-        pageMatches.forEach(f -> {
-            long days = ChronoUnit.DAYS.between(today, f.nextBirthday(today));
-            LocalDate next = f.nextBirthday(today);
-            boolean alreadyHadBirthday = next.equals(today) || next.getYear() > today.getYear();
-
-            sb.append(days == 0 ? "🎂 " : "")
-                    .append("<b>").append(HtmlEscaper.escape(f.getName())).append("</b>")
-                    .append(MessageBuilder.relationshipSuffix(lang, f.getRelationship()))
-                    .append("\n");
-
-            List<String> detail = new ArrayList<>();
-            detail.add(MessageBuilder.birthdayLabel(f, lang));
-            detail.add(f.getZodiac());
-            if (f.hasYear() && alreadyHadBirthday) {
-                detail.add(Messages.yearsRu(lang, f.getAge(today)));
-            }
-            sb.append("↳ ").append(String.join(" ", detail)).append("\n");
-
-            List<String> status = new ArrayList<>();
-            if (!alreadyHadBirthday) {
-                status.add(Messages.get(lang, Messages.LIST_DAYS_LEFT, days));
-                if (f.hasYear()) {
-                    status.add(Messages.get(lang, Messages.LIST_WILL_TURN, Messages.yearsRu(lang, f.getNextAge(today))));
-                }
-            } else if (days == 0) {
-                status.add(Messages.get(lang, Messages.LIST_DAYS_TODAY));
-            }
-            if (!status.isEmpty()) {
-                sb.append("  ").append(String.join(" ", status)).append("\n");
-            }
-            sb.append("\n");
-        });
-        if (totalPages > 1) {
-            sb.append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages)).append("\n");
-        }
-        sb.append("\n").append(Messages.get(lang, Messages.SEARCH_RESULTS_HINT));
-        InlineKeyboardMarkup markup = MessageBuilder.withPagination(
+        String header = Messages.get(lang, Messages.SEARCH_RESULTS, HtmlEscaper.escape(rawQuery));
+        String origin = SEARCH_PAGE_PREFIX + page;
+        InlineKeyboardMarkup controls = detailed ? FriendCards.back(origin, lang) : MessageBuilder.withPagination(
                 MessageBuilder.searchResultsMarkup(lang), SEARCH_PAGE_PREFIX, page, totalPages);
-        if (detailed) return new View(sb.toString(), FriendCards.back(SEARCH_PAGE_PREFIX + page, lang));
-        var pageFriends = pageMatches;
-        String text = FriendCards.headline(Messages.get(lang, Messages.SEARCH_RESULTS, HtmlEscaper.escape(rawQuery))
-                        + "\n" + Messages.get(lang, "pick_card"),
-                pageFriends, lang, page, totalPages, sb.toString());
-        return new View(text, FriendCards.overview(markup, pageFriends, SEARCH_PAGE_PREFIX + page, lang));
+        if (!detailed && FriendCards.interactive(pageMatches)) {
+            String title = FriendCards.headline(header + "\n" + Messages.get(lang, "pick_card"), lang, page, totalPages);
+            return new View(title, FriendCards.overview(controls, pageMatches, origin, lang));
+        }
+        LocalDate today = userDateService.todayFor(userId);
+        StringBuilder text = new StringBuilder(header).append("\n\n");
+        pageMatches.forEach(f -> FriendCards.appendDetails(text, f, today, lang));
+        if (totalPages > 1) text.append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages));
+        text.append(Messages.get(lang, Messages.SEARCH_RESULTS_HINT));
+        return new View(text.toString(), controls);
     }
 
     private List<Friend> findMatches(long userId, String query) {
+        String normalized = Friend.normalizeName(query);
         return friendService.getFriendsSortedByDayMonth(userId).stream()
-                .filter(friend -> friend.getName().toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))
+                .filter(friend -> Friend.normalizeName(friend.getName()).contains(normalized))
                 .toList();
     }
 

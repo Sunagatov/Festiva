@@ -18,7 +18,6 @@ public class FriendService {
 
     public static final int FRIEND_CAP = 100;
     public static final int JUBILEE_INTERVAL = 5;
-    private static final int LEAP_YEAR = 2000;
 
     private final FriendMongoRepository friendRepository;
 
@@ -63,11 +62,6 @@ public class FriendService {
 
     public boolean friendExists(long telegramUserId, String name) {
         return !namesakes(telegramUserId, name).isEmpty();
-    }
-
-    public void deleteFriend(long telegramUserId, String name) {
-        var matches = namesakes(telegramUserId, name);
-        if (matches.size() == 1) deleteFriendById(matches.getFirst().getId(), telegramUserId);
     }
 
     private List<Friend> namesakes(long user, String name) {
@@ -160,18 +154,7 @@ public class FriendService {
             return;
         }
 
-        try {
-            if (year != null) {
-                @SuppressWarnings("unused")
-                java.time.LocalDate validDate = java.time.LocalDate.of(year, month, day);
-            } else {
-                @SuppressWarnings("unused")
-                java.time.MonthDay validMonthDay = java.time.MonthDay.of(month, day);
-            }
-        } catch (java.time.DateTimeException e) {
-            throw new IllegalArgumentException("Invalid date: " +
-                    (year != null ? year + "-" : "") + month + "-" + day, e);
-        }
+        Friend.validateBirthday(year, month, day);
 
         Friend friend = existing.get();
         friend.setBirthYear(year);
@@ -205,7 +188,7 @@ public class FriendService {
 
     public List<Friend> getFriendsSortedByDayMonth(long telegramUserId) {
         return friendRepository.findByTelegramUserId(telegramUserId).stream()
-                .sorted(Comparator.comparing(f -> java.time.LocalDate.of(LEAP_YEAR, f.getBirthMonth(), f.getBirthDay())))
+                .sorted(Comparator.comparing(Friend::getBirthMonthDay))
                 .toList();
     }
 

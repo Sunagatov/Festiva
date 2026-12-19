@@ -6,7 +6,6 @@ import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
-import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +32,6 @@ public class BirthdaysCommandHandler implements CommandHandler {
     private static final int TOTAL_MONTHS = 12;
 
     private final FriendService friendService;
-    private final UserStateService userStateService;
     private final UserPreferenceService userPreferenceService;
     private final UserDateService userDateService;
 
