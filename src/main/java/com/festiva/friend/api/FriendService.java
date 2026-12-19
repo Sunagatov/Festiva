@@ -196,6 +196,11 @@ public class FriendService {
         return friendRepository.findDistinctTelegramUserIds();
     }
 
+    /** Check the independently loaded recipient list against all saved birthdays. */
+    public boolean incompleteReminderRead(int loaded) {
+        return friendRepository.count() != loaded;
+    }
+
     public Map<Long, List<Friend>> getFriendsByUserIds(List<Long> userIds) {
         return friendRepository.findByTelegramUserIdIn(userIds).stream()
                 .collect(java.util.stream.Collectors.groupingBy(Friend::getTelegramUserId));

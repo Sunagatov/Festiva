@@ -141,3 +141,15 @@ Always preserve:
 - bounds checks for pages and hours
 - timezone validation
 - ownership checks for mutable actions
+
+### Reminder evidence
+
+A scheduled scan uses the same 15-minute UTC slot for coverage and local scheduling.
+Keep actual start and completion times separate. Birthdays and holidays move a
+skipped local hour forward and choose the first repeated hour. Snoozes remain
+independent. Keep one scan summary with skip counts and planned occurrence keys.
+Only due reminders and meaningful suppressions need detailed decisions. A quiet
+history can have no decisions. Existing negative decisions remain readable.
+A missing prior receipt must block a new attempt. Keep the original claim and
+outcome, including uncertain sends. Provider acceptance cannot prove a human read.
+The bot evidence endpoint and isolated recovery reader use ReminderEvidence.

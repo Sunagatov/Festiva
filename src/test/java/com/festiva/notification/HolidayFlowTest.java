@@ -303,7 +303,7 @@ class HolidayFlowTest extends MessagesTestSupport {
         String occurrence = journal.eventDecision(scan, 1, id, today.plusDays(1), 1, today, "UTC", "EXPECTED");
         assertThat(journal.claim(occurrence)).isTrue();
         journal.outcome(occurrence, "UNKNOWN");
-        journal.complete(scan, false, 1, 0, 1);
+        journal.complete(scan, false, 1, 0, 1, new ReminderJournal.Coverage());
         assertThat(db.execInContainer("mongodump", "--db=holiday_flow", "--archive=/tmp/holiday.archive").getExitCode()).isZero();
         assertThat(db.execInContainer("mongorestore", "--archive=/tmp/holiday.archive", "--nsFrom=holiday_flow.*",
                 "--nsTo=restored_holidays.*", "--drop").getExitCode()).isZero();

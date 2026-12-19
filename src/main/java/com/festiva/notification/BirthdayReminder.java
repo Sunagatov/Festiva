@@ -26,6 +26,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.LongFunction;
+import org.springframework.core.convert.ConversionException;
+import org.springframework.data.mapping.MappingException;
 
 @Slf4j
 @Component
@@ -90,13 +93,20 @@ public class BirthdayReminder {
             List<Long> userIds = List.copyOf(recipients);
             stats.scannedUsers = userIds.size();
 
-            Map<Long, UserPreference> prefByUser = userPreferenceService.findByUserIds(userIds);
+            var prefByUser = preferences(userIds);
             Map<Long, List<Friend>> friendsByUser = friendService.getFriendsByUserIds(userIds);
 
+            int loaded = friendsByUser.values().stream().mapToInt(List::size).sum();
+            if (friendService.incompleteReminderRead(loaded)) {
+                stats.processingFailures++;
+                log.error("birthday_reminder_incomplete_read");
+            }
+            boolean scheduled = "scheduled".equals(trigger);
+            var slot = scheduled ? ReminderJournal.slot(utcNow.toInstant()).atZone(utcNow.getZone()) : utcNow;
             userIds.forEach(userId -> {
                 try {
-                    processUser(userId, prefByUser.get(userId), friendsByUser.getOrDefault(userId, List.of()),
-                            utcNow, "scheduled".equals(trigger), stats, scan);
+                    processUser(userId, prefByUser.apply(userId), friendsByUser.getOrDefault(userId, List.of()),
+                            slot, scheduled, stats, scan);
                 } catch (RuntimeException failure) {
                     // A malformed retained record or one user's persistence
                     // failure must not suppress reminders for every later user.
@@ -108,6 +118,9 @@ public class BirthdayReminder {
                 }
             });
 
+            if (scheduled && stats.processingFailures == 0 && stats.invalidTimezones == 0) {
+                journal.closeObsoleteSnoozes(scan, slot.toInstant());
+            }
             log.atInfo()
                     .setMessage("birthday_reminder_check_completed")
                     .addKeyValue("trigger", trigger)
@@ -126,7 +139,7 @@ public class BirthdayReminder {
             int failures = stats.notificationFailures + stats.invalidTimezones + stats.processingFailures;
             boolean success = completed && failures == 0 && accepted == stats.expected;
             try {
-                journal.complete(scan, success, stats.expected, accepted, failures);
+                journal.complete(scan, success, stats.expected, accepted, failures, stats.coverage);
             } catch (RuntimeException unavailable) {
                 success = false;
                 log.error("birthday_reminder_journal_completion_failed");
@@ -135,6 +148,22 @@ public class BirthdayReminder {
                 reminderMetrics.complete(sample, success, stats.notificationsSent, stats.notificationFailures);
             }
         }
+    }
+
+    private LongFunction<UserPreference> preferences(List<Long> users) {
+        try {
+            return userPreferenceService.findByUserIds(users)::get;
+        } catch (ConversionException | MappingException malformed) {
+            // Retry only decoding failures individually, inside the per-user error boundary.
+            return user -> userPreferenceService.findByUserIds(List.of(user)).get(user);
+        }
+    }
+
+    private static boolean inWindow(ZonedDateTime now, int hour, boolean scheduled) {
+        // Move a nonexistent spring hour forward. Use the earlier offset on an overlap.
+        var target = now.toLocalDate().atTime(hour, 0).atZone(now.getZone());
+        var precision = scheduled ? ChronoUnit.MINUTES : ChronoUnit.HOURS;
+        return now.truncatedTo(precision).equals(target.truncatedTo(precision));
     }
 
     private void processUser(long userId, UserPreference pref, List<Friend> friends, ZonedDateTime utcNow,
@@ -149,13 +178,12 @@ public class BirthdayReminder {
         // Only the local hour boundary sends; startup catch-up retains its existing hour window.
         LocalDate today = userNow.toLocalDate();
         int notifyHour = pref == null ? UserPreference.DEFAULT_NOTIFY_HOUR : pref.effectiveNotifyHour();
-        boolean outsideWindow = (scheduledRun && userNow.getMinute() != 0) || userNow.getHour() != notifyHour;
-        String suppression = outsideWindow ? "NOT_DUE_HOUR"
-                : pref != null && today.equals(pref.getLastNotifiedDate()) ? "DAY_SUPPRESSED" : null;
+        boolean outsideWindow = !inWindow(userNow, notifyHour, scheduledRun);
+        boolean alreadyNotified = pref != null && today.equals(pref.getLastNotifiedDate());
         Lang lang = pref != null && pref.getLang() != null ? pref.getLang() : UserPreference.DEFAULT_LANG;
         record Delivery(Friend friend, ReminderInterval interval, String occurrence, boolean snooze) {}
         var deliveries = new ArrayList<Delivery>();
-        // Record every decision before the first send. A snooze is independent of the regular daily marker.
+        // Plan actionable reminders before sending. A snooze is independent of the regular daily marker.
         boolean birthdaysValid = true;
         for (Friend friend : friends) {
             long lead;
@@ -175,25 +203,35 @@ public class BirthdayReminder {
             }
             boolean snooze = scheduledRun && lead == 0 && journal.takeSnooze(id, utcNow.toInstant(),
                     friend.isNotifyEnabled() && interval == ReminderInterval.TODAY, scan);
-            String reason = snooze ? "EXPECTED" : suppression != null ? suppression : !friend.isNotifyEnabled() ? "DISABLED"
-                    : interval == null ? "NOT_DUE_DATE" : "EXPECTED";
+            if (!snooze && outsideWindow) {
+                stats.coverage.outsideHour++;
+                continue;
+            }
+            if (!snooze && interval == null) {
+                stats.coverage.outsideDate++;
+                continue;
+            }
+            String reason = snooze ? "EXPECTED" : alreadyNotified ? "DAY_SUPPRESSED"
+                    : friend.isNotifyEnabled() ? "EXPECTED" : "DISABLED";
+            if (!"EXPECTED".equals(reason)) stats.coverage.suppressed++;
             if (snooze) journal.decision(scan, userId, friend, today, zone.getId(), reason, true);
             else journal.decision(scan, userId, friend, today, zone.getId(), reason);
             if ("EXPECTED".equals(reason)) {
                 stats.expected++;
-                deliveries.add(new Delivery(friend, interval, snooze ? id + ":snooze" : id, snooze));
+                String occurrence = snooze ? id + ":snooze" : id;
+                stats.coverage.planned.add(occurrence);
+                deliveries.add(new Delivery(friend, interval, occurrence, snooze));
             }
         }
         List<EventDelivery> events = List.of();
         try {
             events = eventDecisions(userId, pref, userNow, scheduledRun, lang, scan, stats);
-            stats.expected += events.size();
         } catch (RuntimeException invalidEvent) {
             // Preserve already planned birthday deliveries and fail the scan.
             stats.processingFailures++;
             log.error("holiday_decision_failed");
         }
-        if (suppression != null && deliveries.isEmpty() && events.isEmpty()) return;
+        if ((outsideWindow || alreadyNotified) && deliveries.isEmpty() && events.isEmpty()) return;
         stats.processedUsers++;
         int due = 0;
         int sent = 0;
@@ -252,10 +290,7 @@ public class BirthdayReminder {
         var settings = pref == null ? null : pref.getHolidays();
         if (settings == null || settings.enabled().isEmpty()) return List.of();
         var today = now.toLocalDate();
-        // atZone moves a skipped spring hour forward and picks the first autumn occurrence.
-        var target = today.atTime(settings.effectiveHour(pref.effectiveNotifyHour()), 0).atZone(now.getZone());
-        var precision = scheduled ? ChronoUnit.MINUTES : ChronoUnit.HOURS;
-        if (!now.truncatedTo(precision).equals(target.truncatedTo(precision))) return List.of();
+        if (!inWindow(now, settings.effectiveHour(pref.effectiveNotifyHour()), scheduled)) return List.of();
         var due = new ArrayList<EventDelivery>();
         var selection = settings.upcoming(today, lang);
         if (selection.invalidCount() > 0) {
@@ -264,10 +299,18 @@ public class BirthdayReminder {
         }
         for (var event : selection.events()) {
             int lead = (int) ChronoUnit.DAYS.between(today, event.date());
-            boolean expected = !settings.isPaused() && settings.leads().contains(lead);
+            if (!settings.leads().contains(lead)) {
+                stats.coverage.outsideDate++;
+                continue;
+            }
             String occurrence = journal.eventDecision(scan, user, event.id(), event.date(), lead, today,
-                    now.getZone().getId(), settings.isPaused() ? "DISABLED" : expected ? "EXPECTED" : "NOT_DUE_DATE");
-            if (expected) due.add(new EventDelivery(event, lead, occurrence));
+                    now.getZone().getId(), settings.isPaused() ? "DISABLED" : "EXPECTED");
+            if (settings.isPaused()) stats.coverage.suppressed++;
+            else {
+                stats.expected++;
+                stats.coverage.planned.add(occurrence);
+                due.add(new EventDelivery(event, lead, occurrence));
+            }
         }
         return due;
     }
@@ -367,6 +410,7 @@ public class BirthdayReminder {
     }
 
     private static final class ReminderRunStats {
+        private final ReminderJournal.Coverage coverage = new ReminderJournal.Coverage();
         private int expected;
         private int scannedUsers;
         private int processedUsers;

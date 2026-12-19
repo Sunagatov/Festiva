@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static com.mongodb.client.model.Filters.*;
@@ -24,25 +26,39 @@ public class ReminderJournal {
     private MongoCollection<Document> collection(String name) {
         return mongo.getCollection(name).withWriteConcern(WriteConcern.MAJORITY);
     }
+    static final long SLOT_MILLIS = 15 * 60_000L;
+
+    static Instant slot(Instant instant) {
+        long millis = instant.toEpochMilli();
+        return Instant.ofEpochMilli(millis - Math.floorMod(millis, SLOT_MILLIS));
+    }
+
     public String start(String trigger, Instant tick) {
-        if ("scheduled".equals(trigger)) {
-            long seconds = tick.getEpochSecond();
-            tick = Instant.ofEpochSecond(seconds - Math.floorMod(seconds, 900));
-        }
+        if ("scheduled".equals(trigger)) tick = slot(tick);
         String id = UUID.randomUUID().toString();
         Document prior = collection("reminder_scans").find(eq("trigger", "scheduled"))
                 .sort(com.mongodb.client.model.Sorts.descending("tickAt")).first();
         boolean gap = "scheduled".equals(trigger) && prior != null
-                && tick.toEpochMilli() - prior.getLong("tickAt") > 900_000;
+                && tick.toEpochMilli() - prior.getLong("tickAt") > SLOT_MILLIS;
         collection("reminder_scans").insertOne(new Document("_id", id).append("trigger", trigger)
                 .append("tickAt", tick.toEpochMilli()).append("startedAt", System.currentTimeMillis())
                 .append("coverageGap", gap).append("state", "RUNNING"));
         return id;
     }
-    public void complete(String scan, boolean success, int expected, int accepted, int failures) {
+
+    static final class Coverage {
+        int outsideHour;
+        int outsideDate;
+        int suppressed;
+        final List<String> planned = new ArrayList<>();
+    }
+
+    void complete(String scan, boolean success, int expected, int accepted, int failures, Coverage coverage) {
         if (collection("reminder_scans").updateOne(and(eq("_id", scan), eq("state", "RUNNING")),
                 combine(set("state", success ? "SUCCESS" : "FAILED"), set("completedAt", System.currentTimeMillis()),
-                        set("expected", expected), set("accepted", accepted), set("failures", failures))).getModifiedCount() != 1)
+                        set("expected", expected), set("accepted", accepted), set("failures", failures),
+                        set("outsideHour", coverage.outsideHour), set("outsideDate", coverage.outsideDate),
+                        set("suppressed", coverage.suppressed), set("planned", coverage.planned))).getModifiedCount() != 1)
             throw new IllegalStateException("REMINDER_SCAN_EVIDENCE_MISSING");
     }
     public static String occurrence(long user, String friend, LocalDate birthday, long leadDays) {
@@ -65,15 +81,21 @@ public class ReminderJournal {
     }
 
     private String record(String scan, long user, String kind, String id, String occurrence, LocalDate date, String zone, String reason) {
-        collection("reminder_decisions").insertOne(new Document("_id", scan + ":" + user + ":" + ("event".equals(kind) ? "event:" : "") + id)
+        var decisions = collection("reminder_decisions");
+        var receipts = collection("reminder_occurrences");
+        boolean first = "EXPECTED".equals(reason) && receipts.find(eq("_id", occurrence)).first() == null;
+        // Never recreate a lost receipt for a previously planned send, including legacy scan-keyed rows.
+        if (first && (decisions.find(and(eq("reason", "EXPECTED"), eq("occurrence", occurrence))).first() != null
+                || collection("reminder_scans").find(eq("planned", occurrence)).first() != null))
+            throw new IllegalStateException("REMINDER_EVIDENCE_MISSING");
+        String key = first ? "first:" + occurrence : scan + ":" + user + ":" + ("event".equals(kind) ? "event:" : "") + id;
+        decisions.insertOne(new Document("_id", key)
                 .append("scan", scan).append("occurrence", occurrence).append("user", user)
                 .append(kind, id).append("localDate", date.toString()).append("zone", zone)
                 .append("reason", reason).append("observedAt", System.currentTimeMillis()));
-        if ("EXPECTED".equals(reason)) {
-            collection("reminder_occurrences").updateOne(eq("_id", occurrence),
-                    setOnInsert(new Document("state", "EXPECTED").append("scan", scan).append("localDate", date.toString())
-                            .append("zone", zone).append("expectedAt", System.currentTimeMillis()).append("attempted", false)),
-                    new com.mongodb.client.model.UpdateOptions().upsert(true));
+        if (first) {
+            receipts.insertOne(new Document("_id", occurrence).append("state", "EXPECTED").append("scan", scan).append("localDate", date.toString())
+                            .append("zone", zone).append("expectedAt", System.currentTimeMillis()).append("attempted", false));
         }
         return occurrence;
     }
@@ -96,6 +118,13 @@ public class ReminderJournal {
                         eq("followUp", "PENDING"), lte("snoozeAt", now.toEpochMilli())),
                 combine(set("followUp", enabled ? "DISPATCHED" : "DISABLED"), set("followUpScan", scan)))
                 .getModifiedCount() == 1 && enabled;
+    }
+
+    // A complete pass already consumed all due snoozes for existing, eligible subjects.
+    void closeObsoleteSnoozes(String scan, Instant slot) {
+        collection("reminder_occurrences").updateMany(and(eq("followUp", "PENDING"),
+                        lte("snoozeAt", slot.toEpochMilli())),
+                combine(set("followUp", "DISABLED"), set("followUpScan", scan)));
     }
 
     public String state(String id) {

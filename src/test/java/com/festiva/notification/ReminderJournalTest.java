@@ -1,20 +1,12 @@
 package com.festiva.notification;
 
 import com.festiva.friend.entity.Friend;
-import com.festiva.friend.api.FriendService;
-import com.festiva.metrics.TelegramPollingMetrics;
-import com.festiva.user.api.UserPreferenceService;
 import com.festiva.user.UserPreference;
 import com.festiva.i18n.Lang;
-import com.mongodb.client.MongoClients;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.bson.Document;
 import org.junit.jupiter.api.*;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
-import org.testcontainers.containers.MongoDBContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -22,38 +14,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
-@Testcontainers
-class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
-    @Container static MongoDBContainer db = new MongoDBContainer("mongo:7.0");
-    private com.mongodb.client.MongoClient client;
-    MongoTemplate mongo;
-    ReminderJournal journal;
-    FriendService friends;
-    UserPreferenceService prefs;
-    NotificationSender sender;
-    BirthdayReminder reminder;
-    SimpleMeterRegistry meters;
-    final LocalDate date = LocalDate.of(2026, 12, 11);
-
-    @AfterEach void close() { client.close(); }
-
-    @BeforeEach void setup() {
-        client = MongoClients.create(db.getReplicaSetUrl());
-        mongo = new MongoTemplate(client, "journal_test");
-        mongo.getDb().drop();
-        journal = new ReminderJournal(mongo);
-        friends = mock(FriendService.class); prefs = mock(UserPreferenceService.class); sender = mock(NotificationSender.class);
-        meters = new SimpleMeterRegistry(); new TelegramPollingMetrics(meters);
-        reminder = new BirthdayReminder(friends, sender, prefs, new ReminderMetrics(meters), journal);
-        when(friends.getAllUserIds()).thenReturn(List.of(1L));
-        when(prefs.findByUserIds(List.of(1L))).thenReturn(Map.of());
-    }
-    Friend friend(String id) {
-        Friend f = new Friend("Private synthetic name", date.minusYears(20)); f.setId(id); return f;
-    }
-    void scan() { reminder.checkBirthdaysForHour(date.atTime(9, 0).atZone(ZoneOffset.UTC), "scheduled"); }
-    Map<String,Object> evidence() { return new BotEvidenceEndpoint(mongo, meters).evidence(); }
-
+class ReminderJournalTest extends ReminderTestSupport {
     @Test void partialFailureThenRestartDoesNotResendAcceptedOrAmbiguousOccurrence() {
         when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(friend("a"), friend("b"))));
         when(sender.send(anyLong(), anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(true).thenReturn(false);
@@ -93,7 +54,7 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
     }
     @Test void missedTickRetainsGapEvenAfterSuccessfulQuietScan() {
         String first = journal.start("scheduled", date.atTime(8, 30).toInstant(ZoneOffset.UTC));
-        journal.complete(first, true, 0, 0, 0);
+        journal.complete(first, true, 0, 0, 0, new ReminderJournal.Coverage());
         when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of()); scan();
         assertThat(evidence().get("scanCoverageGaps")).isEqualTo(1L);
     }
@@ -138,18 +99,21 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
     }
     @Test void scheduledJitterDoesNotCreateFalseMissingTicks() {
         String first = journal.start("scheduled", Instant.parse("2026-12-11T09:00:00.001Z"));
-        journal.complete(first,true,0,0,0);
+        journal.complete(first,true,0,0,0, new ReminderJournal.Coverage());
         String second = journal.start("scheduled", Instant.parse("2026-12-11T09:15:00.999Z"));
-        journal.complete(second,true,0,0,0);
+        journal.complete(second,true,0,0,0, new ReminderJournal.Coverage());
         assertThat(evidence().get("scanCoverageGaps")).isEqualTo(0L);
     }
-    @Test void nonexistentSpringLocalHourDoesNotInventAnExpectedReminderOrCatchUpSend() {
+    @Test void nonexistentSpringLocalHourMovesToFirstValidTimeOnce() {
         Friend f = friend("spring"); f.setBirthMonth(3); f.setBirthDay(29);
         when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L,List.of(f)));
         when(prefs.findByUserIds(anyList())).thenReturn(Map.of(1L,new UserPreference(1,Lang.EN,1,"Europe/London",null)));
+        when(sender.send(anyLong(),anyString(),any())).thenReturn(true);
         for(int minute=0;minute<=180;minute+=15) reminder.checkBirthdaysForHour(
                 Instant.parse("2026-03-29T00:00:00Z").plusSeconds(minute*60L).atZone(ZoneOffset.UTC),"scheduled");
-        verifyNoInteractions(sender);
+        verify(sender).send(anyLong(), anyString(), any());
+        assertThat(mongo.getCollection("reminder_scans").find(new Document("expected", 1)).first()
+                .getLong("tickAt")).isEqualTo(Instant.parse("2026-03-29T01:00:00Z").toEpochMilli());
         assertThat(evidence()).containsEntry("unresolvedReminders",0L).containsEntry("scanCoverageGaps",0L);
     }
     @Test void restoreOpensBirthdayDataAndPreservesDeduplicationWithoutStartingABot() throws Exception {
