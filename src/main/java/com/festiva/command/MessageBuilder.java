@@ -52,6 +52,10 @@ public final class MessageBuilder {
                 .build();
     }
 
+    public static String help(Lang lang) {
+        return Messages.get(lang, "help_title") + "\n\n" + Messages.get(lang, Messages.MENU);
+    }
+
     public static InlineKeyboardMarkup coffeeMarkup(Lang lang) {
         return InlineKeyboardMarkup.builder()
                 .keyboard(List.of(new InlineKeyboardRow(coffeeButton(lang))))

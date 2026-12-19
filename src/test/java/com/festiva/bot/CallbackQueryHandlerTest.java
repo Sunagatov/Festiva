@@ -119,7 +119,7 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         EditMessageText result = handler.handle(callback("SETTINGS_TZ_REGION_" + SettingsCommandHandler.REGION_EUROPE));
 
         verify(userPreferenceService, never()).setTimezone(anyLong(), anyString());
-        assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.SETTINGS_HEADER));
+        assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.SETTINGS_TZ_HEADER));
         assertThat(result.getReplyMarkup()).isNotNull();
         assertThat(result.getReplyMarkup().getKeyboard()).flatExtracting(row -> row)
                 .extracting(InlineKeyboardButton::getCallbackData)

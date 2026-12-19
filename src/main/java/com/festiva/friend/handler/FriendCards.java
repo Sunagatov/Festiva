@@ -47,7 +47,7 @@ public final class FriendCards {
     /** Keep the text fallback for non-interactive records without a stable button target. */
     public static String headline(String header, List<Friend> page, Lang lang, int index, int pages, String detailed) {
         if (page.isEmpty() || page.stream().anyMatch(f -> !selectable(f))) return detailed;
-        return header + "\n" + Messages.get(lang, "pick_card")
+        return header
                 + (pages > 1 ? "\n" + Messages.get(lang, Messages.LIST_PAGE, index + 1, pages) : "");
     }
 

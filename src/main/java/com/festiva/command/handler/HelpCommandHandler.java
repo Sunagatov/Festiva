@@ -2,7 +2,6 @@ package com.festiva.command.handler;
 
 import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
-import com.festiva.i18n.Messages;
 import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserPreferenceService;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +30,6 @@ public class HelpCommandHandler implements CommandHandler {
 
         var lang = userPreferenceService.getLanguage(userId);
         return MessageBuilder.html(update.getMessage().getChatId(),
-                Messages.get(lang, Messages.MENU), MessageBuilder.mainMenu(lang));
+                MessageBuilder.help(lang), MessageBuilder.mainMenu(lang));
     }
 }

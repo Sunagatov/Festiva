@@ -141,7 +141,8 @@ public class SearchCommandHandler implements StatefulCommandHandler {
                 MessageBuilder.searchResultsMarkup(lang), SEARCH_PAGE_PREFIX, page, totalPages);
         if (detailed) return new View(sb.toString(), FriendCards.back(SEARCH_PAGE_PREFIX + page, lang));
         var pageFriends = pageMatches;
-        String text = FriendCards.headline(Messages.get(lang, Messages.SEARCH_RESULTS, HtmlEscaper.escape(rawQuery)),
+        String text = FriendCards.headline(Messages.get(lang, Messages.SEARCH_RESULTS, HtmlEscaper.escape(rawQuery))
+                        + "\n" + Messages.get(lang, "pick_card"),
                 pageFriends, lang, page, totalPages, sb.toString());
         return new View(text, FriendCards.overview(markup, pageFriends, SEARCH_PAGE_PREFIX + page, lang));
     }

@@ -113,7 +113,7 @@ class EditCallbackHandlerTest extends MessagesTestSupport {
     @DisplayName("handleEditSelect prompt shows current-value summary")
     void handleEditSelect_prompt_showsCurrentValueSummary() {
         CallbackResult result = handler.handleEditSelect(EditCallbackHandler.EDIT_PREFIX + "id-alice", 1L, Lang.EN);
-        assertThat(result.text).contains("Current date");
+        assertThat(result.text).contains("What would you like to change?", "👤 Alice", "📅 15.03.1990", "Reminders: <b>ON");
         assertThat(result.text).contains("Current:");
     }
 

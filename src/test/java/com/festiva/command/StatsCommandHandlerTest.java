@@ -57,7 +57,7 @@ class StatsCommandHandlerTest extends MessagesTestSupport {
 
         String text = handler.handle(update()).getText();
         assertThat(text).isEqualTo("""
-                📊 <b>Statistics</b>
+                📊 <b>Explore your friends' birthday statistics</b>
                 👥 Total entries: <b>4</b>
                 🎂 Maria — <b>in 3 days</b>
                 📅 This month: <b>4</b>""");
@@ -111,7 +111,7 @@ class StatsCommandHandlerTest extends MessagesTestSupport {
                 new Friend("Alice", today.plusDays(1).minusYears(30))));
         String text = handler.handle(update()).getText();
         assertThat(text).isEqualTo("""
-                📊 <b>Статистика</b>
+                📊 <b>Посмотрите статистику ваших контактов</b>
                 👥 Всего записей: <b>1</b>
                 🎂 Alice — <b>завтра</b>
                 📅 В этом месяце: <b>1</b>""");

@@ -42,13 +42,13 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         rows.add(row(label("add"), "types"));
         rows.add(new InlineKeyboardRow(button(label("soon"), "H:cat:soon:0"), button(label("alerts"), "H:alerts")));
         rows.add(Navigation.back(lang, "NAV:events"));
-        return view("<b>" + label("header") + "</b>\n\n" + label("intro"), rows);
+        return view(label("intro"), rows);
     }
 
     CallbackResult category(String group, int page) {
         var rows = new ArrayList<InlineKeyboardRow>();
         List<Event> events;
-        String text = "<b>" + label(group) + "</b>";
+        String text = "<b>" + label("title_" + group) + "</b>";
         if (group.equals("soon")) {
             events = settings.upcoming(today, lang);
         } else {
@@ -110,7 +110,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
             rows.add(row(check(on) + label("lead_" + lead), (on ? "drop:" : "lead:") + lead));
         }
         rows.add(Navigation.back(lang, "NAV:alerts"));
-        return view("<b>" + label("alerts") + "</b>\n" + hour + " · " + escape(zone)
+        return view("<b>" + label("alerts_title") + "</b>\n" + hour + " · " + escape(zone)
                 + "\n" + label("timing"), rows);
     }
 
