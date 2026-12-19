@@ -98,8 +98,9 @@ class BirthdayFilterHandlerTest extends MessagesTestSupport {
         var both = show(data(family, "⬜ Friends"), Lang.EN);
         assertThat(show(data(both, "← Back"), Lang.EN).markup).isEqualTo(list.markup);
         var applied = show(data(both, "Show (11)"), Lang.EN);
-        var last = show(data(applied, "▶"), Lang.EN);
-        assertThat(last.text).contains("Social", "2 / 2").doesNotContain("Business", "No label");
+        var middle = show(data(applied, "▶"), Lang.EN);
+        var last = show(data(middle, "▶"), Lang.EN);
+        assertThat(last.text).contains("Social", "3 / 3").doesNotContain("Business", "No label");
         var sorted = show(data(last, Messages.get(Lang.EN, Messages.LIST_SORT_NAME)), Lang.EN);
         assertThat(sorted.text).contains("Social").doesNotContain("Business", "No label");
         var changed = show(data(sorted, "🗂 Filters (2)"), Lang.EN);

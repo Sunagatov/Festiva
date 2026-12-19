@@ -31,6 +31,6 @@ public class HelpCommandHandler implements CommandHandler {
 
         var lang = userPreferenceService.getLanguage(userId);
         return MessageBuilder.html(update.getMessage().getChatId(),
-                Messages.get(lang, Messages.MENU), MessageBuilder.coffeeMarkup(lang));
+                Messages.get(lang, Messages.MENU), MessageBuilder.mainMenu(lang));
     }
 }

@@ -1,5 +1,6 @@
 package com.festiva.command.handler;
 
+import com.festiva.command.Navigation;
 import com.festiva.bot.CallbackResult;
 import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
@@ -202,7 +203,9 @@ public class BirthdayPeriodListService {
             }
             rows.add(navigation);
         }
-        return filter.controls(lang, InlineKeyboardMarkup.builder().keyboard(rows).build());
+        rows.add(new InlineKeyboardRow(filter.filters(lang)));
+        rows.add(Navigation.back(lang, "NAV:events"));
+        return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
 
     private String callback(BirthdayView filter, Period period, boolean byDate, int page) {

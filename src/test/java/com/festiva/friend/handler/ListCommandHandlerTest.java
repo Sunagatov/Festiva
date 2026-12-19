@@ -209,10 +209,10 @@ class ListCommandHandlerTest extends MessagesTestSupport {
         String text = handler.buildText(friends, Lang.EN, false, 99, 1L);
         var keyboard = handler.keyboard(Lang.EN, false, 99, friends.size());
 
-        assertThat(text).contains(Messages.get(Lang.EN, Messages.LIST_PAGE, 2, 2));
+        assertThat(text).contains(Messages.get(Lang.EN, Messages.LIST_PAGE, 3, 3));
         assertThat(keyboard.getKeyboard()).flatExtracting(row -> row)
                 .extracting(org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton::getCallbackData)
-                .contains(ListCommandHandler.LIST_PAGE_PREFIX + "NAME_0")
+                .contains(ListCommandHandler.LIST_PAGE_PREFIX + "NAME_1")
                 .doesNotContain(ListCommandHandler.LIST_PAGE_PREFIX + "NAME_100");
     }
 

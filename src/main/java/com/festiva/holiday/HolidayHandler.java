@@ -79,6 +79,7 @@ public class HolidayHandler implements StatefulCommandHandler {
             int count = switch (action) {
                 case "home", "alerts", "types" -> 2;
                 case "cat", "people", "show" -> 4;
+                case "view" -> parts.length == 7 && UpcomingEventsHandler.isPage(origin(parts)) ? 7 : 3;
                 case "+", "-" -> 5;
                 default -> 3;
             };
@@ -156,7 +157,12 @@ public class HolidayHandler implements StatefulCommandHandler {
             case "view" -> { }
             default -> throw new IllegalArgumentException();
         }
-        return view.detail(e, friends.getFriends(user), false);
+        String origin = parts.length == 7 ? origin(parts) : null;
+        return view.detail(e, friends.getFriends(user), false, origin);
+    }
+
+    private static String origin(String[] parts) {
+        return String.join(":", parts[3], parts[4], parts[5], parts[6]);
     }
 
     private CallbackResult alerts(long user, HolidayViews view) {

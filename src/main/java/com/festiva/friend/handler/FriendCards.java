@@ -29,11 +29,15 @@ public final class FriendCards {
     }
 
     public static String label(Friend friend) {
+        return label(friend, true);
+    }
+
+    private static String label(Friend friend, boolean showYear) {
         String name = friend.getName().replaceAll("\\s+", " ");
         if (name.codePointCount(0, name.length()) > 22)
             name = name.substring(0, name.offsetByCodePoints(0, 21)) + "…";
-        return "👤 " + name + " · %02d.%02d".formatted(friend.getBirthDay(), friend.getBirthMonth())
-                + (friend.hasYear() ? "." + friend.getBirthYear() : "");
+        return "👤 " + name + "  %02d.%02d".formatted(friend.getBirthDay(), friend.getBirthMonth())
+                + (showYear && friend.hasYear() ? "." + friend.getBirthYear() : "");
     }
 
     public static boolean selectable(Friend friend) {
@@ -66,8 +70,11 @@ public final class FriendCards {
     public static InlineKeyboardMarkup buttons(InlineKeyboardMarkup controls, List<Friend> page, String origin) {
         var rows = new ArrayList<InlineKeyboardRow>();
         for (Friend friend : page) {
-            if (selectable(friend))
-                rows.add(new InlineKeyboardRow(button(label(friend), open(friend, origin))));
+            if (!selectable(friend)) continue;
+            boolean showYear = !origin.startsWith("BV:LIST:") || page.stream().anyMatch(other ->
+                    other != friend && other.getBirthMonthDay().equals(friend.getBirthMonthDay())
+                            && other.getName().equalsIgnoreCase(friend.getName()));
+            rows.add(new InlineKeyboardRow(button(label(friend, showYear), open(friend, origin))));
         }
         rows.addAll(controls.getKeyboard());
         return InlineKeyboardMarkup.builder().keyboard(rows).build();

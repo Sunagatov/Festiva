@@ -39,7 +39,7 @@ class SupportProjectCommandHandlerTest extends MessagesTestSupport {
 
     @ParameterizedTest
     @EnumSource(Lang.class)
-    void welcomeKeepsMainKeyboardAndHelpAboutMoreHaveCoffeeButtons(Lang lang) {
+    void welcomeAndMenuRefreshKeyboardAndAboutMoreHaveCoffeeButtons(Lang lang) {
         UserStateService state = mock(UserStateService.class);
         UserPreferenceService preferences = mock(UserPreferenceService.class);
         when(preferences.getLanguage(42L)).thenReturn(lang);
@@ -47,8 +47,9 @@ class SupportProjectCommandHandlerTest extends MessagesTestSupport {
         assertThat(welcome.getReplyMarkup()).isInstanceOf(ReplyKeyboardMarkup.class);
         assertThat(welcome.getText()).contains(MessageBuilder.COFFEE_URL);
         assertThat(welcome.getLinkPreviewOptions().getIsDisabled()).isTrue();
+        assertThat(new HelpCommandHandler(state, preferences).handle(update()).getReplyMarkup())
+                .isEqualTo(welcome.getReplyMarkup());
         for (var response : java.util.List.of(
-                new HelpCommandHandler(state, preferences).handle(update()),
                 new AboutCommandHandler(state, preferences).handle(update()),
                 new MoreCommandHandler(state, preferences).handle(update()))) {
             var keyboard = (InlineKeyboardMarkup) response.getReplyMarkup();

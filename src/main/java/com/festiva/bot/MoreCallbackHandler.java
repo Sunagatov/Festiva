@@ -1,5 +1,6 @@
 package com.festiva.bot;
 
+import com.festiva.command.Navigation;
 import com.festiva.command.CommandHandler;
 import com.festiva.command.handler.MoreCommandHandler;
 import com.festiva.i18n.Lang;
@@ -32,6 +33,14 @@ public class MoreCallbackHandler {
     }
 
     public CallbackResult handle(String data, long chatId, long userId, Lang lang) {
+        if (data.startsWith("NAV:")) {
+            if (chatId != userId) return null;
+            CallbackResult screen = Navigation.menu(data, lang);
+            if (screen != null) {
+                userStateService.clearState(userId);
+                return screen;
+            }
+        }
         if (MoreCommandHandler.CALLBACK_BACK.equals(data)) {
             userStateService.clearState(userId);
             return new CallbackResult(Messages.get(lang, Messages.MORE_HEADER), MoreCommandHandler.keyboard(lang));

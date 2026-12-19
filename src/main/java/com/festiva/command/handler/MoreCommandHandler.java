@@ -1,5 +1,6 @@
 package com.festiva.command.handler;
 
+import com.festiva.command.Navigation;
 import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.i18n.Lang;
@@ -11,7 +12,6 @@ import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 
 import java.util.List;
@@ -37,6 +37,9 @@ public class MoreCommandHandler implements CommandHandler {
     public static final String CALLBACK_BACK = "MORE_BACK";
 
     private static final Map<String, String> CALLBACK_TO_COMMAND = Map.ofEntries(
+            Map.entry("NAV:list", "/list"),
+            Map.entry("NAV:month", "/thismonth"),
+            Map.entry("NAV:delete", "/deleteaccount"),
             Map.entry(CALLBACK_SEARCH, "/search"),
             Map.entry(CALLBACK_EDIT, "/edit"),
             Map.entry(CALLBACK_REMOVE, "/remove"),
@@ -75,45 +78,12 @@ public class MoreCommandHandler implements CommandHandler {
     }
 
     public static InlineKeyboardMarkup keyboard(Lang lang) {
-        return InlineKeyboardMarkup.builder()
-                .keyboard(List.of(
-                        new InlineKeyboardRow(
-                                button(lang, Messages.MORE_SEARCH_BTN, CALLBACK_SEARCH),
-                                button(lang, Messages.MORE_EDIT_BTN, CALLBACK_EDIT),
-                                button(lang, Messages.MORE_REMOVE_BTN, CALLBACK_REMOVE)
-                        ),
-                        new InlineKeyboardRow(
-                                button(lang, Messages.MORE_JUBILEE_BTN, CALLBACK_JUBILEE),
-                                button(lang, Messages.MORE_BROWSE_BTN, CALLBACK_BROWSE)
-                        ),
-                        new InlineKeyboardRow(
-                                button(lang, Messages.MORE_MISSED_BTN, CALLBACK_MISSED),
-                                button(lang, Messages.MORE_STATS_BTN, CALLBACK_STATS)
-                        ),
-                        new InlineKeyboardRow(button(lang, "holiday_header", "H:home")),
-                        new InlineKeyboardRow(
-                                button(lang, Messages.MORE_IMPORT_BTN, CALLBACK_IMPORT),
-                                button(lang, Messages.MORE_EXPORT_BTN, CALLBACK_EXPORT)
-                        ),
-                        new InlineKeyboardRow(
-                                button(lang, Messages.MORE_LANGUAGE_BTN, CALLBACK_LANGUAGE),
-                                button(lang, Messages.MORE_SETTINGS_BTN, CALLBACK_SETTINGS)
-                        ),
-                        new InlineKeyboardRow(
-                                button(lang, Messages.MORE_ABOUT_BTN, CALLBACK_ABOUT),
-                                InlineKeyboardButton.builder()
-                                        .text(Messages.get(lang, Messages.SUPPORT_PROJECT_BTN))
-                                        .url(MessageBuilder.COFFEE_URL)
-                                        .build()
-                        )
-                ))
-                .build();
-    }
-
-    private static InlineKeyboardButton button(Lang lang, String key, String callback) {
-        return InlineKeyboardButton.builder()
-                .text(Messages.get(lang, key))
-                .callbackData(callback)
-                .build();
+        return InlineKeyboardMarkup.builder().keyboard(List.of(
+                Navigation.row(lang, Messages.MORE_STATS_BTN, CALLBACK_STATS),
+                Navigation.row(lang, "nav_help", "NAV:help"),
+                Navigation.row(lang, Messages.MORE_ABOUT_BTN, CALLBACK_ABOUT),
+                new InlineKeyboardRow(MessageBuilder.coffeeButton(lang)),
+                Navigation.back(lang, "NAV:home")
+        )).build();
     }
 }

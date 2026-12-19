@@ -1,5 +1,6 @@
 package com.festiva.command.handler;
 
+import com.festiva.command.Navigation;
 import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
@@ -72,7 +73,7 @@ public class BirthdaysCommandHandler implements CommandHandler {
             }
             rows.add(row);
         }
-        rows.add(MessageBuilder.backToMoreRow(lang));
+        rows.add(Navigation.back(lang, "NAV:events"));
         return rows;
     }
 

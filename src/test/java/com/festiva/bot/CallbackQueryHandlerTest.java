@@ -452,7 +452,7 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     }
 
     @Test void holidayShortcutOpensInTheOwnersPrivateChatOnly() {
-        var shortcut = MoreCommandHandler.keyboard(Lang.EN).getKeyboard().stream().flatMap(List::stream)
+        var shortcut = com.festiva.command.Navigation.menu("NAV:events", Lang.EN).markup.getKeyboard().stream().flatMap(List::stream)
                 .filter(b -> "H:home".equals(b.getCallbackData())).findFirst().orElseThrow();
         when(holidays.handle("H:home", 1, Lang.EN)).thenReturn(new CallbackResult("Events", null));
         var query = callback(shortcut.getCallbackData());

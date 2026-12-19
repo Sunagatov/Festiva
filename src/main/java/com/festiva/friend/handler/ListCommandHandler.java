@@ -1,5 +1,6 @@
 package com.festiva.friend.handler;
 
+import com.festiva.command.handler.MoreCommandHandler;
 import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.command.handler.BirthdayView;
@@ -31,7 +32,7 @@ import java.util.List;
 public class ListCommandHandler implements CommandHandler {
 
     public static final String LIST_PAGE_PREFIX = "LIST_PAGE_";
-    public static final int PAGE_SIZE = 10;
+    public static final int PAGE_SIZE = 5;
 
     private final FriendService friendService;
     private final UserStateService userStateService;
@@ -60,7 +61,7 @@ public class ListCommandHandler implements CommandHandler {
     public String buildText(List<Friend> friends, Lang lang, boolean byDate, int page, long userId, boolean detailed) {
         LocalDate today = userDateService.todayFor(userId);
         List<Friend> sorted = byDate ? friends
-                : friends.stream().sorted(Comparator.comparing(f -> f.getName().toLowerCase(java.util.Locale.ROOT))).toList();
+                : friends.stream().sorted(Comparator.comparing(f -> Friend.normalizeName(f.getName()))).toList();
 
         int safePage = clampPage(page, sorted.size());
         List<Friend> pageFriends = paginate(sorted, safePage);
@@ -120,11 +121,15 @@ public class ListCommandHandler implements CommandHandler {
             String mode = byDate ? "DATE" : "NAME";
             if (safePage > 0)
                 nav.add(InlineKeyboardButton.builder().text("◀").callbackData(mask == 0 ? LIST_PAGE_PREFIX + mode + "_" + (safePage - 1) : view.move(mode, safePage - 1).data()).build());
+            nav.add(BirthdayView.button((safePage + 1) + "/" + totalPages, BirthdayView.IGNORE));
             if (safePage < totalPages - 1)
                 nav.add(InlineKeyboardButton.builder().text("▶").callbackData(mask == 0 ? LIST_PAGE_PREFIX + mode + "_" + (safePage + 1) : view.move(mode, safePage + 1).data()).build());
-            rows.add(nav);
+            rows.addFirst(nav);
         }
-        return view.controls(lang, InlineKeyboardMarkup.builder().keyboard(rows).build());
+        rows.add(rows.size() - 1, new InlineKeyboardRow(
+                BirthdayView.button(Messages.get(lang, Messages.MORE_SEARCH_BTN), MoreCommandHandler.CALLBACK_SEARCH),
+                view.filters(lang)));
+        return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
 
     private List<Friend> paginate(List<Friend> all, int page) {

@@ -1,8 +1,8 @@
 package com.festiva.user.api;
 
+import com.festiva.command.Navigation;
 import com.festiva.bot.BotCommandsService;
 import com.festiva.bot.CallbackResult;
-import com.festiva.command.MessageBuilder;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.UserStateService;
@@ -35,7 +35,7 @@ public class UserLanguageCallbackService {
                 .keyboard(List.of(new InlineKeyboardRow(
                         InlineKeyboardButton.builder().text((lang == Lang.EN ? "✅ " : "") + Messages.get(lang, Messages.LANG_EN_BTN)).callbackData(UserLanguageAction.callback(Lang.EN)).build(),
                         InlineKeyboardButton.builder().text((lang == Lang.RU ? "✅ " : "") + Messages.get(lang, Messages.LANG_RU_BTN)).callbackData(UserLanguageAction.callback(Lang.RU)).build()
-                )))
+                ), Navigation.back(lang, "MORE_SETTINGS")))
                 .build();
     }
 
@@ -46,7 +46,7 @@ public class UserLanguageCallbackService {
             userStateService.clearState(userId);
             commandsService.updateCommandsForUser(userId, newLang);
             return new CallbackResult(Messages.get(newLang, Messages.LANGUAGE_SET),
-                    MessageBuilder.withBackToMore(newLang, keyboard(newLang)));
+                    keyboard(newLang));
         } catch (IllegalArgumentException e) {
             Lang lang = userPreferenceService.getLanguage(userId);
             return new CallbackResult(Messages.get(lang, Messages.SESSION_EXPIRED), null);

@@ -1,5 +1,6 @@
 package com.festiva.command.handler;
 
+import com.festiva.command.Navigation;
 import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
@@ -48,7 +49,7 @@ public class JubileeCommandHandler implements CommandHandler {
         List<Friend> friends = friendService.getFriends(userId);
         if (friends.isEmpty()) {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.FRIENDS_EMPTY),
-                    MessageBuilder.withBackToMore(lang, MessageBuilder.emptyStateAddMarkup(lang)));
+                    MessageBuilder.withBack(lang, MessageBuilder.emptyStateAddMarkup(lang), "NAV:events"));
         }
         View view = view(userId, lang, 0);
         return MessageBuilder.html(chatId, view.text(), view.markup());
@@ -83,7 +84,7 @@ public class JubileeCommandHandler implements CommandHandler {
         int totalPages = Math.ceilDiv(jubilee.size(), PAGE_SIZE);
         int page = Math.max(0, Math.min(requestedPage, totalPages - 1));
         var view = new BirthdayView(BirthdayView.Screen.JUBILEE, "-", page, mask);
-        var controls = view.controls(lang, MessageBuilder.backToMoreMarkup(lang));
+        var controls = view.controls(lang, Navigation.backMarkup(lang, "NAV:events"));
         if (jubilee.isEmpty()) {
             return new View(Messages.get(lang, Messages.JUBILEE_NONE), controls);
         }

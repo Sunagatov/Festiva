@@ -1,5 +1,6 @@
 package com.festiva.command.handler;
 
+import com.festiva.command.Navigation;
 import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.i18n.Lang;
@@ -137,25 +138,31 @@ public class SettingsCommandHandler implements CommandHandler {
         Lang lang = userPreferenceService.getLanguage(userId);
         int currentHour = userPreferenceService.getNotifyHour(userId);
         String currentTz = userPreferenceService.getTimezone(userId);
-        String text = Messages.get(lang, Messages.SETTINGS_HEADER)
-                + "\n\n"
-                + Messages.get(lang, Messages.SETTINGS_TZ_HEADER);
-        InlineKeyboardMarkup keyboard = combined(currentHour, currentTz, lang);
-        return MessageBuilder.html(chatId, text, keyboard);
+        String text = Messages.get(lang, Messages.SETTINGS_HEADER) + "\n\n"
+                + Messages.get(lang, "nav_clock", currentHour, currentTz);
+        return MessageBuilder.html(chatId, text, menu(lang));
     }
 
-    public static InlineKeyboardMarkup combined(int activeHour, String activeTz, Lang lang) {
-        return combined(activeHour, activeTz, lang, null);
+    public static InlineKeyboardMarkup menu(Lang lang) {
+        return InlineKeyboardMarkup.builder().keyboard(List.of(
+                Navigation.row(lang, "intervals", "NAV:alerts"),
+                Navigation.row(lang, "nav_hour", "NAV:hour"),
+                Navigation.row(lang, "nav_zone", "NAV:zone"),
+                Navigation.row(lang, Messages.MORE_LANGUAGE_BTN, MoreCommandHandler.CALLBACK_LANGUAGE),
+                Navigation.row(lang, "nav_privacy", "NAV:data"),
+                Navigation.back(lang, "NAV:home"))).build();
     }
 
-    public static InlineKeyboardMarkup combined(int activeHour, String activeTz, Lang lang, String expandedRegion) {
-        List<InlineKeyboardRow> rows = new ArrayList<>(hourKeyboard(activeHour).getKeyboard());
-        rows.addFirst(new InlineKeyboardRow(BirthdayView.button(Messages.get(lang, "all_intervals"), "FC:times:-:MORE_SETTINGS")));
-        rows.addAll(tzRegionKeyboard(lang, expandedRegion).getKeyboard());
-        if (expandedRegion != null) {
-            rows.addAll(tzKeyboard(expandedRegion, activeTz).getKeyboard());
-        }
-        rows.add(MessageBuilder.backToMoreRow(lang));
+    public static InlineKeyboardMarkup hours(int activeHour, Lang lang) {
+        var rows = new ArrayList<>(hourKeyboard(activeHour).getKeyboard());
+        rows.add(Navigation.back(lang, MoreCommandHandler.CALLBACK_SETTINGS));
+        return InlineKeyboardMarkup.builder().keyboard(rows).build();
+    }
+
+    public static InlineKeyboardMarkup zones(String activeTz, Lang lang, String expandedRegion) {
+        var rows = new ArrayList<>(tzRegionKeyboard(lang, expandedRegion).getKeyboard());
+        if (expandedRegion != null) rows.addAll(tzKeyboard(expandedRegion, activeTz).getKeyboard());
+        rows.add(Navigation.back(lang, MoreCommandHandler.CALLBACK_SETTINGS));
         return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
 
@@ -194,17 +201,6 @@ public class SettingsCommandHandler implements CommandHandler {
         }
         if (!row.isEmpty()) rows.add(row);
         return InlineKeyboardMarkup.builder().keyboard(rows).build();
-    }
-
-    public static String regionForTimezone(String timezone) {
-        for (TimezoneRegion region : TIMEZONE_REGIONS.values()) {
-            for (TimezoneOption option : region.timezones()) {
-                if (option.id().equals(timezone)) {
-                    return region.key();
-                }
-            }
-        }
-        return null;
     }
 
     public static InlineKeyboardMarkup hourKeyboard(int activeHour) {

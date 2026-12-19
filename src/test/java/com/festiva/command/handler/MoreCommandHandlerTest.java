@@ -31,7 +31,7 @@ class MoreCommandHandlerTest extends MessagesTestSupport {
     @InjectMocks MoreCommandHandler handler;
 
     @Test
-    @DisplayName("/more → returns inline hub with search and reminders buttons")
+    @DisplayName("/more → returns inline hub with stats and help buttons")
     void handle_returnsInlineHub() {
         when(userPreferenceService.getLanguage(1L)).thenReturn(Lang.EN);
 
@@ -43,17 +43,17 @@ class MoreCommandHandlerTest extends MessagesTestSupport {
         assertThat(markup).isNotNull();
         assertThat(markup.getKeyboard()).flatExtracting(row -> row)
                 .extracting(org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton::getText)
-                .contains(Messages.get(Lang.EN, Messages.MORE_SEARCH_BTN), Messages.get(Lang.EN, Messages.MORE_SETTINGS_BTN));
+                .contains(Messages.get(Lang.EN, Messages.MORE_STATS_BTN), Messages.get(Lang.EN, "nav_help"));
     }
 
     @Test
-    @DisplayName("more keyboard does not show back button on the hub itself")
-    void keyboard_hubDoesNotShowBackButton() {
+    @DisplayName("Back returns to the main keyboard")
+    void keyboard_returnsHome() {
         var markup = MoreCommandHandler.keyboard(Lang.EN);
 
         assertThat(markup.getKeyboard()).flatExtracting(row -> row)
                 .extracting(org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton::getCallbackData)
-                .doesNotContain(MoreCommandHandler.CALLBACK_BACK);
+                .containsExactly(MoreCommandHandler.CALLBACK_STATS, "NAV:help", MoreCommandHandler.CALLBACK_ABOUT, null, "NAV:home");
     }
 
     private Update update() {

@@ -206,6 +206,51 @@ class FriendCommandTest extends IntegrationTestBase {
                 .isEqualTo(Messages.get(lang, Messages.SESSION_EXPIRED));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void keyboardNavigatesInBothLanguagesAndReturnsToTheOwnersTimeline(Lang lang) {
+        long user = 813;
+        userPreferenceService.setLanguage(user, lang);
+        userPreferenceService.setTimezone(user, "UTC");
+        var today = LocalDate.now(java.time.ZoneOffset.UTC);
+        friendService.addFriend(user, new Friend("Sample", null, today.getMonthValue(), today.getDayOfMonth()));
+        String id = "abcdef0123456789abcdef01";
+        var prefs = userPreferenceService.holidays(user);
+        prefs.personal().put(id, new com.festiva.holiday.HolidaySettings.Personal(
+                "custom", "Sample date", today.getMonthValue(), today.getDayOfMonth(), null));
+        prefs.enabled().add(id);
+        assertThat(userPreferenceService.saveHolidays(user, prefs)).isTrue();
+        var home = com.festiva.command.MessageBuilder.mainMenu(lang).getKeyboard();
+        var add = send(user, home.getFirst().getFirst().getText());
+        assertThat(add.getKeyboard()).hasSize(5);
+        var prompt = click(user, action(add, "NAV:birthday"));
+        assertThat(click(user, action(prompt.getReplyMarkup(), "NAV:add")).getReplyMarkup()).isEqualTo(add);
+        assertThat(userStateService.getState(user)).isEqualTo(com.festiva.state.BotState.IDLE);
+        var events = send(user, home.getFirst().getLast().getText());
+        assertThat(events.getKeyboard()).hasSize(7);
+        var calendar = click(user, action(events, "H:home"));
+        assertThat(click(user, action(calendar.getReplyMarkup(), "NAV:events")).getReplyMarkup()).isEqualTo(events);
+        var list = send(user, home.get(1).getFirst().getText());
+        assertThat(action(list, "MORE_SEARCH")).isEqualTo("MORE_SEARCH");
+        var upcoming = send(user, home.get(1).getLast().getText());
+        var timeline = click(user, action(upcoming, "UP:0:all:")).getReplyMarkup();
+        for (var prefix : java.util.List.of("FC:open:", "H:view:")) {
+            String target = action(timeline, prefix);
+            var detail = click(user, target);
+            assertThat(detail.getText()).contains("Sample");
+            assertThat(click(user, action(detail.getReplyMarkup(), "UP:0:all:")).getReplyMarkup()).isEqualTo(timeline);
+            assertThat(click(user + 1, target).getText()).doesNotContain("Sample");
+        }
+        var settings = send(user, home.getLast().getFirst().getText());
+        assertThat(settings.getKeyboard()).hasSize(6);
+        var hours = click(user, action(settings, "NAV:hour")).getReplyMarkup();
+        assertThat(hours.getKeyboard()).flatExtracting(row -> row).hasSize(25);
+        assertThat(click(user, action(hours, "MORE_SETTINGS")).getReplyMarkup()).isEqualTo(settings);
+        var more = send(user, home.getLast().getLast().getText());
+        assertThat(more.getKeyboard()).hasSize(5);
+        assertThat(click(user, action(more, "NAV:home")).getReplyMarkup().getKeyboard()).hasSize(3);
+    }
+
     private String action(InlineKeyboardMarkup markup, String prefix) {
         return markup.getKeyboard().stream().flatMap(java.util.List::stream)
                 .map(b -> b.getCallbackData()).filter(d -> d != null && d.startsWith(prefix)).findFirst().orElseThrow();
@@ -319,7 +364,8 @@ class FriendCommandTest extends IntegrationTestBase {
         userPreferenceService.setTimezone(user, "Asia/Kathmandu");
         userPreferenceService.setNotifyHour(user, 13);
         var settings = send(user, "/settings");
-        var global = click(user, action(settings, "FC:times:"));
+        var alerts = click(user, action(settings, "NAV:alerts"));
+        var global = click(user, action(alerts.getReplyMarkup(), "FC:times:"));
         var draft = tap(user, global, "3 days before");
         assertThat(userPreferenceService.reminderMask(user)).isNull();
         tap(user, draft, "✅ Save");
@@ -328,9 +374,9 @@ class FriendCommandTest extends IntegrationTestBase {
         assertThat(userPreferenceService.getTimezone(user)).isEqualTo("Asia/Kathmandu");
         for (int i = 0; i < 11; i++)
             friendService.addFriend(user, new Friend("Item" + i, null, 12, i + 1, Relationship.DAD));
-        String origin = "BV:LIST:NAME:1:2";
+        String origin = "BV:LIST:NAME:2:2";
         var page = click(user, origin);
-        assertThat(page.getText()).contains("2 / 2").doesNotContain("Item");
+        assertThat(page.getText()).contains("3 / 3").doesNotContain("Item");
         var details = tap(user, page, "📋 Details");
         assertThat(details.getText()).contains("Item9").doesNotContain("Item1");
         assertThat(tap(user, details, "← Back").getReplyMarkup()).isEqualTo(page.getReplyMarkup());

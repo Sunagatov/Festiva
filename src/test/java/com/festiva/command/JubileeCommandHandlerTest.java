@@ -54,7 +54,7 @@ class JubileeCommandHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         assertThat(result.getText()).contains("Alice");
         var markup = (InlineKeyboardMarkup) result.getReplyMarkup();
         assertThat(markup.getKeyboard().getFirst().getFirst().getCallbackData())
-                .isEqualTo(com.festiva.command.handler.MoreCommandHandler.CALLBACK_BACK);
+                .isEqualTo("NAV:events");
     }
 
     @Test
@@ -82,7 +82,7 @@ class JubileeCommandHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         assertThat(markup.getKeyboard().getFirst().getFirst().getText())
                 .isEqualTo(Messages.get(Lang.EN, Messages.REMOVE_EMPTY_ADD));
         assertThat(markup.getKeyboard().getLast().getFirst().getCallbackData())
-                .isEqualTo(com.festiva.command.handler.MoreCommandHandler.CALLBACK_BACK);
+                .isEqualTo("NAV:events");
     }
 
     @Test

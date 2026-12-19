@@ -82,6 +82,10 @@ public class CommandRouter {
         String mappedCommand = MessageBuilder.LABEL_TO_COMMAND.get(text);
         if (mappedCommand != null) {
             userStateService.clearState(userId);
+            if (mappedCommand.startsWith("NAV:")) {
+                var screen = Navigation.menu(mappedCommand, userPreferenceService.getLanguage(userId));
+                return MessageBuilder.html(update.getMessage().getChatId(), screen.text, screen.markup);
+            }
             return handlers.getOrDefault(mappedCommand, defaultHandler).handle(update);
         }
 
