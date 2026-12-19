@@ -1,5 +1,6 @@
 package com.festiva.user.api;
 
+import com.festiva.holiday.HolidaySettings;
 import com.festiva.i18n.Lang;
 import com.festiva.notification.ReminderInterval;
 import com.festiva.user.UserPreference;
@@ -71,6 +72,33 @@ public class UserPreferenceService {
                 .collect(Collectors.toMap(UserPreference::getTelegramUserId, pref -> pref));
     }
 
+    public List<Long> holidaySubscribers() {
+        return mongo.findDistinct(Query.query(Criteria.where("holidays.enabled.0").exists(true)),
+                "_id", UserPreference.class, Long.class);
+    }
+
+    public HolidaySettings holidays(long userId) {
+        return userPreferenceRepository.findById(userId).map(UserPreference::getHolidays)
+                .orElseGet(HolidaySettings::new);
+    }
+
+    public boolean saveHolidays(long userId, HolidaySettings settings) {
+        var next = new HolidaySettings(settings.enabled(), settings.personal(), settings.contacts(),
+                settings.leads(), settings.revision() + 1);
+        var query = Query.query(Criteria.where("telegramUserId").is(userId));
+        if (settings.revision() == 0) {
+            query.addCriteria(Criteria.where("holidays").is(null));
+            try {
+                mongo.upsert(query, preferenceUpdate("holidays", next), UserPreference.class);
+                return true;
+            } catch (org.springframework.dao.DuplicateKeyException concurrentInsert) {
+                return false;
+            }
+        }
+        query.addCriteria(Criteria.where("holidays.revision").is(settings.revision()));
+        return mongo.updateFirst(query, Update.update("holidays", next), UserPreference.class).getModifiedCount() == 1;
+    }
+
     public void markLastNotifiedDate(long userId, LocalDate date) {
         updatePreference(userId, "lastNotifiedDate", date);
     }
@@ -82,10 +110,14 @@ public class UserPreferenceService {
     private void updatePreference(long userId, String field, Object value) {
         // The settings worker and reminder scheduler run independently. Saving a
         // whole snapshot can overwrite a concurrent setting or completion marker.
+        mongo.upsert(Query.query(Criteria.where("telegramUserId").is(userId)), preferenceUpdate(field, value), UserPreference.class);
+    }
+
+    private Update preferenceUpdate(String field, Object value) {
         Update update = new Update().set(field, value);
         if (!LANGUAGE_FIELD.equals(field)) update.setOnInsert(LANGUAGE_FIELD, UserPreference.DEFAULT_LANG);
         if (!NOTIFY_HOUR_FIELD.equals(field)) update.setOnInsert(NOTIFY_HOUR_FIELD, 9);
         if (!TIMEZONE_FIELD.equals(field)) update.setOnInsert(TIMEZONE_FIELD, UserPreference.DEFAULT_TIMEZONE);
-        mongo.upsert(Query.query(Criteria.where("telegramUserId").is(userId)), update, UserPreference.class);
+        return update;
     }
 }

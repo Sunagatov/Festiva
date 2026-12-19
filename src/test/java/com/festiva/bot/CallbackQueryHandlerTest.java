@@ -45,6 +45,7 @@ import static org.mockito.Mockito.*;
 @SuppressWarnings("unused")
 class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
 
+    @Mock private com.festiva.holiday.HolidayHandler holidays;
     @Mock private UserStateService userStateService;
     @Mock private com.festiva.friend.api.FriendService friendService;
     @Mock private UpcomingBirthdaysCommandHandler upcomingHandler;
@@ -448,6 +449,18 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     @DisplayName("null CallbackQuery — returns null without throwing")
     void nullCallback_returnsNull() {
         assertThat(handler.handle(null)).isNull();
+    }
+
+    @Test void holidayShortcutOpensInTheOwnersPrivateChatOnly() {
+        var shortcut = MoreCommandHandler.keyboard(Lang.EN).getKeyboard().stream().flatMap(List::stream)
+                .filter(b -> "H:home".equals(b.getCallbackData())).findFirst().orElseThrow();
+        when(holidays.handle("H:home", 1, Lang.EN)).thenReturn(new CallbackResult("Events", null));
+        var query = callback(shortcut.getCallbackData());
+        assertThat(handler.handle(query).getText()).isEqualTo("Events");
+        var message = query.getMessage();
+        when(message.getChatId()).thenReturn(-2L);
+        assertThat(handler.handle(query)).isNull();
+        verify(holidays, times(1)).handle("H:home", 1, Lang.EN);
     }
 
     private CallbackQuery callback(String data) {

@@ -22,6 +22,7 @@ public class UserSession {
     private BotState state = BotState.IDLE;
 
     private String lastSearchQuery;
+    private String pendingEvent;
     
     @Indexed(expireAfter = "1h")
     private LocalDateTime lastActivity;

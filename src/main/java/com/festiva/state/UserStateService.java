@@ -58,9 +58,19 @@ public class UserStateService {
         saveSession(userId);
     }
 
+    public void beginEvent(long userId, String idOrType) {
+        session(userId).setPendingEvent(idOrType);
+        setState(userId, BotState.WAITING_FOR_EVENT);
+    }
+
+    public String pendingEvent(long userId) {
+        return session(userId).getPendingEvent();
+    }
+
     public void clearState(long userId) {
         UserSession s = session(userId);
         s.setState(BotState.IDLE);
+        s.setPendingEvent(null);
         friendWorkflowSessionService.clear(userId);
         pendingIcsImportService.delete(userId);
         saveSession(userId);

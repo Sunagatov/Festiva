@@ -3,6 +3,7 @@ package com.festiva.state;
 public enum BotState {
 
     IDLE,
+    WAITING_FOR_EVENT,
     WAITING_FOR_QUICK_CONFIRM,
     WAITING_FOR_NOTE,
     WAITING_FOR_USERNAME,

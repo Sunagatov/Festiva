@@ -18,6 +18,7 @@ import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
 import com.festiva.friend.handler.AddFriendCommandHandler;
 import com.festiva.friend.handler.FriendCardHandler;
+import com.festiva.holiday.HolidayHandler;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.importing.PendingIcsImportService;
@@ -48,6 +49,7 @@ public class CallbackQueryHandler {
 
     public static final String ACTION_ABOUT = "ACTION_ABOUT";
 
+    private final HolidayHandler holidays;
     private final FriendCardHandler cards;
     private final AddFriendCommandHandler add;
     private final SnoozeHandler snoozes;
@@ -104,6 +106,7 @@ public class CallbackQueryHandler {
     }
 
     private CallbackResult dispatch(String data, long chatId, long userId, Lang lang) {
+        if (data.startsWith("H:")) return chatId == userId ? holidays.handle(data, userId, lang) : null;
         CallbackResult r;
         if (data.startsWith("FD:" + BirthdayView.PREFIX)) return birthdayFilters.browse(data, userId, lang);
         if (data.startsWith("FD:" + SearchCommandHandler.SEARCH_PAGE_PREFIX))
