@@ -48,13 +48,11 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
 
     CallbackResult category(String group, int page) {
         var rows = new ArrayList<InlineKeyboardRow>();
-        List<Event> events;
+        var selection = group.equals("soon") ? settings.upcoming(today, lang) : inGroup(group);
+        var events = selection.events();
         String text = "<b>" + label("title_" + group) + "</b>";
-        if (group.equals("soon")) {
-            events = settings.upcoming(today, lang);
-        } else {
+        if (!group.equals("soon")) {
             boolean personal = group.equals("personal");
-            events = inGroup(group);
             if (personal) rows.add(row(label("add"), "types"));
             else {
                 var controls = new InlineKeyboardRow();
@@ -67,7 +65,8 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
                 if (group.equals("work") || group.equals("main")) text += "\n" + label("shared");
             }
         }
-        if (events.isEmpty()) text += "\n" + label("empty");
+        if (selection.invalidCount() > 0) text += "\n" + label("incomplete");
+        else if (events.isEmpty()) text += "\n" + label("empty");
         // Disabling the last item on a page can shrink the upcoming list before Back.
         page = Math.min(page, Math.max(0, (events.size() - 1) / PAGE));
         String origin = ":H:cat:" + group + ":" + page;
@@ -81,11 +80,10 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         return view(text, rows);
     }
 
-    private List<Event> inGroup(String group) {
+    private HolidaySettings.EventList inGroup(String group) {
         var ids = group.equals("personal") ? settings.personal().keySet().stream()
                 : RULES.stream().filter(r -> r.belongsTo(group)).map(Rule::id);
-        return ids.map(id -> resolve(id, settings, today, lang))
-                .sorted(Comparator.comparing(Event::date).thenComparing(Event::id)).toList();
+        return settings.resolveEvents(ids.toList(), today, lang);
     }
 
     CallbackResult types() {
@@ -145,7 +143,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         if (e.group().equals("islam")) title += "\n" + label("estimate");
         if (enabled) title += "\n" + settings.leads().stream().sorted(Comparator.reverseOrder())
                 .map(day -> label("lead_" + day)).collect(java.util.stream.Collectors.joining(" · "));
-        rows.add(origin == null ? back("cat:" + e.group() + ":" + inGroup(e.group()).indexOf(e) / PAGE)
+        rows.add(origin == null ? back("cat:" + e.group() + ":" + inGroup(e.group()).events().indexOf(e) / PAGE)
                 : Navigation.back(lang, origin));
         rows.add(row(label("header"), "home"));
         return view(title + names(linked), rows);

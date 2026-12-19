@@ -35,7 +35,7 @@ public class FriendService {
             throw new IllegalArgumentException("Friend cannot be null");
         }
 
-        String sanitizedName = sanitizeName(friend.getName());
+        String sanitizedName = Friend.sanitizeName(friend.getName());
         var matches = namesakes(telegramUserId, sanitizedName);
         boolean namesake = !matches.isEmpty();
         if (namesake && !allowNamesake) throw new IllegalArgumentException("Duplicate name");
@@ -126,7 +126,7 @@ public class FriendService {
     }
 
     public void updateFriendNameById(String id, long telegramUserId, String newName) {
-        String sanitizedName = sanitizeName(newName);
+        String sanitizedName = Friend.sanitizeName(newName);
         findOwnedFriend(id, telegramUserId).ifPresent(friend -> {
             String newNormalized = Friend.normalizeName(sanitizedName);
             String currentNormalized = Friend.normalizeName(friend.getName());
@@ -199,16 +199,5 @@ public class FriendService {
     public Map<Long, List<Friend>> getFriendsByUserIds(List<Long> userIds) {
         return friendRepository.findByTelegramUserIdIn(userIds).stream()
                 .collect(java.util.stream.Collectors.groupingBy(Friend::getTelegramUserId));
-    }
-
-    private String sanitizeName(String name) {
-        String sanitized = name == null ? null : name.trim();
-        if (sanitized == null || sanitized.isBlank() || sanitized.indexOf('\0') >= 0) {
-            throw new IllegalArgumentException("Friend name cannot be blank");
-        }
-        if (sanitized.length() > 100) {
-            throw new IllegalArgumentException("Friend name cannot be longer than 100 characters");
-        }
-        return sanitized;
     }
 }

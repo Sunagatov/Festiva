@@ -158,6 +158,33 @@ class BulkAddCommandHandlerTest extends MessagesTestSupport {
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.BULK_ERROR_DATE_FUTURE, 1, "Alice"));
     }
 
+    @Test
+    void csvUploadUsesTheSameByteLimitAsTheReader() throws Exception {
+        var request = update(null);
+        var document = new org.telegram.telegrambots.meta.api.objects.Document();
+        document.setMimeType("text/csv");
+        document.setFileId("fixture");
+        document.setFileSize((long) ImportFileReader.MAX_BYTES + 1);
+        when(request.getMessage().hasDocument()).thenReturn(true);
+        when(request.getMessage().getDocument()).thenReturn(document);
+        assertThat(handler.handleState(request).getText()).contains(Messages.get(Lang.EN, Messages.BULK_ADD_FILE_INVALID));
+        verifyNoInteractions(importFileReader, friendService);
+
+        document.setFileSize((long) ImportFileReader.MAX_BYTES);
+        when(importFileReader.download("fixture")).thenReturn(List.of("name,birthday", "Fixture,29.02."));
+        assertThat(handler.handleState(request).getText()).contains(Messages.get(Lang.EN, Messages.BULK_ADD_SUCCESS, 1));
+        verify(friendService).addFriend(eq(1L), argThat(friend -> !friend.hasYear() && friend.getBirthDay() == 29));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void unknownRelationshipIsReportedAsUnsaved(Lang lang) {
+        when(userPreferenceService.getLanguage(1L)).thenReturn(lang);
+        var result = handler.handleState(update("Fixture,01.02.,UNKNOWN_RELATIONSHIP"));
+        assertThat(result.getText()).contains(lang == Lang.EN ? "row was not saved" : "Запись не сохранена");
+        verify(friendService, never()).addFriend(anyLong(), any());
+    }
+
     private Update update(String text) {
         User user = mock(User.class);
         when(user.getId()).thenReturn(1L);

@@ -4,9 +4,7 @@ import com.festiva.bot.CallbackResult;
 import com.festiva.friend.entity.Friend;
 import com.festiva.friend.handler.DatePickerCallbackHandler;
 import com.festiva.friend.handler.EditCallbackHandler;
-import com.festiva.friend.handler.EditFriendCommandHandler;
 import com.festiva.friend.handler.ListCommandHandler;
-import com.festiva.friend.handler.RemoveCommandHandler;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.i18n.MessagesTestSupport;
@@ -38,8 +36,6 @@ class FriendCallbackServiceTest extends MessagesTestSupport {
     @Mock private UserStateService userStateService;
     @Mock private DatePickerCallbackHandler datePickerHandler;
     @Mock private EditCallbackHandler editHandler;
-    @Mock private RemoveCommandHandler removeCommandHandler;
-    @Mock private EditFriendCommandHandler editFriendCommandHandler;
     @Mock private UserDateService userDateService;
     @Mock private ListCommandHandler listHandler;
     @InjectMocks private FriendCallbackService service;
@@ -104,5 +100,34 @@ class FriendCallbackServiceTest extends MessagesTestSupport {
         assertThat(result.text).contains(Messages.get(Lang.EN, Messages.BIRTHDAYS_NONE,
                 Month.MARCH.getDisplayName(TextStyle.FULL_STANDALONE, Lang.EN.locale())));
         assertThat(result.markup).isNotNull();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void editAndRemoveKeepTheirOwnActionsWhenPagingAndClamping(Lang lang) {
+        var friends = java.util.stream.IntStream.range(0, 11).mapToObj(i -> {
+            var friend = new Friend("Fixture", null, 2, 29, com.festiva.friend.entity.Relationship.PET);
+            friend.setId("item" + i);
+            return friend;
+        }).toList();
+        when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(friends);
+        for (String prefix : List.of("EDIT_", "REMOVE_")) {
+            var first = service.handle(prefix + "PAGE_0", 1L, lang).markup.getKeyboard();
+            assertThat(first.get(10).getFirst().getCallbackData()).isEqualTo(prefix + "PAGE_1");
+            var last = service.handle(prefix + "PAGE_99", 1L, lang).markup.getKeyboard();
+            assertThat(last).hasSize(3);
+            assertThat(last.getFirst().getFirst().getText()).isEqualTo("Fixture 🐾 — 29.02");
+            assertThat(last.getFirst().getFirst().getCallbackData()).isEqualTo(prefix + "item10");
+            assertThat(last.get(1).getFirst().getCallbackData()).isEqualTo(prefix + "PAGE_0");
+        }
+        verifyNoInteractions(userStateService, editHandler);
+    }
+
+    @Test
+    void malformedPickerPagesCannotFallThroughToAContactAction() {
+        for (String data : List.of("EDIT_PAGE_", "REMOVE_PAGE_-1", "EDIT_PAGE_+2", "REMOVE_PAGE_x_1", "EDIT_PAGE_9999999999")) {
+            assertThat(service.handle(data, 1L, Lang.EN).text).isEqualTo(Messages.get(Lang.EN, Messages.SESSION_EXPIRED));
+        }
+        verifyNoInteractions(friendService, userStateService, editHandler);
     }
 }

@@ -187,7 +187,13 @@ class HolidayFlowTest extends MessagesTestSupport {
         assertThat(text.getValue()).contains("Завтра", "A &lt;B&gt;", "Мама", "27 лет");
         assertThat(actions.getValue().getKeyboard().getFirst().getLast().getUrl()).isEqualTo("https://t.me/test_contact");
         assertThat(new ReminderJournal(mongo).state("1:event:" + id + ":2027-03-08:1")).isEqualTo("UNKNOWN");
-        assertThat(mongo.getCollection("reminder_scans").find().first().getString("state")).isEqualTo("FAILED");
+        assertThat(mongo.getCollection("reminder_scans").countDocuments()).isEqualTo(2);
+        for (var scan : mongo.getCollection("reminder_scans").find()) {
+            assertThat(scan.getString("state")).isEqualTo("FAILED");
+            assertThat(scan.getInteger("failures")).isEqualTo(1);
+            assertThat(scan.getInteger("expected")).isEqualTo(1);
+            assertThat(scan.getInteger("accepted")).isZero();
+        }
         when(friends.getFriends(1L)).thenReturn(List.of());
         assertThat(tap("view:" + id).text).doesNotContain("A &lt;B&gt;");
     }
@@ -241,17 +247,26 @@ class HolidayFlowTest extends MessagesTestSupport {
         }
     }
 
-    @Test void corruptEventFailsTheScanWithoutSuppressingABirthday() {
+    @Test void corruptEventFailsTheScanWithoutSuppressingValidReminders() {
         var settings = preferences.holidays(1);
         settings.enabled().add("nonexistent");
+        settings.enabled().add("newyear");
         assertThat(preferences.saveHolidays(1, settings)).isTrue();
         var f = new Friend("Birthday", LocalDate.of(2000, 12, 31));
         f.setId("test");
         when(friends.getFriendsByUserIds(List.of(1L))).thenReturn(Map.of(1L, List.of(f)));
         when(sender.send(anyLong(), anyString(), any())).thenReturn(true);
         tick("2026-12-31T09:00Z");
+        tick("2026-12-31T09:00Z");
         verify(sender).send(eq(1L), contains("Birthday"), any());
-        assertThat(mongo.getCollection("reminder_scans").find().first().getString("state")).isEqualTo("FAILED");
+        verify(sender).send(eq(1L), contains("New Year"), isNull());
+        verifyNoMoreInteractions(sender);
+        assertThat(mongo.getCollection("reminder_scans").countDocuments()).isEqualTo(2);
+        for (var scan : mongo.getCollection("reminder_scans").find()) {
+            assertThat(scan.getString("state")).isEqualTo("FAILED");
+            assertThat(scan.getInteger("failures")).isEqualTo(1);
+            assertThat(scan.getInteger("expected")).isEqualTo(scan.getInteger("accepted"));
+        }
     }
 
     @Test void matchesAreSuggestedButContactSelectionIsAlwaysExplicit() {
@@ -289,7 +304,7 @@ class HolidayFlowTest extends MessagesTestSupport {
         assertThat(db.execInContainer("mongorestore", "--archive=/tmp/holiday.archive", "--nsFrom=holiday_flow.*",
                 "--nsTo=restored_holidays.*", "--drop").getExitCode()).isZero();
         var restored = new MongoTemplate(client, "restored_holidays");
-        var event = restored.findById(1L, UserPreference.class).getHolidays().upcoming(today, Lang.EN).getFirst();
+        var event = restored.findById(1L, UserPreference.class).getHolidays().upcoming(today, Lang.EN).events().getFirst();
         assertThat(event.title()).contains("Saved event");
         assertThat(event.date()).isEqualTo(today.plusDays(1));
         var recovered = new ReminderJournal(restored);

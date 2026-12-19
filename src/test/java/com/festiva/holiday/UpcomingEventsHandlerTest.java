@@ -73,4 +73,27 @@ class UpcomingEventsHandlerTest extends MessagesTestSupport {
         }
         verifyNoInteractions(friends, preferences, dates);
     }
+
+    @ParameterizedTest @EnumSource(Lang.class)
+    void keepsValidEventsNavigableAndWarnsInsteadOfClaimingAnEmptyList(Lang lang) {
+        var date = LocalDate.of(2026, 12, 31);
+        when(dates.todayFor(1)).thenReturn(date);
+        var settings = new HolidaySettings();
+        settings.personal().put("invalid", new HolidaySettings.Personal("custom", "Fixture", 2, 30, null));
+        settings.enabled().addAll(List.of("invalid", "newyear"));
+        when(preferences.holidays(1)).thenReturn(settings);
+        var invalid = new Friend("Invalid", 2000, 1, 1);
+        invalid.setBirthMonth(13);
+        when(friends.getFriends(1)).thenReturn(List.of(invalid));
+
+        String warning = lang == Lang.EN ? "Some events" : "некоторые события";
+        var all = handler.browse("UP:7:all:0", 1, lang);
+        assertThat(targets(all)).startsWith("H:view:newyear:UP:7:all:0");
+        assertThat(all.text).contains(warning);
+        assertThat(handler.browse("UP:7:birthdays:0", 1, lang).text)
+                .contains(warning).doesNotContain("No events", "событий нет");
+        var views = new HolidayViews(lang, date, settings);
+        assertThat(views.category("personal", 0).text).contains(warning).doesNotContain("Пока пусто", "No events");
+        assertThat(views.category("soon", 0).text).contains(warning);
+    }
 }

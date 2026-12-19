@@ -241,4 +241,25 @@ class BulkAddParserTest extends MessagesTestSupport {
         assertThat(r.valid()).hasSize(2);
         assertThat(r.errors()).hasSize(2);
     }
+
+    @Test
+    void malformedCsvIsRejectedWithoutSavingAnEarlierRow() {
+        var result = parse(List.of("First,01.01.", "\"Missing end,01.02."), Set.of());
+        assertThat(result.valid()).isEmpty();
+        assertThat(result.errors()).hasSize(1);
+    }
+
+    @Test
+    void unexpectedColumnsAndEmbeddedNullsDoNotCreateMisleadingContacts() {
+        var result = parse(List.of("First,01.01.,friend,extra", "Second\0name,02.02."), Set.of());
+        assertThat(result.valid()).isEmpty();
+        assertThat(result.errors()).hasSize(2);
+    }
+
+    @Test
+    void yearlessDatesDoNotAcceptSignsOrRepeatedDots() {
+        var result = parse(List.of("First,01.02...", "Second,+1.01.", "Third,1.2."), Set.of());
+        assertThat(result.valid()).extracting(f -> f.getName()).containsExactly("Third");
+        assertThat(result.errors()).hasSize(2);
+    }
 }

@@ -32,11 +32,14 @@ class HolidayCalendarTest extends MessagesTestSupport {
     @Test void allRulesAreUniqueLocalizedAndOptIn() {
         var settings = new HolidaySettings();
         var today = LocalDate.of(2026, 12, 31);
-        assertThat(settings.upcoming(today, Lang.EN)).isEmpty();
+        assertThat(settings.upcoming(today, Lang.EN).events()).isEmpty();
         for (var rule : HolidayCalendar.RULES) assertThat(settings.enabled().add(rule.id())).isTrue();
         assertThat(settings.enabled()).hasSize(44);
         for (Lang lang : Lang.values()) {
-            var events = settings.upcoming(today, lang);
+            var selection = settings.upcoming(today, lang);
+            assertThat(selection.invalidCount()).isZero();
+            var events = selection.events();
+            assertThat(events).hasSize(settings.enabled().size());
             assertThat(events).extracting(HolidaySettings.Event::date).isSorted();
             for (var event : events) {
                 assertThat(event.title()).doesNotContain("holiday_");

@@ -62,9 +62,16 @@ public class UpcomingEventsHandler implements CommandHandler {
         LocalDate today = dates.todayFor(user);
         LocalDate end = today.plusDays(days);
         var entries = new ArrayList<Entry>();
+        boolean incomplete = false;
         if (!kind.equals("other")) {
             for (var friend : friends.getFriends(user)) {
-                LocalDate date = friend.nextBirthday(today);
+                LocalDate date;
+                try {
+                    date = friend.nextBirthday(today);
+                } catch (IllegalArgumentException invalidDate) {
+                    incomplete = true;
+                    continue;
+                }
                 if (date.isAfter(end)) continue;
                 String title = "🎂 " + friend.getName().replaceAll("\\s+", " ");
                 if (friend.hasYear()) title += "  " + get(lang, "up_turns", friend.getNextAge(today));
@@ -73,7 +80,9 @@ public class UpcomingEventsHandler implements CommandHandler {
             }
         }
         if (!kind.equals("birthdays")) {
-            for (var event : preferences.holidays(user).upcoming(today, lang)) {
+            var selection = preferences.holidays(user).upcoming(today, lang);
+            incomplete |= selection.invalidCount() > 0;
+            for (var event : selection.events()) {
                 if (!event.date().isAfter(end)) entries.add(new Entry(event.date(), event.title(), "H:view:" + event.id()));
             }
         }
@@ -108,7 +117,9 @@ public class UpcomingEventsHandler implements CommandHandler {
             rows.add(nav);
         }
         rows.add(Navigation.back(lang, "NAV:home"));
-        String title = get(lang, "up_title") + (entries.isEmpty() ? "\n" + get(lang, "up_empty") : "");
+        String title = get(lang, "up_title");
+        if (incomplete) title += "\n" + get(lang, "holiday_incomplete");
+        else if (entries.isEmpty()) title += "\n" + get(lang, "up_empty");
         return new CallbackResult(title, InlineKeyboardMarkup.builder().keyboard(rows).build());
     }
 }

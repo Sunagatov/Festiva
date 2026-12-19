@@ -55,6 +55,7 @@ Use this map to choose the **smallest useful read-set**.
 - `src/main/java/com/festiva/friend/api/FriendService.java`
 
 ### ICS import / AI extraction
+- `src/main/java/com/festiva/importing/IcsBirthdayParser.java`
 - `src/main/java/com/festiva/command/handler/ImportIcsCommandHandler.java`
 - `src/main/java/com/festiva/ai/*`
 - `src/main/java/com/festiva/state/UserStateService.java`

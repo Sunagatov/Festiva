@@ -101,7 +101,7 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
             log.atError()
                     .setMessage("telegram_bot_start_failed")
                     .log();
-            throw new RuntimeException("bot.start.failed", e);
+            throw new IllegalStateException("bot.start.failed");
         }
         commandsService.registerGlobalCommands();
     }

@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.*;
 @Testcontainers
 class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
     @Container static MongoDBContainer db = new MongoDBContainer("mongo:7.0");
+    private com.mongodb.client.MongoClient client;
     MongoTemplate mongo;
     ReminderJournal journal;
     FriendService friends;
@@ -34,8 +35,11 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
     SimpleMeterRegistry meters;
     final LocalDate date = LocalDate.of(2026, 12, 11);
 
+    @AfterEach void close() { client.close(); }
+
     @BeforeEach void setup() {
-        mongo = new MongoTemplate(MongoClients.create(db.getReplicaSetUrl()), "journal_test");
+        client = MongoClients.create(db.getReplicaSetUrl());
+        mongo = new MongoTemplate(client, "journal_test");
         mongo.getDb().drop();
         journal = new ReminderJournal(mongo);
         friends = mock(FriendService.class); prefs = mock(UserPreferenceService.class); sender = mock(NotificationSender.class);
@@ -162,7 +166,7 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
         assertThat(journal.snooze(occurrence, date.atTime(12, 0).toInstant(ZoneOffset.UTC))).isTrue();
         assertThat(db.execInContainer("mongodump", "--db=journal_test", "--archive=/tmp/fixture.archive").getExitCode()).isZero();
         assertThat(db.execInContainer("mongorestore", "--archive=/tmp/fixture.archive", "--nsFrom=journal_test.*", "--nsTo=restored_test.*", "--drop").getExitCode()).isZero();
-        MongoTemplate restored = new MongoTemplate(MongoClients.create(db.getReplicaSetUrl()), "restored_test");
+        MongoTemplate restored = new MongoTemplate(client, "restored_test");
         for (String name : List.of("friends", "user_preferences", "user_sessions", "friend_workflow_sessions",
                 "pending_imports", "festiva_ai_usage", "reminder_scans", "reminder_decisions", "reminder_occurrences"))
             assertThat(restored.getCollection(name).countDocuments()).as(name).isPositive();

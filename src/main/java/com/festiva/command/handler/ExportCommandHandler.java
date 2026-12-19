@@ -55,9 +55,7 @@ public class ExportCommandHandler implements CommandHandler {
             String name = csvField(n);
             String rel = f.getRelationship() != null ? f.getRelationship().name().toLowerCase(Locale.ROOT) : "";
 
-            String birthday = f.hasYear()
-                    ? f.getBirthDate().format(MessageBuilder.DATE_FORMATTER)
-                    : String.format("%02d.%02d.", f.getBirthMonthDay().getDayOfMonth(), f.getBirthMonthDay().getMonthValue());
+            String birthday = MessageBuilder.importDate(f);
 
             csv.append(name).append(",")
                     .append(birthday).append(",")
@@ -72,12 +70,10 @@ public class ExportCommandHandler implements CommandHandler {
                             "friends.csv"))
                     .caption(Messages.get(lang, Messages.EXPORT_CAPTION))
                     .build());
-        } catch (TelegramApiException e) {
+        } catch (TelegramApiException | RuntimeException e) {
             log.atError()
                     .setMessage("friend_export_failed")
-                    .addKeyValue("userId", userId)
                     .addKeyValue("friendCount", friends.size())
-                    .setCause(e)
                     .log();
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.EXPORT_FAILED), MessageBuilder.backToMoreMarkup(lang));
         }

@@ -54,17 +54,14 @@ The main exception is `callback_unknown`, which remains `WARN` because it may in
 ## What must not be logged
 
 - raw Telegram message text
-- friend names in backend logs unless absolutely required
+- names, birthdays, relationship values, chat IDs and file IDs
+- raw provider exceptions, which can include credentials or private payloads
 - ICS summaries
 - bot token, API keys, secrets, auth headers, cookies
 - large DTO/entity dumps
 
-Prefer safe identifiers and counts:
+Use fixed diagnostic categories and aggregate counts. Examples include
 
-- `userId`
-- `friendId`
-- `updateId`
-- `chatId`
 - `durationMs`
 - `errorCount`
 - `savedCount`
@@ -82,5 +79,5 @@ Useful commands:
 ```bash
 mvn test
 mvn -Dtest=CallbackQueryHandlerTest,DatePickerCallbackHandlerTest test
-mvn -Dtest=BirthdayReminderTest,BulkAddCommandHandlerTest,ImportIcsCommandHandlerTest test
+mvn -Dtest=BirthdayReminderTest,BulkAddCommandHandlerTest,IcsBirthdayParserTest test
 ```

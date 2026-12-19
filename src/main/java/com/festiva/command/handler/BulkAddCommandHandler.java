@@ -100,8 +100,8 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
                     .document(file)
                     .caption(Messages.get(lang, Messages.BULK_ADD_CSV_CAPTION))
                     .build());
-        } catch (TelegramApiException e) {
-            log.warn("bulk.add.template.send.failed: chatId={}", chatId, e);
+        } catch (TelegramApiException | RuntimeException e) {
+            log.warn("bulk_add_template_send_failed");
         }
     }
 
@@ -123,7 +123,7 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
         }
 
         if (update.getMessage().hasDocument()) {
-            lines = downloadDocument(update, userId);
+            lines = downloadDocument(update);
             if (lines == null) {
                 return MessageBuilder.html(chatId, Messages.get(lang, Messages.BULK_ADD_FILE_INVALID));
             }
@@ -164,7 +164,6 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
 
         log.atInfo()
                 .setMessage("bulk_add_completed")
-                .addKeyValue("userId", userId)
                 .addKeyValue("submittedCount", lines.size())
                 .addKeyValue("parsedCount", result.valid().size())
                 .addKeyValue("addedCount", added.size())
@@ -213,24 +212,20 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
         return sb.toString();
     }
 
-    private List<String> downloadDocument(Update update, long userId) {
+    private List<String> downloadDocument(Update update) {
         try {
             var doc = update.getMessage().getDocument();
             String mime = doc.getMimeType();
             if (mime != null && !mime.startsWith("text/") && !mime.equals("application/octet-stream")) {
                 return null;
             }
-            if (doc.getFileSize() != null && doc.getFileSize() > 512_000) {
+            if (doc.getFileSize() != null && doc.getFileSize() > ImportFileReader.MAX_BYTES) {
                 return null;
             }
 
             return importFileReader.download(doc.getFileId());
         } catch (TelegramApiException | IOException e) {
-            log.atWarn()
-                    .setMessage("bulk_add_file_download_failed")
-                    .addKeyValue("userId", userId)
-                    .addKeyValue("exceptionType", e.getClass().getSimpleName())
-                    .log();
+            log.warn("bulk_add_file_download_failed");
             return null;
         }
     }

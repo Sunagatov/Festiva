@@ -68,6 +68,13 @@ the user's day complete. A per-user processing or preference-write failure is
 isolated, increments `processingFailures` and makes the run unsuccessful.
 A top-level database-read failure also leaves the run unsuccessful.
 
+At the notification time an unknown holiday ID or malformed personal date
+counts as a processing failure. Valid events and birthdays for that user
+still run. Upcoming lists warn about incomplete results in both languages.
+A successful scan requires equal expected and accepted counts, including
+previously accepted occurrences. An uncertain provider response never counts
+as acceptance.
+
 ## Operational signals
 
 `ReminderMetrics` exports:

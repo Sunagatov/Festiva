@@ -42,29 +42,28 @@ public class BotCommandsService {
             if (languageCode != null) {
                 builder.languageCode(languageCode);
             }
-            telegramClient.execute(builder.build());
-        } catch (TelegramApiException e) {
-            log.atWarn()
-                    .setMessage("bot_commands_register_failed")
-                    .addKeyValue("language", languageCode == null ? "default" : languageCode)
-                    .setCause(e)
-                    .log();
+            if (!Boolean.TRUE.equals(telegramClient.execute(builder.build()))) {
+                log.warn("bot_commands_register_failed");
+            }
+        } catch (TelegramApiException | RuntimeException failure) {
+            log.warn("bot_commands_register_failed");
         }
         registerProfile(commandsLang, languageCode);
     }
 
     private void registerProfile(Lang lang, String languageCode) {
         try {
-            telegramClient.execute(SetMyDescription.builder()
+            Boolean description = telegramClient.execute(SetMyDescription.builder()
                     .description(Messages.get(lang, Messages.SUPPORT_PROFILE, MessageBuilder.COFFEE_URL))
                     .languageCode(languageCode).build());
-            telegramClient.execute(SetMyShortDescription.builder()
+            Boolean shortDescription = telegramClient.execute(SetMyShortDescription.builder()
                     .shortDescription(Messages.get(lang, Messages.SUPPORT_PROFILE_SHORT, MessageBuilder.COFFEE_URL))
                     .languageCode(languageCode).build());
-        } catch (TelegramApiException e) {
-            log.atWarn().setMessage("bot_profile_register_failed")
-                    .addKeyValue("language", languageCode == null ? "default" : languageCode)
-                    .setCause(e).log();
+            if (!Boolean.TRUE.equals(description) || !Boolean.TRUE.equals(shortDescription)) {
+                log.warn("bot_profile_register_failed");
+            }
+        } catch (TelegramApiException | RuntimeException failure) {
+            log.warn("bot_profile_register_failed");
         }
     }
 
@@ -77,18 +76,18 @@ public class BotCommandsService {
 
     public void updateCommandsForUser(long chatId, Lang lang) {
         try {
-            telegramClient.execute(SetMyCommands.builder()
+            Boolean accepted = telegramClient.execute(SetMyCommands.builder()
                     .commands(commandsProvider.getCommandsForLanguage(lang))
                     .scope(new BotCommandScopeChat(String.valueOf(chatId)))
                     .build());
-            registeredLanguages.put(chatId, lang);
-        } catch (TelegramApiException e) {
-            log.atWarn()
-                    .setMessage("bot_commands_update_failed")
-                    .addKeyValue("chatId", chatId)
-                    .addKeyValue("language", lang.name())
-                    .setCause(e)
-                    .log();
+            if (Boolean.TRUE.equals(accepted)) {
+                registeredLanguages.put(chatId, lang);
+                return;
+            }
+        } catch (TelegramApiException | RuntimeException failure) {
+            // Menu refresh is optional. Keep routing this update even if Telegram is unavailable.
         }
+        registeredLanguages.invalidate(chatId);
+        log.warn("bot_commands_update_failed");
     }
 }

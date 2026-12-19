@@ -28,10 +28,21 @@ public final class MessageBuilder {
 
     public static final String COFFEE_URL = "https://buymeacoffee.com/lucky_1uck";
 
-    public static final DateTimeFormatter DATE_FORMATTER =
+    private static final DateTimeFormatter DATE_FORMATTER =
             DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
 
+    private static final DateTimeFormatter MONTH_DAY = DateTimeFormatter.ofPattern("dd.MM", Locale.ROOT);
+
     private MessageBuilder() {}
+
+    public static String compactDate(Friend friend) {
+        return friend.hasYear() ? friend.getBirthDate().format(DATE_FORMATTER)
+                : friend.getBirthMonthDay().format(MONTH_DAY);
+    }
+
+    public static String importDate(Friend friend) {
+        return compactDate(friend) + (friend.hasYear() ? "" : ".");
+    }
 
     public static String birthdayLabel(Friend friend, Lang lang) {
         var birthday = friend.getBirthMonthDay();
