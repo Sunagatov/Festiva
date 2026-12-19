@@ -184,6 +184,31 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         verify(client).execute(captor.capture());
         org.assertj.core.api.Assertions.assertThat(captor.getValue().getText()).contains("private chat");
     }
+    @Test void privateStartKeepsTheReplyKeyboardAndOffersSetupOnlyOnce() throws Exception {
+        TelegramClient client = mock(TelegramClient.class);
+        var router = mock(CommandRouter.class);
+        var preferences = mock(UserPreferenceService.class);
+        when(preferences.getLanguage(42L)).thenReturn(Lang.EN);
+        when(preferences.beginHolidaySetup(42L)).thenReturn("fixture", (String) null);
+        var bot = new BirthdayBot(router, mock(CallbackQueryHandler.class), client,
+                "unused", mock(MetricsSender.class), mock(BotCommandsService.class), null, preferences,
+                new BotAbuseGuard(30, 300, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
+        var message = new Message();
+        message.setFrom(new User(42L, "Fixture", false));
+        message.setChat(new org.telegram.telegrambots.meta.api.objects.chat.Chat(42L, "private"));
+        message.setText("/start");
+        var update = new Update();
+        update.setMessage(message);
+        var welcome = com.festiva.command.MessageBuilder.html(42L, "Welcome", com.festiva.command.MessageBuilder.mainMenu(Lang.EN));
+        when(router.route(update)).thenReturn(welcome);
+        bot.consume(update);
+        bot.consume(update);
+        var sent = org.mockito.ArgumentCaptor.forClass(SendMessage.class);
+        verify(client, org.mockito.Mockito.times(3)).execute(sent.capture());
+        org.assertj.core.api.Assertions.assertThat(sent.getAllValues()).extracting(SendMessage::getText)
+                .containsExactly("Welcome", com.festiva.i18n.Messages.get(Lang.EN, "holiday_setup"), "Welcome");
+    }
+
     private static com.festiva.metrics.TelegramPollingMetrics pollingMetrics() {
         return new com.festiva.metrics.TelegramPollingMetrics(
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());

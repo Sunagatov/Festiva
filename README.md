@@ -46,15 +46,16 @@ Send `/menu` to refresh the keyboard after an update or language change.
 
 ## 🎉 Holidays and personal dates
 
-Open `/holidays` or **Events → Holidays** (**Праздники → Календарные праздники**). All subscriptions start off.
+Open **Events → Configure event alerts** or **Settings → Holidays and personal dates**.
+Use `/holidays` to browse dates, see details or link contacts.
 
-1. Choose Russian holidays, family and friends, professional holidays, Orthodox and traditional holidays, or Muslim holidays. Enable one date or a whole category. Teachers’ Day has one shared switch in both lists.
-2. Under **Add an event**, choose a type and send a date, for example `14.05.2018 Alex` or `14.05`. Custom events need a name. Switch on reminders in the event details. The year sets the first occurrence and anniversary count. Events repeat annually, with 29 February observed on 28 February in other years.
-3. **Select people** links saved birthday cards. Relevant relationships appear first. You decide whom to include. Festiva sends reminders only to you. A contact’s chat button opens Telegram for you to write your own message.
-4. **Reminders** lets you select a week before, the previous day (default), the day itself, or a combination. Holidays use the local hour and time zone from `/settings`. Birthday intervals stay independent.
-5. **Upcoming** shows enabled events in date order. Use **Personal dates** to edit or delete personal dates.
+1. The first private `/start` offers quick setup to users without existing preferences or friends. Five international holidays are preselected. Continue enables the selected calendars with reminders one day before and on the day. Skip leaves them off. Existing accounts keep their selections.
+2. Choose international, Russian, British, family, professional, Orthodox, Muslim or Catholic celebrations. Tap a date to change it immediately or enable or disable the whole group. Shared holidays have one selection across every list. Totals count unique dates by event ID.
+3. Pause all event reminders without changing the selections or birthday schedule. Pick any combination of 14, 7, 3 or 1 days before and the day itself. At least one interval is required. Follow the birthday hour or select an independent local hour. Both use the time zone in `/settings`.
+4. Under **Add an event**, enter a date such as `14.05.2018 Alex` or `14.05`. Custom events require a name. Newly created dates are selected automatically and respect the pause switch. The year sets the first occurrence and anniversary count. Events repeat annually, with 29 February observed on 28 February in other years.
+5. **Details and contacts** opens event cards. Link people explicitly. Only the owner receives reminders. **Upcoming** continues to show selected dates while alerts are paused.
 
-The catalogue includes unofficial observances. Orthodox dates follow the Julian Easter calculation. Dates marked ≈ use the JDK’s Umm al-Qura calendar and may differ from local announcements. No external calendar connection is required.
+The catalogue includes observances and recurring British holiday dates, excluding substitute days and one-off bank holidays. Western Easter uses the Gregorian calculation and Orthodox Easter uses the Julian calculation. Dates marked ≈ use the JDK’s Umm al-Qura calendar and may differ from local announcements. No external calendar connection is required.
 
 ## 🚀 Quick Start
 

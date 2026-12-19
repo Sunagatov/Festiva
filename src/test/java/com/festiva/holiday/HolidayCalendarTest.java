@@ -17,6 +17,11 @@ class HolidayCalendarTest extends MessagesTestSupport {
             "newyear,2026-12-31,2027-01-01", "women,2027-03-08,2027-03-08",
             "father,2026-01-01,2026-10-18", "mother,2026-01-01,2026-11-29",
             "admin,2026-01-01,2026-07-31", "builder,2026-01-01,2026-08-09",
+            "westereaster,2026-01-01,2026-04-05", "westereaster,2026-12-19,2027-03-28",
+            "ukmother,2026-12-19,2027-03-07", "ukfather,2026-12-19,2027-06-20",
+            "goodfriday,2026-12-19,2027-03-26", "mayday,2026-12-19,2027-05-03",
+            "springbank,2026-12-19,2027-05-31", "remembrance,2026-12-19,2027-11-14",
+            "boxing,2026-12-19,2026-12-26", "christmas,2026-12-19,2027-01-07",
             "medic,2026-01-01,2026-06-21", "programmer,2024-01-01,2024-09-12",
             "programmer,2026-01-01,2026-09-13", "christmas,2026-12-31,2027-01-07",
             "easter,2024-01-01,2024-05-05", "easter,2026-12-31,2027-05-02",
@@ -34,7 +39,7 @@ class HolidayCalendarTest extends MessagesTestSupport {
         var today = LocalDate.of(2026, 12, 31);
         assertThat(settings.upcoming(today, Lang.EN).events()).isEmpty();
         for (var rule : HolidayCalendar.RULES) assertThat(settings.enabled().add(rule.id())).isTrue();
-        assertThat(settings.enabled()).hasSize(44);
+        assertThat(settings.enabled()).hasSize(59);
         for (Lang lang : Lang.values()) {
             var selection = settings.upcoming(today, lang);
             assertThat(selection.invalidCount()).isZero();

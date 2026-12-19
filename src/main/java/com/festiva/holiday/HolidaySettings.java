@@ -10,9 +10,25 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 public record HolidaySettings(Set<String> enabled, Map<String, Personal> personal,
-                              Map<String, Set<String>> contacts, Set<Integer> leads, long revision) {
+                              Map<String, Set<String>> contacts, Set<Integer> leads, long revision,
+                              Boolean paused, Integer hour, String setupId) {
+    static final List<Integer> INTERVALS = List.of(0, 1, 3, 7, 14);
+
+    public boolean isPaused() { return Boolean.TRUE.equals(paused); }
+
+    public int effectiveHour(int fallback) { return hour == null ? fallback : hour; }
+
+    HolidaySettings withTiming(boolean mute, Integer atHour) {
+        return new HolidaySettings(enabled, personal, contacts, leads, revision, mute, atHour, null);
+    }
+
+    public HolidaySettings nextRevision() {
+        // Changing any holiday preference invalidates outstanding quick setup buttons.
+        return new HolidaySettings(enabled, personal, contacts, leads, revision + 1, paused, hour, null);
+    }
+
     public HolidaySettings() {
-        this(new LinkedHashSet<>(), new LinkedHashMap<>(), new HashMap<>(), new TreeSet<>(Set.of(1)), 0);
+        this(new LinkedHashSet<>(), new LinkedHashMap<>(), new HashMap<>(), new TreeSet<>(Set.of(1)), 0, false, null, null);
     }
 
     public record Event(String id, String group, String title, LocalDate date) {

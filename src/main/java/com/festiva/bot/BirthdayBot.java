@@ -173,6 +173,10 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
                 SendMessage response = commandRouter.route(update);
                 if (response != null) {
                     telegramClient.execute(response);
+                    String text = update.getMessage().getText();
+                    if (text != null && text.matches("/start(?:@\\w+)?(?:\\s.*)?") && chatId == userId && userId > 0) {
+                        offerHolidaySetup(userId);
+                    }
                 }
             }
             metricsSender.sendMetrics(update, "SUCCESS", System.currentTimeMillis() - startTime);
@@ -198,6 +202,17 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
                         .setMessage("telegram_update_fallback_message_failed")
                         .log();
             }
+        }
+    }
+
+    private void offerHolidaySetup(long user) {
+        try {
+            String setup = userPreferenceService.beginHolidaySetup(user);
+            if (setup == null) return;
+            var screen = com.festiva.holiday.HolidaySetup.first(setup, userPreferenceService.getLanguage(user));
+            telegramClient.execute(com.festiva.command.MessageBuilder.html(user, screen.text, screen.markup));
+        } catch (TelegramApiException | RuntimeException failure) {
+            log.warn("holiday_setup_unavailable");
         }
     }
 

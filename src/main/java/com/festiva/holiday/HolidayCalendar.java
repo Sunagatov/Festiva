@@ -20,11 +20,18 @@ final class HolidayCalendar {
 
     record Rule(String id, String group, UnaryOperator<LocalDate> next) {
         boolean belongsTo(String category) {
-            return group.equals(category) || (id.equals("teacher") && category.equals("work"));
+            if (group.equals(category)) return true;
+            return switch (category) {
+                case "international" -> List.of("newyear", "valentine", "women", "friendship", "eve").contains(id);
+                case "british" -> List.of("newyear", "eve", "goodfriday", "westereaster", "decchristmas").contains(id);
+                case "main" -> id.equals("christmas");
+                case "work" -> id.equals("teacher");
+                default -> false;
+            };
         }
     }
 
-    static final List<String> GROUPS = List.of("main", "family", "work", "orthodox", "islam");
+    static final List<String> GROUPS = List.of("international", "main", "british", "family", "work", "orthodox", "islam", "catholic");
     static final List<String> TYPES = List.of("wedding", "relationship", "meeting", "engagement", "nameday",
             "memory", "pet", "job", "home", "graduation", "custom");
     static final List<Rule> RULES = List.of(
@@ -45,6 +52,14 @@ final class HolidayCalendar {
             fixed("police", "work", 11, 10), weekday("builder", "work", 8, 2, SUNDAY),
             fixed("lawyer", "work", 12, 3), fixed("space", "work", 4, 12),
             weekday("admin", "work", 7, -1, FRIDAY), fixed("coach", "work", 10, 30),
+            fixed("accountant", "work", 11, 21),
+            western("ukmother", "british", -21), weekday("ukfather", "british", 6, 3, SUNDAY),
+            weekday("mayday", "british", 5, 1, MONDAY), weekday("springbank", "british", 5, -1, MONDAY),
+            fixed("bonfire", "british", 11, 5), weekday("remembrance", "british", 11, 2, SUNDAY),
+            fixed("boxing", "british", 12, 26), fixed("decchristmas", "catholic", 12, 25),
+            western("goodfriday", "catholic", -2), western("westereaster", "catholic", 0),
+            western("pentecost", "catholic", 49), fixed("allsaints", "catholic", 11, 1),
+            fixed("presentation", "orthodox", 2, 15), fixed("annunciation", "orthodox", 4, 7),
             fixed("christmas", "orthodox", 1, 7), fixed("epiphany", "orthodox", 1, 19),
             paschal("maslenitsa", -55), paschal("forgiveness", -49), paschal("palm", -7),
             paschal("easter", 0), paschal("trinity", 49),
@@ -63,6 +78,20 @@ final class HolidayCalendar {
         return new Rule(id, group, from -> {
             LocalDate candidate = date.apply(from.getYear());
             return candidate.isBefore(from) ? date.apply(from.getYear() + 1) : candidate;
+        });
+    }
+
+    // Gregorian Easter (Meeus/Jones/Butcher). British Mothering Sunday is three weeks earlier.
+    private static Rule western(String id, String group, int offset) {
+        return annual(id, group, year -> {
+            int century = year / 100;
+            int golden = year % 19;
+            int correction = (century - (century + 8) / 25 + 1) / 3;
+            int moon = (19 * golden + century - century / 4 - correction + 15) % 30;
+            int sunday = (32 + 2 * (century % 4) + 2 * (year % 100 / 4) - moon - year % 4) % 7;
+            int adjustment = (golden + 11 * moon + 22 * sunday) / 451;
+            int date = moon + sunday - 7 * adjustment + 114;
+            return LocalDate.of(year, date / 31, date % 31 + 1).plusDays(offset);
         });
     }
 

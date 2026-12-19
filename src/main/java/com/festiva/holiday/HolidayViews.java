@@ -19,10 +19,10 @@ import static com.festiva.holiday.HolidayCalendar.*;
 import static com.festiva.util.HtmlEscaper.escape;
 
 public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings) {
-    private static final int PAGE = 6;
+    private static final int PAGE = 8;
 
     private String label(String key) { return Messages.get(lang, "holiday_" + key); }
-    private String check(boolean on) { return on ? "✅ " : "▫️ "; }
+    private String check(boolean on) { return on ? "✅ " : "⬜ "; }
     private InlineKeyboardRow row(String title, String action) {
         return new InlineKeyboardRow(button(title, "H:" + action));
     }
@@ -36,14 +36,78 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         var rows = new ArrayList<InlineKeyboardRow>();
         for (String group : GROUPS) {
             long count = RULES.stream().filter(r -> r.belongsTo(group) && settings.enabled().contains(r.id())).count();
-            rows.add(row(label(group) + (count == 0 ? "" : " · " + count), "cat:" + group + ":0"));
+            rows.add(row(label(group) + " · " + count + "/" + RULES.stream().filter(r -> r.belongsTo(group)).count(), "cat:" + group + ":0"));
         }
         long enabledPersonal = settings.personal().keySet().stream().filter(settings.enabled()::contains).count();
         rows.add(row(label("personal") + " · " + enabledPersonal, "cat:personal:0"));
         rows.add(row(label("add"), "types"));
+        rows.add(row(label("configure"), "manage"));
         rows.add(new InlineKeyboardRow(button(label("soon"), "H:cat:soon:0"), button(label("alerts"), "H:alerts")));
         rows.add(Navigation.back(lang, "NAV:events"));
         return view(label("intro"), rows);
+    }
+
+    CallbackResult manage(int fallback, String zone, String backTo) {
+        var rows = new ArrayList<InlineKeyboardRow>();
+        rows.add(row(label(settings.isPaused() ? "resume" : "pause"), settings.isPaused() ? "resume" : "pause"));
+        for (String group : GROUPS) {
+            var rules = RULES.stream().filter(r -> r.belongsTo(group)).toList();
+            long count = rules.stream().filter(r -> settings.enabled().contains(r.id())).count();
+            rows.add(row(label(group) + " · " + count + "/" + rules.size(), "group:" + group + ":0"));
+        }
+        rows.add(row(label("personal") + " · " + settings.personal().keySet().stream().filter(settings.enabled()::contains).count()
+                + "/" + settings.personal().size(), "group:personal:0"));
+        rows.add(row(label("alerts"), "alerts"));
+        rows.add(Navigation.back(lang, backTo));
+        long selected = RULES.stream().filter(rule -> settings.enabled().contains(rule.id())).count();
+        String summary = Messages.get(lang, "holiday_summary", selected, RULES.size(),
+                settings.effectiveHour(fallback), escape(zone));
+        return view(summary + (settings.isPaused() ? "\n" + label("paused") : ""), rows);
+    }
+
+    CallbackResult group(String group, int page) {
+        var selection = inGroup(group);
+        var events = selection.events();
+        page = Math.min(page, Math.max(0, (events.size() - 1) / PAGE));
+        var rows = new ArrayList<InlineKeyboardRow>();
+        long selected = events.stream().filter(e -> settings.enabled().contains(e.id())).count();
+        String title = "<b>" + label("title_" + group) + "</b>\n"
+                + Messages.get(lang, "holiday_tap", selected, events.size());
+        if (selection.invalidCount() > 0) title += "\n" + label("incomplete");
+        if (settings.isPaused()) title += "\n" + label("paused");
+        if (group.equals("islam")) title += "\n" + label("estimate");
+        if (!group.equals("personal")) title += "\n" + label("shared");
+        for (var event : slice(events, page)) {
+            boolean on = settings.enabled().contains(event.id());
+            String date = event.date().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM", lang.locale()));
+            rows.add(row(check(on) + date + "  " + event.title(),
+                    (on ? "unset:" : "set:") + group + ":" + page + ":" + event.id()));
+        }
+        navigation(rows, page, events.size(), "group:" + group + ":");
+        if (!events.isEmpty()) {
+            var bulk = new InlineKeyboardRow();
+            if (selected < events.size()) bulk.add(button(label("enable_all"), "H:enable:" + group));
+            if (selected > 0) bulk.add(button(label("disable_all"), "H:disable:" + group));
+            rows.add(bulk);
+        }
+        rows.add(row(label("details"), "cat:" + group + ":" + page));
+        rows.add(back("manage"));
+        return view(title, rows);
+    }
+
+    CallbackResult hours(int fallback) {
+        var rows = new ArrayList<InlineKeyboardRow>();
+        for (int start = 0; start < 24; start += 4) {
+            var row = new InlineKeyboardRow();
+            for (int hour = start; hour < start + 4; hour++) {
+                String label = (settings.effectiveHour(fallback) == hour ? "✅ " : "") + "%02d:00".formatted(hour);
+                row.add(button(label, "H:hour:" + hour));
+            }
+            rows.add(row);
+        }
+        rows.add(row(Messages.get(lang, "holiday_follow", fallback), "hour:default"));
+        rows.add(back("alerts"));
+        return view(label("clock"), rows);
     }
 
     CallbackResult category(String group, int page) {
@@ -107,11 +171,12 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
 
     CallbackResult alerts(String hour, String zone) {
         var rows = new ArrayList<InlineKeyboardRow>();
-        for (int lead : List.of(7, 1, 0)) {
+        for (int lead : HolidaySettings.INTERVALS) {
             boolean on = settings.leads().contains(lead);
             rows.add(row(check(on) + label("lead_" + lead), (on ? "drop:" : "lead:") + lead));
         }
-        rows.add(Navigation.back(lang, "NAV:alerts"));
+        rows.add(row(label("clock") + " · " + hour, "hours"));
+        rows.add(back("manage"));
         return view("<b>" + label("alerts_title") + "</b>\n" + hour + " · " + escape(zone)
                 + "\n" + label("timing"), rows);
     }
@@ -141,6 +206,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
             title += "\n" + label("annual");
         }
         if (e.group().equals("islam")) title += "\n" + label("estimate");
+        if (settings.isPaused()) title += "\n" + label("paused");
         if (enabled) title += "\n" + settings.leads().stream().sorted(Comparator.reverseOrder())
                 .map(day -> label("lead_" + day)).collect(java.util.stream.Collectors.joining(" · "));
         rows.add(origin == null ? back("cat:" + e.group() + ":" + inGroup(e.group()).events().indexOf(e) / PAGE)
@@ -209,7 +275,21 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         return row;
     }
 
-    public CallbackResult reminder(Event e, int lead, List<Friend> friends) {
+    public CallbackResult reminders(List<Event> events, int lead, List<Friend> friends) {
+        if (events.size() == 1) return reminder(events.getFirst(), lead, friends);
+        var text = new StringBuilder(label("when_" + lead)).append(" · ").append(events.getFirst().dateLabel(lang));
+        var rows = new ArrayList<InlineKeyboardRow>();
+        for (var event : events) {
+            text.append("\n• ").append(escape(event.title()));
+            int count = linked(event, friends).size();
+            if (count > 0) rows.add(row("👥 " + event.title() + " · " + count, "show:" + event.id() + ":0"));
+        }
+        if (events.stream().anyMatch(event -> event.group().equals("islam"))) text.append("\n").append(label("estimate"));
+        rows.add(row(label("configure"), "manage"));
+        return view(text.toString(), rows);
+    }
+
+    private CallbackResult reminder(Event e, int lead, List<Friend> friends) {
         var people = linked(e, friends);
         String title = label("when_" + lead) + "\n<b>" + escape(e.title()) + "</b>\n" + e.dateLabel(lang);
         if (e.group().equals("islam")) title += "\n" + label("estimate");

@@ -214,15 +214,33 @@ public class BirthdayReminder {
             stats.notifiedUsers++;
         }
         // A birthday completion marker must never suppress a holiday (or vice versa).
+        if (!events.isEmpty()) deliverEvents(userId, new HolidayViews(lang, today, pref.getHolidays()), events, friends, stats);
+    }
+
+    private void deliverEvents(long user, HolidayViews view, List<EventDelivery> events,
+                               List<Friend> friends, ReminderRunStats stats) {
+        // Only combine events with the same target date. Keep a separate claim and outcome per occurrence.
+        var dates = new java.util.LinkedHashMap<LocalDate, List<EventDelivery>>();
         for (var event : events) {
-            if ("ACCEPTED".equals(journal.state(event.occurrence()))) {
-                stats.alreadyAccepted++;
-                continue;
-            }
-            var message = new HolidayViews(lang, today, pref.getHolidays()).reminder(event.event(), event.lead(), friends);
-            if (deliver(userId, event.occurrence(), message.text, message.markup, stats) == DeliveryResult.RECIPIENT_UNAVAILABLE) {
-                reminderMetrics.recordUnavailableRecipient();
-                return;
+            if ("ACCEPTED".equals(journal.state(event.occurrence()))) stats.alreadyAccepted++;
+            else dates.computeIfAbsent(event.event().date(), ignored -> new ArrayList<>()).add(event);
+        }
+        // Eight bounded titles and buttons fit inside Telegram's message limits.
+        for (var group : dates.values()) {
+            for (int start = 0; start < group.size(); start += 8) {
+                var claimed = new ArrayList<EventDelivery>();
+                for (var event : group.subList(start, Math.min(start + 8, group.size()))) {
+                    if (journal.claim(event.occurrence())) claimed.add(event);
+                    else stats.notificationFailures++;
+                }
+                if (claimed.isEmpty()) continue;
+                var message = view.reminders(claimed.stream().map(EventDelivery::event).toList(),
+                        claimed.getFirst().lead(), friends);
+                var ids = claimed.stream().map(EventDelivery::occurrence).toList();
+                if (sendClaimed(user, ids, message.text, message.markup, stats) == DeliveryResult.RECIPIENT_UNAVAILABLE) {
+                    reminderMetrics.recordUnavailableRecipient();
+                    return;
+                }
             }
         }
     }
@@ -235,7 +253,7 @@ public class BirthdayReminder {
         if (settings == null || settings.enabled().isEmpty()) return List.of();
         var today = now.toLocalDate();
         // atZone moves a skipped spring hour forward and picks the first autumn occurrence.
-        var target = today.atTime(pref.effectiveNotifyHour(), 0).atZone(now.getZone());
+        var target = today.atTime(settings.effectiveHour(pref.effectiveNotifyHour()), 0).atZone(now.getZone());
         var precision = scheduled ? ChronoUnit.MINUTES : ChronoUnit.HOURS;
         if (!now.truncatedTo(precision).equals(target.truncatedTo(precision))) return List.of();
         var due = new ArrayList<EventDelivery>();
@@ -246,9 +264,9 @@ public class BirthdayReminder {
         }
         for (var event : selection.events()) {
             int lead = (int) ChronoUnit.DAYS.between(today, event.date());
-            boolean expected = settings.leads().contains(lead);
+            boolean expected = !settings.isPaused() && settings.leads().contains(lead);
             String occurrence = journal.eventDecision(scan, user, event.id(), event.date(), lead, today,
-                    now.getZone().getId(), expected ? "EXPECTED" : "NOT_DUE_DATE");
+                    now.getZone().getId(), settings.isPaused() ? "DISABLED" : expected ? "EXPECTED" : "NOT_DUE_DATE");
             if (expected) due.add(new EventDelivery(event, lead, occurrence));
         }
         return due;
@@ -298,6 +316,11 @@ public class BirthdayReminder {
             stats.notificationFailures++;
             return DeliveryResult.FAILED;
         }
+        return sendClaimed(userId, List.of(occurrence), message, actions, stats);
+    }
+
+    private DeliveryResult sendClaimed(long userId, List<String> occurrences, String message,
+                                       InlineKeyboardMarkup actions, ReminderRunStats stats) {
         String outcome;
         try {
             outcome = notificationSender.send(userId, message, actions) ? "ACCEPTED" : "UNKNOWN";
@@ -309,12 +332,12 @@ public class BirthdayReminder {
             outcome = "UNKNOWN";
         }
         // If this write fails, SENDING remains unresolved and is never automatically reclaimed.
-        journal.outcome(occurrence, outcome);
+        for (String occurrence : occurrences) journal.outcome(occurrence, outcome);
         if ("ACCEPTED".equals(outcome)) {
-            stats.notificationsSent++;
+            stats.notificationsSent += occurrences.size();
             return DeliveryResult.SENT;
         }
-        stats.notificationFailures++;
+        stats.notificationFailures += occurrences.size();
         log.error("birthday_reminder_delivery_unresolved outcome={}", outcome);
         return "BLOCKED".equals(outcome) ? DeliveryResult.RECIPIENT_UNAVAILABLE : DeliveryResult.FAILED;
     }
