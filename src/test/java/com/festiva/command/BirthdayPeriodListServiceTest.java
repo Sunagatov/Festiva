@@ -46,7 +46,7 @@ class BirthdayPeriodListServiceTest extends MessagesTestSupport {
         var view = service.view(USER_ID, Lang.EN,
                 BirthdayPeriodListService.Period.THIS_MONTH, true, 0);
 
-        assertThat(view.text()).contains("Birthdays — October", "Earlier", "Later")
+        assertThat(view.text()).contains("See who has a birthday this month", "October", "Earlier", "Later")
                 .doesNotContain("Other month");
         assertThat(view.text()).containsSubsequence("Earlier", "Later");
         assertThat(view.markup().getKeyboard().getFirst()).hasSize(2);

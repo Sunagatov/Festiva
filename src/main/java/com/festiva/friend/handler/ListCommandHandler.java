@@ -88,7 +88,7 @@ public class ListCommandHandler implements CommandHandler {
         if (totalPages > 1) {
             sb.append("\n").append(Messages.get(lang, Messages.LIST_PAGE, safePage + 1, totalPages));
         }
-        return detailed ? sb.toString() : FriendCards.headline(Messages.get(lang, Messages.LIST_HEADER), pageFriends, lang, safePage, totalPages, sb.toString());
+        return detailed ? sb.toString() : FriendCards.headline(Messages.get(lang, "pick_card"), pageFriends, lang, safePage, totalPages, sb.toString());
     }
 
     public InlineKeyboardMarkup pageKeyboard(Lang lang, boolean byDate, int page, List<Friend> friends, int mask) {

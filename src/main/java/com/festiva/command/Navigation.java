@@ -70,7 +70,7 @@ public final class Navigation {
                     row(lang, Messages.MORE_IMPORT_BTN, "NAV:files"),
                     row(lang, Messages.MORE_EXPORT_BTN, CALLBACK_EXPORT),
                     row(lang, "nav_delete", "NAV:delete"), back(lang, CALLBACK_SETTINGS));
-            case "NAV:help" -> screen(lang, Messages.MENU, back(lang, CALLBACK_BACK));
+            case "NAV:help" -> new CallbackResult(MessageBuilder.help(lang), backMarkup(lang, CALLBACK_BACK));
             default -> null;
         };
     }

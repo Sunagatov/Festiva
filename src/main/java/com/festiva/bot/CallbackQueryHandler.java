@@ -184,7 +184,7 @@ public class CallbackQueryHandler {
                 return new CallbackResult(prompt.text, Navigation.backMarkup(lang, "NAV:add"));
             }
             case "NAV:hour" -> {
-                return new CallbackResult(Messages.get(lang, "nav_hour"),
+                return new CallbackResult(Messages.get(lang, "hour_prompt"),
                         SettingsCommandHandler.hours(notifyHourOf(userId), lang));
             }
             case "NAV:zone" -> {
@@ -258,8 +258,7 @@ public class CallbackQueryHandler {
                     .log();
             return sessionExpired(lang);
         }
-        return new CallbackResult(Messages.get(lang, Messages.SETTINGS_HEADER) + "\n\n" +
-                Messages.get(lang, Messages.SETTINGS_TZ_HEADER),
+        return new CallbackResult(Messages.get(lang, Messages.SETTINGS_TZ_HEADER),
                 SettingsCommandHandler.zones(timezoneOf(userId), lang, region));
     }
 

@@ -151,7 +151,7 @@ public class FriendCardHandler {
         int mask = action.equals("times") ? ReminderInterval.effective(individual, prefs.reminderMask(user))
                 : Integer.parseInt(action.substring(1));
         if (mask < 0 || mask > ReminderInterval.ALL) return expired(lang);
-        String title = global ? get(lang, "all_intervals") : get(lang, "intervals") + " · " + HtmlEscaper.escape(f.getName());
+        String title = global ? get(lang, "all_intervals") : get(lang, "personal_intervals") + "\n" + HtmlEscaper.escape(f.getName());
         String help = !global && individual == null && action.equals("times") ? get(lang, "inherits") : get(lang, "multiple");
         List<InlineKeyboardRow> rows = new ArrayList<>();
         for (ReminderInterval option : ReminderInterval.values()) {
