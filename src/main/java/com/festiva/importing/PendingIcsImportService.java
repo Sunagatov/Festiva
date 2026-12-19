@@ -25,21 +25,20 @@ public class PendingIcsImportService {
         this.clock = clock;
     }
 
-    public void save(long userId, List<Friend> friends) {
+    public String save(long userId, List<Friend> friends) {
+        if (friends.isEmpty()) throw new IllegalArgumentException("Empty import preview");
+        var pending = new PendingIcsImport(userId, friends);
+        pending.setCreatedAt(LocalDateTime.now(clock));
         pendingIcsImportRepository.deleteByUserId(userId);
-        if (friends != null && !friends.isEmpty()) {
-            var pending = new PendingIcsImport(userId, friends);
-            pending.setCreatedAt(LocalDateTime.now(clock));
-            pendingIcsImportRepository.save(pending);
-        }
+        return pendingIcsImportRepository.save(pending).getId();
     }
 
-    public List<Friend> get(long userId) {
-        // MongoDB TTL cleanup is asynchronous; it must not decide whether confirmation is valid.
-        LocalDateTime cutoff = LocalDateTime.now(clock).minusHours(1);
+    public PendingIcsImport get(long userId) {
+        // MongoDB TTL cleanup is asynchronous. Check the original preview time on every click.
+        LocalDateTime now = LocalDateTime.now(clock);
         return pendingIcsImportRepository.findByUserId(userId)
-                .filter(pending -> pending.getCreatedAt() != null && pending.getCreatedAt().isAfter(cutoff))
-                .map(PendingIcsImport::getFriends)
+                .filter(pending -> pending.getCreatedAt() != null && !pending.getCreatedAt().isAfter(now)
+                        && pending.getCreatedAt().isAfter(now.minusHours(1)))
                 .orElse(null);
     }
 

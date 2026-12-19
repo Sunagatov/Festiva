@@ -16,7 +16,6 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMa
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 
-import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
@@ -110,7 +109,7 @@ public class BirthdayPeriodListService {
         if (period == Period.THIS_MONTH) {
             return friends.stream()
                     .filter(friend -> friend.getBirthMonth() == today.getMonthValue())
-                    .map(friend -> new Entry(friend, occurrenceInYear(friend, today.getYear())))
+                    .map(friend -> new Entry(friend, friend.birthdayInYear(today.getYear())))
                     .toList();
         }
 
@@ -119,14 +118,6 @@ public class BirthdayPeriodListService {
                 .map(friend -> new Entry(friend, friend.nextBirthday(start)))
                 .filter(entry -> !entry.occurrence().isBefore(start) && entry.occurrence().isBefore(today))
                 .toList();
-    }
-
-    private LocalDate occurrenceInYear(Friend friend, int year) {
-        try {
-            return LocalDate.of(year, friend.getBirthMonth(), friend.getBirthDay());
-        } catch (DateTimeException e) {
-            return LocalDate.of(year, 2, 28);
-        }
     }
 
     private List<Entry> sort(List<Entry> entries, Period period, boolean byDate) {
@@ -171,7 +162,7 @@ public class BirthdayPeriodListService {
         if (days == 0) {
             text.append(Messages.get(lang, Messages.LIST_DAYS_TODAY));
         } else if (days > 0) {
-            text.append(Messages.get(lang, Messages.LIST_DAYS_LEFT, days));
+            text.append(Messages.daysLeft(lang, days));
             if (friend.hasYear()) {
                 text.append(" ").append(Messages.get(lang, Messages.LIST_WILL_TURN,
                         Messages.yearsRu(lang, friend.getNextAge(today))));

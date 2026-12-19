@@ -42,10 +42,13 @@ class FriendServiceIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("deleteFriend() removes the friend")
-    void deleteFriend() {
+    @DisplayName("Removal requires the matching owner and friend id")
+    void deleteOwnedFriend() {
         friendService.addFriend(1L, new Friend("Alice", LocalDate.of(1990, 1, 1)));
-        friendService.deleteFriend(1L, "Alice");
+        String id = friendService.getFriends(1L).getFirst().getId();
+        friendService.deleteFriendById(id, 2L);
+        assertThat(friendService.getFriends(1L)).hasSize(1);
+        friendService.deleteFriendById(id, 1L);
         assertThat(friendService.getFriends(1L)).isEmpty();
     }
 

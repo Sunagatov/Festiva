@@ -138,7 +138,7 @@ public class BirthdayReminder {
 
     private void processUser(long userId, UserPreference pref, List<Friend> friends, ZonedDateTime utcNow,
                              boolean scheduledRun, ReminderRunStats stats, String scan) {
-        ZoneId zone = resolveZone(userId, pref, stats);
+        ZoneId zone = resolveZone(pref, stats);
         if (zone == null) {
             return;
         }
@@ -146,19 +146,32 @@ public class BirthdayReminder {
         ZonedDateTime userNow = utcNow.withZoneSameInstant(zone);
         // Quarter-hour UTC ticks cover current IANA offsets, including :30 and :45.
         // Only the local hour boundary sends; startup catch-up retains its existing hour window.
-        String suppression = (scheduledRun && userNow.getMinute() != 0) || userNow.getHour() !=
-                (pref != null && pref.getNotifyHour() >= 0 && pref.getNotifyHour() <= 23 ? pref.getNotifyHour() : 9)
-                ? "NOT_DUE_HOUR" : !shouldNotify(pref, userNow) ? "DAY_SUPPRESSED" : null;
         LocalDate today = userNow.toLocalDate();
+        int notifyHour = pref == null ? UserPreference.DEFAULT_NOTIFY_HOUR : pref.effectiveNotifyHour();
+        boolean outsideWindow = (scheduledRun && userNow.getMinute() != 0) || userNow.getHour() != notifyHour;
+        String suppression = outsideWindow ? "NOT_DUE_HOUR"
+                : pref != null && today.equals(pref.getLastNotifiedDate()) ? "DAY_SUPPRESSED" : null;
         Lang lang = pref != null && pref.getLang() != null ? pref.getLang() : UserPreference.DEFAULT_LANG;
         record Delivery(Friend friend, ReminderInterval interval, String occurrence, boolean snooze) {}
         var deliveries = new ArrayList<Delivery>();
         // Record every decision before the first send. A snooze is independent of the regular daily marker.
+        boolean birthdaysValid = true;
         for (Friend friend : friends) {
-            LocalDate birthday = friend.nextBirthday(today);
-            long lead = ChronoUnit.DAYS.between(today, birthday);
-            String id = ReminderJournal.occurrence(userId, friend.getId(), birthday, lead);
-            ReminderInterval interval = ReminderInterval.due(friend, pref, today);
+            long lead;
+            String id;
+            ReminderInterval interval;
+            try {
+                LocalDate birthday = friend.nextBirthday(today);
+                lead = ChronoUnit.DAYS.between(today, birthday);
+                id = ReminderJournal.occurrence(userId, friend.getId(), birthday, lead);
+                interval = ReminderInterval.due(friend, pref, today);
+            } catch (IllegalArgumentException invalid) {
+                // A corrupt date or mask must not suppress other birthdays or close the day.
+                birthdaysValid = false;
+                stats.processingFailures++;
+                log.error("birthday_reminder_invalid_record");
+                continue;
+            }
             boolean snooze = scheduledRun && lead == 0 && journal.takeSnooze(id, utcNow.toInstant(),
                     friend.isNotifyEnabled() && interval == ReminderInterval.TODAY, scan);
             String reason = snooze ? "EXPECTED" : suppression != null ? suppression : !friend.isNotifyEnabled() ? "DISABLED"
@@ -195,7 +208,7 @@ public class BirthdayReminder {
                 if (result == DeliveryResult.SENT) sent++;
             }
         }
-        if (due > 0 && sent == due) {
+        if (birthdaysValid && due > 0 && sent == due) {
             userPreferenceService.markLastNotifiedDate(userId, today);
             stats.notifiedUsers++;
         }
@@ -220,9 +233,8 @@ public class BirthdayReminder {
         var settings = pref == null ? null : pref.getHolidays();
         if (settings == null || settings.enabled().isEmpty()) return List.of();
         var today = now.toLocalDate();
-        int hour = pref.getNotifyHour() >= 0 && pref.getNotifyHour() <= 23 ? pref.getNotifyHour() : 9;
         // atZone moves a skipped spring hour forward and picks the first autumn occurrence.
-        var target = today.atTime(hour, 0).atZone(now.getZone());
+        var target = today.atTime(pref.effectiveNotifyHour(), 0).atZone(now.getZone());
         var precision = scheduled ? ChronoUnit.MINUTES : ChronoUnit.HOURS;
         if (!now.truncatedTo(precision).equals(target.truncatedTo(precision))) return List.of();
         var due = new ArrayList<EventDelivery>();
@@ -236,7 +248,7 @@ public class BirthdayReminder {
         return due;
     }
 
-    private ZoneId resolveZone(long userId, UserPreference pref, ReminderRunStats stats) {
+    private ZoneId resolveZone(UserPreference pref, ReminderRunStats stats) {
         String tz = pref != null && pref.getTimezone() != null ? pref.getTimezone() : UserPreference.DEFAULT_TIMEZONE;
         try {
             return ZoneId.of(tz);
@@ -247,15 +259,6 @@ public class BirthdayReminder {
                     .log();
             return null;
         }
-    }
-
-    private boolean shouldNotify(UserPreference pref, ZonedDateTime userNow) {
-        int notifyHour = pref != null && pref.getNotifyHour() >= 0 && pref.getNotifyHour() <= 23 ? pref.getNotifyHour() : 9;
-        if (notifyHour != userNow.getHour()) {
-            return false;
-        }
-        LocalDate today = userNow.toLocalDate();
-        return !today.equals(pref != null ? pref.getLastNotifiedDate() : null);
     }
 
     private DeliveryResult checkAndNotify(long userId, Friend friend, LocalDate today, Lang lang,

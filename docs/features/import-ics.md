@@ -39,12 +39,14 @@ space under `FriendService.FRIEND_CAP` (100). It displays up to ten preview rows
 
 A valid preview is persisted by `PendingIcsImportService` in MongoDB's
 `pending_imports` collection. The conversation moves to
-`WAITING_FOR_ICS_CONFIRM`. Confirmation requires that state and a nonempty
-pending import created less than one hour ago. A missing creation timestamp or
+`WAITING_FOR_ICS_CONFIRM`. Confirmation and cancellation require that state, the current preview ID and a nonempty
+pending import created less than one hour ago. A missing or future creation timestamp or
 an age of exactly one hour is rejected with the existing EN/RU session-expired
 message. Continued activity does not extend the preview's lifetime. MongoDB's
 one-hour TTL index cleans storage asynchronously; the service independently
-checks the deadline before returning pending friends.
+checks the deadline before returning the preview. Old buttons cannot import
+or clear a replacement preview. Every saved friend counts toward the limit,
+including contacts that share a name.
 
 Confirmation rechecks duplicates and capacity, saves permitted friends and
 clears state and pending data. The response reports the number saved, or that

@@ -315,7 +315,8 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     @Test
     @DisplayName("CONFIRM_DELETE_ACCOUNT callback → deletes all data")
     void confirmDeleteAccount_deletesAllData() {
-        EditMessageText result = handler.handle(callback("CONFIRM_DELETE_ACCOUNT"));
+        when(userStateService.consumeRemoval(1L, "CONFIRM_DELETE_ACCOUNT", "example")).thenReturn(true);
+        EditMessageText result = handler.handle(callback("CONFIRM_DELETE_ACCOUNT:example"));
         verify(accountDeletionService).deleteAccount(1L);
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.DELETE_ACCOUNT_DONE));
     }
@@ -340,7 +341,8 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     @Test
     @DisplayName("CANCEL_DELETE_ACCOUNT callback → returns cancel message with quick settings action")
     void cancelDeleteAccount_returnsCancelWithHint() {
-        EditMessageText result = handler.handle(callback("CANCEL_DELETE_ACCOUNT"));
+        when(userStateService.consumeRemoval(1L, "CONFIRM_DELETE_ACCOUNT", "example")).thenReturn(true);
+        EditMessageText result = handler.handle(callback("CANCEL_DELETE_ACCOUNT:example"));
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.DELETE_ACCOUNT_CANCEL));
         assertThat(result.getText()).doesNotContain("/settings");
         assertThat(result.getReplyMarkup()).isNotNull();
@@ -351,9 +353,9 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     void expiredIcsConfirmation_isRejected() {
         when(userStateService.getState(1L)).thenReturn(BotState.IDLE);
 
-        EditMessageText result = handler.handle(callback("ICS_CONFIRM"));
+        EditMessageText result = handler.handle(callback("ICS_CONFIRM:current"));
 
-        verify(userStateService).clearState(1L);
+        verify(userStateService, never()).clearState(1L);
         verifyNoInteractions(pendingIcsImportService);
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.SESSION_EXPIRED));
     }
@@ -371,22 +373,41 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ICS_CONFIRM);
         when(userPreferenceService.getLanguage(1L)).thenReturn(lang);
 
-        var response = handler.handle(callback("ICS_CONFIRM"));
+        var response = handler.handle(callback("ICS_CONFIRM:current"));
 
         verifyNoInteractions(friendService);
         verify(userStateService).clearState(1L);
         assertThat(response.getText()).isEqualTo(Messages.get(lang, Messages.SESSION_EXPIRED));
     }
 
+    private com.festiva.importing.PendingIcsImport preview(com.festiva.friend.entity.Friend... friends) {
+        var preview = new com.festiva.importing.PendingIcsImport(1L, List.of(friends));
+        preview.setId("current");
+        return preview;
+    }
+
+    @Test
+    void oldConfirmationAndCancelLeaveANewerPreviewAlone() {
+        when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ICS_CONFIRM);
+        when(pendingIcsImportService.get(1L)).thenReturn(preview(new com.festiva.friend.entity.Friend("A", null, 1, 1)));
+        for (String stale : List.of("ICS_CONFIRM", "ICS_CANCEL", "ICS_CONFIRM:old", "ICS_CANCEL:old")) {
+            assertThat(handler.handle(callback(stale)).getText()).isEqualTo(Messages.get(Lang.EN, Messages.SESSION_EXPIRED));
+        }
+        verifyNoInteractions(friendService);
+        verify(userStateService, never()).clearState(1L);
+        handler.handle(callback("ICS_CANCEL:current"));
+        verify(userStateService).clearState(1L);
+    }
+
     @Test
     void completedIcsBatchShowsOneCoffeeButton() {
         when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ICS_CONFIRM);
-        when(pendingIcsImportService.get(1L)).thenReturn(List.of(
+        when(pendingIcsImportService.get(1L)).thenReturn(preview(
                 new com.festiva.friend.entity.Friend("Alice", java.time.LocalDate.of(1990, 1, 1)),
                 new com.festiva.friend.entity.Friend("Bob", java.time.LocalDate.of(1991, 2, 2))));
         when(friendService.getFriends(1L)).thenReturn(List.of());
 
-        var response = handler.handle(callback("ICS_CONFIRM"));
+        var response = handler.handle(callback("ICS_CONFIRM:current"));
 
         verify(friendService, times(2)).addFriend(eq(1L), any());
         assertThat(response.getText()).isEqualTo(Messages.get(Lang.EN, Messages.ICS_DONE, 2));
@@ -399,10 +420,10 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     void duplicateOnlyIcsBatchDoesNotShowCoffeeButton() {
         var existing = new com.festiva.friend.entity.Friend("Alice", java.time.LocalDate.of(1990, 1, 1));
         when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ICS_CONFIRM);
-        when(pendingIcsImportService.get(1L)).thenReturn(List.of(existing));
+        when(pendingIcsImportService.get(1L)).thenReturn(preview(existing));
         when(friendService.getFriends(1L)).thenReturn(List.of(existing));
 
-        var response = handler.handle(callback("ICS_CONFIRM"));
+        var response = handler.handle(callback("ICS_CONFIRM:current"));
 
         verify(friendService, never()).addFriend(anyLong(), any());
         assertThat(response.getReplyMarkup()).isNull();

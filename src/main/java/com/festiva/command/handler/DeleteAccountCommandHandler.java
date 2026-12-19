@@ -32,10 +32,11 @@ public class DeleteAccountCommandHandler implements CommandHandler {
         long chatId = update.getMessage().getChatId();
         long userId = update.getMessage().getFrom().getId();
         Lang lang = userPreferenceService.getLanguage(userId);
+        String suffix = ":" + userStateService.beginRemoval(userId, AccountDeletionAction.CONFIRM_DELETE);
         InlineKeyboardMarkup keyboard = InlineKeyboardMarkup.builder()
                 .keyboard(List.of(new InlineKeyboardRow(
-                        InlineKeyboardButton.builder().text(Messages.get(lang, Messages.CONFIRM_YES)).callbackData(AccountDeletionAction.CONFIRM_DELETE).build(),
-                        InlineKeyboardButton.builder().text(Messages.get(lang, Messages.CONFIRM_NO)).callbackData(AccountDeletionAction.CANCEL_DELETE).build())))
+                        InlineKeyboardButton.builder().text(Messages.get(lang, Messages.CONFIRM_YES)).callbackData(AccountDeletionAction.CONFIRM_DELETE + suffix).build(),
+                        InlineKeyboardButton.builder().text(Messages.get(lang, Messages.CONFIRM_NO)).callbackData(AccountDeletionAction.CANCEL_DELETE + suffix).build())))
                 .build();
         return MessageBuilder.html(chatId, Messages.get(lang, Messages.DELETE_ACCOUNT_ASK), keyboard);
     }

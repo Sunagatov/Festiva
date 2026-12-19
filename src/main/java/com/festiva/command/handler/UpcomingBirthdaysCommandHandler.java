@@ -7,7 +7,6 @@ import com.festiva.friend.entity.Friend;
 import com.festiva.friend.handler.FriendCards;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
-import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
 import com.festiva.util.HtmlEscaper;
@@ -33,7 +32,6 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
     private static final int PAGE_SIZE = 10;
 
     private final FriendService friendService;
-    private final UserStateService userStateService;
     private final UserPreferenceService userPreferenceService;
     private final UserDateService userDateService;
 
@@ -49,16 +47,8 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
         return MessageBuilder.html(chatId, view.text(), view.markup());
     }
 
-    public String buildText(List<Friend> friends, Lang lang, int daysLimit, long userId) {
-        return buildView(friends, lang, daysLimit, userDateService.todayFor(userId), 0, 0).text();
-    }
-
     public View view(long userId, Lang lang, int daysLimit, int requestedPage) {
-        return buildView(friendService.getFriends(userId), lang, daysLimit, userDateService.todayFor(userId), requestedPage, 0);
-    }
-
-    private View buildView(List<Friend> friends, Lang lang, int daysLimit, LocalDate today, int requestedPage, int mask) {
-        return buildView(friends, lang, daysLimit, today, requestedPage, mask, false);
+        return buildView(friendService.getFriends(userId), lang, daysLimit, userDateService.todayFor(userId), requestedPage, 0, false);
     }
 
     View buildView(List<Friend> friends, Lang lang, int daysLimit, LocalDate today, int requestedPage, int mask,
@@ -83,7 +73,15 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
         }
         int from = page * PAGE_SIZE;
         List<Entry> pageEntries = upcoming.subList(from, Math.min(from + PAGE_SIZE, upcoming.size()));
-        StringBuilder sb = new StringBuilder(Messages.get(lang, Messages.UPCOMING_HEADER) + "\n\n");
+        var pageFriends = pageEntries.stream().map(Entry::friend).toList();
+        String header = Messages.get(lang, Messages.UPCOMING_HEADER);
+        InlineKeyboardMarkup markup = view.paginate(view.controls(lang, controls),
+                UPCOMING_PAGE_PREFIX + daysLimit + "_", totalPages);
+        if (!detailed && FriendCards.interactive(pageFriends)) {
+            return new View(FriendCards.headline(header, lang, page, totalPages),
+                    FriendCards.overview(markup, pageFriends, view.data(), lang));
+        }
+        StringBuilder sb = new StringBuilder(header).append("\n\n");
         pageEntries.forEach(e -> {
             boolean isToday = e.days() == 0;
             sb.append(isToday ? "🎂 " : "").append("<b>").append(HtmlEscaper.escape(e.friend().getName())).append("</b>")
@@ -95,7 +93,7 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
                     sb.append(" ").append(Messages.yearsRu(lang, e.friend().getNextAge(today)));
                 }
             } else {
-                sb.append("  ").append(Messages.get(lang, Messages.LIST_DAYS_LEFT, e.days()));
+                sb.append("  ").append(Messages.daysLeft(lang, e.days()));
                 if (e.friend().hasYear()) {
                     sb.append(" ").append(Messages.get(lang, Messages.LIST_WILL_TURN, Messages.yearsRu(lang, e.friend().getNextAge(today))));
                 }
@@ -105,13 +103,7 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
         if (totalPages > 1) {
             sb.append(Messages.get(lang, Messages.LIST_PAGE, page + 1, totalPages)).append("\n");
         }
-        InlineKeyboardMarkup markup = view.paginate(view.controls(lang, controls),
-                UPCOMING_PAGE_PREFIX + daysLimit + "_", totalPages);
-        if (detailed) return new View(sb.toString(), FriendCards.back(view.data(), lang));
-        var pageFriends = pageEntries.stream().map(Entry::friend).toList();
-        String text = FriendCards.headline(Messages.get(lang, Messages.UPCOMING_HEADER),
-                pageFriends, lang, page, totalPages, sb.toString());
-        return new View(text, FriendCards.overview(markup, pageFriends, view.data(), lang));
+        return new View(sb.toString(), detailed ? FriendCards.back(view.data(), lang) : markup);
     }
 
     public record View(String text, InlineKeyboardMarkup markup) {}

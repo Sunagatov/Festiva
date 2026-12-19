@@ -85,7 +85,7 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(
                 List.of(new Friend("Bob", LocalDate.now().minusYears(25))));
         handler.handleState(update("xyz"));
-        verify(userStateService).setState(1L, BotState.WAITING_FOR_SEARCH);
+        verifyNoInteractions(userStateService);
     }
 
     @Test
@@ -188,5 +188,29 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
         Update update = mock(Update.class);
         when(update.getMessage()).thenReturn(message);
         return update;
+    }
+
+    @Test
+    void firstPageUsesTheSameSnapshotAsMatchingAndDoesNotRenderHiddenDetails() {
+        Friend friend = new Friend("Alex & Sam", null, 2, 29);
+        friend.setId("friend");
+        when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(List.of(friend));
+        var response = handler.handleState(update("Alex &"));
+        assertThat(response.getText()).contains("Alex &amp;", "Select a friend");
+        verify(friendService).getFriendsSortedByDayMonth(1L);
+        verifyNoInteractions(userDateService);
+    }
+
+    @Test
+    void detailsUseTheCorrectDayFormAcrossLanguagesAndPreserveUnknownYears() {
+        var today = LocalDate.of(2026, 3, 1);
+        when(userDateService.todayFor(1L)).thenReturn(today);
+        when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(List.of(
+                new Friend("A", null, 3, 2), new Friend("AA", null, 3, 3),
+                new Friend("AAA", null, 3, 12), new Friend("AAAA", null, 3, 22)));
+        assertThat(handler.view(1L, Lang.EN, "a", 0, true).text())
+                .contains("in 1 day", "in 2 days", "in 11 days", "in 21 days").doesNotContain("in 1 days", "turns");
+        assertThat(handler.view(1L, Lang.RU, "a", 0, true).text())
+                .contains("через 1 день", "через 2 дня", "через 11 дней", "через 21 день").doesNotContain("исполнится");
     }
 }

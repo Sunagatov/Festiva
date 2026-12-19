@@ -1,6 +1,5 @@
 package com.festiva.state;
 
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
@@ -10,9 +9,9 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import java.time.LocalDateTime;
 
 @Data
+@lombok.ToString(onlyExplicitlyIncluded = true)
 @Document(collection = "user_sessions")
 @NoArgsConstructor
-@AllArgsConstructor
 @SuppressWarnings("unused")
 public class UserSession {
     
@@ -23,6 +22,12 @@ public class UserSession {
 
     private String lastSearchQuery;
     private String pendingEvent;
+
+    // Destructive prompts must be reopened after a restart or session eviction.
+    @lombok.Getter(lombok.AccessLevel.PACKAGE)
+    @lombok.Setter(lombok.AccessLevel.PACKAGE)
+    @org.springframework.data.annotation.Transient
+    private String pendingRemoval;
     
     @Indexed(expireAfter = "1h")
     private LocalDateTime lastActivity;

@@ -307,4 +307,26 @@ class ReminderJournalTest extends com.festiva.i18n.MessagesTestSupport {
         verify(sender).send(anyLong(), anyString(), any());
         assertThat(mongo.getCollection("reminder_occurrences").find().first()).containsEntry("followUp", "DISABLED");
     }
+
+    @Test void invalidRecordDoesNotCreateAFebruaryReminderOrSuppressOtherBirthdays() {
+        Friend bad = friend("bad");
+        bad.setBirthMonth(2);
+        bad.setBirthDay(31);
+        Friend leap = new Friend("Leap", null, 2, 29);
+        leap.setId("leap");
+        when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(bad, leap)));
+        when(sender.send(anyLong(), anyString(), any())).thenReturn(true);
+        var tick = ZonedDateTime.parse("2027-02-28T09:00:00Z");
+        reminder.checkBirthdaysForHour(tick, "scheduled");
+        verify(sender).send(eq(1L), contains("Leap"), any());
+        verifyNoMoreInteractions(sender);
+        verify(prefs, never()).markLastNotifiedDate(anyLong(), any());
+        assertThat(evidence()).containsEntry("scanSuccess", false);
+        assertThat(mongo.getCollection("reminder_occurrences").countDocuments()).isOne();
+        bad.setBirthDay(28);
+        reminder.checkBirthdaysForHour(tick.plusSeconds(2), "scheduled");
+        verify(sender).send(eq(1L), contains("Private synthetic name"), any());
+        verifyNoMoreInteractions(sender);
+        verify(prefs).markLastNotifiedDate(1L, tick.toLocalDate());
+    }
 }

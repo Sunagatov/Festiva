@@ -39,7 +39,7 @@ class PendingIcsImportServiceTest {
         assertThat(service.get(1L)).isNull();
 
         pending.setCreatedAt(pending.getCreatedAt().plusNanos(1));
-        assertThat(service.get(1L)).containsExactlyElementsOf(pending.getFriends());
+        assertThat(service.get(1L)).isSameAs(pending);
     }
 
     @Test
@@ -50,7 +50,12 @@ class PendingIcsImportServiceTest {
 
     @Test
     void savedImportUsesTheSameClockAsExpiry() {
-        service.save(1L, pendingImport().getFriends());
+        when(repository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+            PendingIcsImport preview = call.getArgument(0);
+            preview.setId("current");
+            return preview;
+        });
+        assertThat(service.save(1L, pendingImport().getFriends())).isEqualTo("current");
         var saved = ArgumentCaptor.forClass(PendingIcsImport.class);
         verify(repository).save(saved.capture());
         assertThat(saved.getValue().getCreatedAt()).isEqualTo(LocalDateTime.now(clock));
@@ -63,6 +68,14 @@ class PendingIcsImportServiceTest {
         pending.setCreatedAt(null);
         when(repository.findByUserId(1L)).thenReturn(Optional.of(pending));
 
+        assertThat(service.get(1L)).isNull();
+    }
+
+    @Test
+    void futurePreviewIsRejected() {
+        var pending = pendingImport();
+        pending.setCreatedAt(LocalDateTime.now(clock).plusMinutes(1));
+        when(repository.findByUserId(1L)).thenReturn(Optional.of(pending));
         assertThat(service.get(1L)).isNull();
     }
 

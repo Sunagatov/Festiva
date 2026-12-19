@@ -55,15 +55,13 @@ public class CommandRouter {
     }
 
     private SendMessage routeDocument(Update update, long userId, BotState state) {
-        StatefulCommandHandler h = statefulHandlers.get(state);
-        if (h == null) {
-            if (state != BotState.IDLE) {
-                return MessageBuilder.html(update.getMessage().getChatId(),
-                        Messages.get(userPreferenceService.getLanguage(userId), Messages.USE_BUTTONS));
-            }
-            return null;
+        if (state == BotState.IDLE) return null;
+        var handler = statefulHandlers.get(state);
+        if (handler != null && (state == BotState.WAITING_FOR_BULK_ADD || state == BotState.WAITING_FOR_ICS_FILE)) {
+            return handler.handleState(update);
         }
-        return h.handleState(update);
+        return MessageBuilder.html(update.getMessage().getChatId(),
+                Messages.get(userPreferenceService.getLanguage(userId), Messages.USE_BUTTONS));
     }
 
     private SendMessage routeText(Update update, long userId, BotState state) {

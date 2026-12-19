@@ -7,7 +7,6 @@ import com.festiva.i18n.Messages;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static com.festiva.command.handler.BirthdayView.button;
@@ -35,18 +34,7 @@ public final class Navigation {
 
     public static CallbackResult menu(String action, Lang lang) {
         return switch (action) {
-            case "NAV:home" -> {
-                var labels = MessageBuilder.mainMenu(lang).getKeyboard();
-                String[] targets = {"NAV:add", "NAV:events", "NAV:list", "UP:30:all:0", CALLBACK_SETTINGS, CALLBACK_BACK};
-                var rows = new ArrayList<InlineKeyboardRow>();
-                int i = 0;
-                for (var line : labels) {
-                    var row = new InlineKeyboardRow();
-                    for (var key : line) row.add(button(key.getText(), targets[i++]));
-                    rows.add(row);
-                }
-                yield new CallbackResult("<b>Festiva</b>", InlineKeyboardMarkup.builder().keyboard(rows).build());
-            }
+            case "NAV:home" -> new CallbackResult("<b>Festiva</b>", MessageBuilder.inlineMenu(lang));
             case "NAV:add" -> screen(lang, "nav_add",
                     row(lang, "nav_birthday", "NAV:birthday"),
                     row(lang, "nav_personal", "H:types"),

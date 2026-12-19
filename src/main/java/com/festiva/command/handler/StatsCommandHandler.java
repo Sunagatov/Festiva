@@ -9,7 +9,6 @@ import com.festiva.friend.entity.Relationship;
 import com.festiva.friend.entity.RelationshipGroup;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
-import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserDateService;
 import com.festiva.user.api.UserPreferenceService;
 import com.festiva.util.HtmlEscaper;
@@ -36,7 +35,6 @@ public class StatsCommandHandler implements CommandHandler {
 
     public static final String PREFIX = "STATS:";
     private final FriendService friendService;
-    private final UserStateService userStateService;
     private final UserPreferenceService userPreferenceService;
     private final UserDateService userDateService;
 

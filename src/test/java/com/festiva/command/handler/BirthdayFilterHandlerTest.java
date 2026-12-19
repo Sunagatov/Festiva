@@ -31,9 +31,9 @@ class BirthdayFilterHandlerTest extends MessagesTestSupport {
     private final UserDateService dates = mock(UserDateService.class);
     private final UserPreferenceService preferences = mock(UserPreferenceService.class);
     private final BirthdayFilterHandler filtersHandler = new BirthdayFilterHandler(friends, dates,
-            new ListCommandHandler(friends, null, preferences, dates),
-            new UpcomingBirthdaysCommandHandler(friends, null, preferences, dates),
-            new JubileeCommandHandler(friends, null, preferences, dates),
+            new ListCommandHandler(friends, preferences, dates),
+            new UpcomingBirthdaysCommandHandler(friends, preferences, dates),
+            new JubileeCommandHandler(friends, preferences, dates),
             new BirthdayPeriodListService(friends, dates));
 
     @BeforeEach

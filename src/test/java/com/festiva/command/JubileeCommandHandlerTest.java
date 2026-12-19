@@ -5,7 +5,6 @@ import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
-import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserPreferenceService;
 import com.festiva.user.api.UserDateService;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +31,6 @@ import static org.mockito.Mockito.*;
 class JubileeCommandHandlerTest extends com.festiva.i18n.MessagesTestSupport {
 
     @Mock FriendService friendService;
-    @Mock UserStateService userStateService;
     @Mock UserPreferenceService userPreferenceService;
     @Mock UserDateService userDateService;
     @InjectMocks JubileeCommandHandler handler;

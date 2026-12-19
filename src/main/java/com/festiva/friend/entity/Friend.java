@@ -59,19 +59,7 @@ public class Friend {
         this.name = sanitizedName;
         this.normalizedName = normalizeName(sanitizedName);
 
-        try {
-            if (year != null) {
-                @SuppressWarnings("unused")
-                LocalDate validDate = LocalDate.of(year, month, day);
-            } else {
-                @SuppressWarnings("unused")
-                MonthDay validMonthDay = MonthDay.of(month, day);
-            }
-        } catch (DateTimeException e) {
-            throw new IllegalArgumentException("Invalid date: " +
-                    (year != null ? year + "-" : "") + month + "-" + day, e);
-        }
-
+        validateBirthday(year, month, day);
         this.birthYear = year;
         this.birthMonth = month;
         this.birthDay = day;
@@ -95,20 +83,28 @@ public class Friend {
         return birthYear != null;
     }
 
+    public static MonthDay validateBirthday(Integer year, int month, int day) {
+        try {
+            return year == null ? MonthDay.of(month, day) : MonthDay.from(LocalDate.of(year, month, day));
+        } catch (DateTimeException invalid) {
+            throw new IllegalArgumentException("Invalid date", invalid);
+        }
+    }
+
     public MonthDay getBirthMonthDay() {
-        return MonthDay.of(birthMonth, birthDay);
+        return validateBirthday(birthYear, birthMonth, birthDay);
     }
 
     public LocalDate getBirthDate() {
         if (!hasYear()) {
-            throw new IllegalStateException("Birth year is unknown for " + name);
+            throw new IllegalStateException("Birth year is unknown");
         }
         return LocalDate.of(birthYear, birthMonth, birthDay);
     }
 
     public int getAge(LocalDate on) {
         if (!hasYear()) {
-            throw new IllegalStateException("Cannot calculate age without birth year for " + name);
+            throw new IllegalStateException("Cannot calculate age without birth year");
         }
         int age = on.getYear() - birthYear;
         return on.isBefore(birthdayInYear(on.getYear())) ? age - 1 : age;
@@ -122,17 +118,14 @@ public class Friend {
         return next;
     }
 
-    private LocalDate birthdayInYear(int year) {
-        try {
-            return LocalDate.of(year, birthMonth, birthDay);
-        } catch (DateTimeException e) {
-            return LocalDate.of(year, 2, 28);
-        }
+    public LocalDate birthdayInYear(int year) {
+        // MonthDay observes Feb 29 on Feb 28 in common years. Other invalid dates must fail.
+        return getBirthMonthDay().atYear(year);
     }
 
     public int getNextAge(LocalDate from) {
         if (!hasYear()) {
-            throw new IllegalStateException("Cannot calculate age without birth year for " + name);
+            throw new IllegalStateException("Cannot calculate age without birth year");
         }
         return nextBirthday(from).getYear() - birthYear;
     }
