@@ -54,6 +54,8 @@ public class BotEvidenceEndpoint {
             var evidence = ReminderEvidence.inspect(mongo.getDb());
             result.put("missingReminders", evidence.missing());
             result.put("unresolvedReminders", evidence.unresolved());
+            result.put("blockedReminders", evidence.blocked());
+            result.put("otherUnresolvedReminders", evidence.unresolved() - evidence.blocked());
         } catch (RuntimeException unavailable) {
             // Exception/provider text may contain database addresses or private record contents.
             result.put("databaseOk", false);

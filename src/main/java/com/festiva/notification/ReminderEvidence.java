@@ -15,7 +15,7 @@ import static com.mongodb.client.model.Filters.eq;
 import static com.mongodb.client.model.Projections.include;
 
 /** The private bot endpoint and the isolated restore reader use the same integrity checks. */
-public record ReminderEvidence(long missing, long unresolved, long accepted, long occurrences) {
+public record ReminderEvidence(long missing, long unresolved, long accepted, long occurrences, long blocked) {
     private static final Set<String> OUTCOMES = Set.of("ACCEPTED", "BLOCKED", "FAILED", "UNKNOWN");
 
     public static ReminderEvidence inspect(MongoDatabase db) {
@@ -25,10 +25,12 @@ public record ReminderEvidence(long missing, long unresolved, long accepted, lon
         Map<String, Set<String>> byScan = new HashMap<>();
         long missing = 0;
         long accepted = 0;
+        long blocked = 0;
         for (var receipt : db.getCollection("reminder_occurrences").find()) {
             receipts.put(receipt.getString("_id"), receipt);
             if (!validReceipt(receipt, now)) missing++;
             if ("ACCEPTED".equals(receipt.get("state"))) accepted++;
+            if ("BLOCKED".equals(receipt.get("state"))) blocked++;
         }
 
         for (var decision : db.getCollection("reminder_decisions").find(eq("reason", "EXPECTED"))) {
@@ -70,7 +72,7 @@ public record ReminderEvidence(long missing, long unresolved, long accepted, lon
                     || !("FAILED".equals(scan.get("state")) || ("SUCCESS".equals(scan.get("state"))
                         && count == total && Integer.valueOf(0).equals(scan.get("failures"))))) missing++;
         }
-        return new ReminderEvidence(missing + byScan.size(), receipts.size() - accepted, accepted, receipts.size());
+        return new ReminderEvidence(missing + byScan.size(), receipts.size() - accepted, accepted, receipts.size(), blocked);
     }
 
     private static boolean validLocalTime(Document row) {
