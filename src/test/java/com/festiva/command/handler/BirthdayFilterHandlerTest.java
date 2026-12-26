@@ -112,6 +112,20 @@ class BirthdayFilterHandlerTest extends MessagesTestSupport {
         assertThat(show(data(pets, "Show (0)"), Lang.EN).text).contains("No matches");
     }
 
+    @Test
+    void savedFiltersIncludeNewRelationshipsWithoutChangingExistingCategories() {
+        when(friends.getFriendsSortedByDayMonth(1L)).thenReturn(List.of(
+                new Friend("Original", null, 3, 1, Relationship.MOTHER_IN_LAW),
+                new Friend("InLaw", null, 3, 2, Relationship.HUSBANDS_MOTHER),
+                new Friend("Cousin", null, 3, 3, Relationship.MALE_SECOND_COUSIN),
+                new Friend("Partner", null, 3, 4, Relationship.GIRLFRIEND)));
+        assertThat(show("BV:LIST:DATE:0:4", Lang.RU).text)
+                .contains("Original", "Тёща", "InLaw", "Свекровь", "Cousin", "Троюродный брат")
+                .doesNotContain("Partner");
+        assertThat(show("BV:LIST:DATE:0:1", Lang.EN).text)
+                .contains("Partner", "Girlfriend").doesNotContain("Original", "InLaw", "Cousin");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"UPCOMING:7", "THIS_MONTH:NAME", "MONTH:2027-03", "JUBILEE:-"})
     void filtersUseTheActualScreenPopulation(String scope) {

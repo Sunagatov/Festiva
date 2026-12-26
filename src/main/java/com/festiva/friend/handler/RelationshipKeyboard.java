@@ -34,6 +34,12 @@ final class RelationshipKeyboard {
         return button(group.label(lang), prefix + route(group, 1));
     }
 
+    private static InlineKeyboardRow relativesShortcut(Lang lang, String prefix, String key, Relationship target) {
+        var group = RelationshipGroup.RELATIVES;
+        int page = group.choices.indexOf(target) / PAGE_SIZE + 1;
+        return new InlineKeyboardRow(button(Messages.get(lang, key), prefix + route(group, page)));
+    }
+
     static CallbackResult home(Lang lang, String name, String prefix) {
         return new CallbackResult(prompt(lang, name), InlineKeyboardMarkup.builder().keyboard(List.of(
                 new InlineKeyboardRow(open(RelationshipGroup.COUPLE, lang, prefix), open(RelationshipGroup.FAMILY, lang, prefix)),
@@ -66,6 +72,10 @@ final class RelationshipKeyboard {
                 row.add(choice(lang, prefix, group.choices.get(++i)));
             }
             rows.add(row);
+        }
+        if (group == RelationshipGroup.RELATIVES && page == 1) {
+            rows.add(relativesShortcut(lang, prefix, Messages.REL_MORE_IN_LAWS, HUSBANDS_MOTHER));
+            rows.add(relativesShortcut(lang, prefix, Messages.REL_COUSINS_SIBLINGS, FEMALE_COUSIN));
         }
         String heading = group.label(lang);
         if (pages(group) > 1) {

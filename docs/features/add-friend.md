@@ -12,14 +12,16 @@ Allows a user to add a single friend with a name, birthdate, and optional relati
 The birthdate is collected via an inline date picker (year → month → day).
 Add and edit open the same five-row keyboard. Couple, Family, Relatives, Friends,
 Work and Study & sport open in place. Pet, Other and Skip are direct choices.
-Relatives has three pages of eight choices. Back returns to the categories.
+Relatives has five pages of eight choices. The first page includes direct
+shortcuts to More in-laws and Cousins & stepsiblings. The arrows still browse
+all five pages and Back returns to the categories.
 Browsing keeps the form intact. Only a selection or Skip saves a change.
-The add and edit pickers share 57 options with English and Russian labels, including
-extended family, godparents/godchildren, stepfamily, fiancé/fiancée, social and work
+The add and edit pickers share 75 options with English and Russian labels, including
+cousins, in-laws, godparents, stepfamily, partners, social and work
 relationships, and pets. The canonical labels and stable identifiers are in
 [`Relationship.java`](../../src/main/java/com/festiva/friend/entity/Relationship.java).
-Ex-partner is excluded. Existing identifiers remain unchanged; MongoDB stores enum
-names and CSV uses their lowercase forms (for example `fiancee`, `family_friend`).
+Ex-partner is excluded. Existing identifiers remain unchanged. MongoDB stores enum
+names and CSV uses their lowercase forms, including `fiancee` and `family_friend`.
 
 ---
 
@@ -29,9 +31,12 @@ Type a name alone to use the picker. Type a single line after `/add` or at the
 name prompt to preview a birthday. Examples include `Alex 15.03.1995 friend`,
 `Sam 25 December` and `Анна 14 декабря подруга детства`. Use day first and a
 four-digit year if known. English and Russian month and relationship labels
-work in both interfaces. Invalid dates, future dates and unknown relationships
-require correction. Edit returns to text entry. Save requires the current
-owner's matching preview token. Cancel or a new command invalidates the draft.
+work in both interfaces. Quick add also understands family descriptions such
+as `брат мужа` (деверь) and `брат жены` (шурин). The existing generic `cousin`
+label is still available alongside the more specific options. Invalid dates,
+future dates and unknown relationships require correction. Edit returns to
+text entry. Save requires the current owner's matching preview token.
+Cancel or a new command invalidates the draft.
 
 Name buttons open cards in place. A date distinguishes people with the same name.
 Back restores the list page and relationship filters. The card supports notes up

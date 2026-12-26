@@ -165,7 +165,7 @@ Festiva is a Telegram bot that helps you manage and receive birthday reminders f
 - 🎉 **Milestone highlights** — jubilee birthdays (multiples of 5) are called out specially
 - 📅 **Month-by-month browsing** — scroll through birthdays by month
 - 🌍 **Bilingual** — full support for 🇬🇧 English and 🇷🇺 Russian
-- 👥 **Friend management** — add, edit, remove friends with [57 relationship labels](src/main/java/com/festiva/friend/entity/Relationship.java) and birthdays with or without a year
+- 👥 **Friend management** — add, edit, remove friends with [75 relationship labels](src/main/java/com/festiva/friend/entity/Relationship.java) and birthdays with or without a year
 - 📦 **Bulk import** — add many friends at once via pasted text or a CSV/text file
 - 🗓️ **ICS import** — import birthdays from Google Calendar `.ics` exports, with optional AI-assisted name cleanup
 - 📤 **Export** — download your friends list as a CSV file

@@ -45,7 +45,7 @@ final class QuickBirthday {
 
     private static Relationship relationship(String value) {
         if (value == null) return null;
-        String key = value.toLowerCase(Locale.ROOT).replace('ё', 'е');
+        String key = value.toLowerCase(Locale.ROOT).replace('ё', 'е').replace('’', '\'');
         for (Relationship rel : Relationship.values()) {
             for (Lang lang : Lang.values()) {
                 String label = rel.label(lang);
@@ -61,6 +61,16 @@ final class QuickBirthday {
             case "друг детства", "подруга детства" -> Relationship.CHILDHOOD_FRIEND;
             case "интернет-друг", "интернет-подруга" -> Relationship.ONLINE_FRIEND;
             case "сосед по квартире", "соседка по квартире" -> Relationship.ROOMMATE;
+            case "мама мужа", "мать мужа" -> Relationship.HUSBANDS_MOTHER;
+            case "папа мужа", "отец мужа" -> Relationship.HUSBANDS_FATHER;
+            case "wife's mother", "мама жены", "мать жены" -> Relationship.MOTHER_IN_LAW;
+            case "wife's father", "папа жены", "отец жены" -> Relationship.FATHER_IN_LAW;
+            case "сестра мужа" -> Relationship.HUSBANDS_SISTER;
+            case "брат мужа" -> Relationship.HUSBANDS_BROTHER;
+            case "сестра жены" -> Relationship.WIFES_SISTER;
+            case "брат жены" -> Relationship.WIFES_BROTHER;
+            case "кузина" -> Relationship.FEMALE_COUSIN;
+            case "кузен" -> Relationship.MALE_COUSIN;
             case "mom", "mother" -> Relationship.MUM;
             case "father" -> Relationship.DAD;
             default -> throw new IllegalArgumentException();

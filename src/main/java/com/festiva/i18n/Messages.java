@@ -15,6 +15,8 @@ public final class Messages {
     public static final String REL_COUPLE             = "rel_couple";
     public static final String REL_FAMILY             = "rel_family";
     public static final String REL_RELATIVES          = "rel_relatives";
+    public static final String REL_MORE_IN_LAWS       = "rel_more_in_laws";
+    public static final String REL_COUSINS_SIBLINGS   = "rel_cousins_siblings";
     public static final String REL_FRIENDS            = "rel_friends";
     public static final String REL_WORK               = "rel_work";
     public static final String REL_STUDY              = "rel_study";

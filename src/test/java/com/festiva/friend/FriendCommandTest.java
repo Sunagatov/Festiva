@@ -107,6 +107,36 @@ class FriendCommandTest extends IntegrationTestBase {
         });
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void relativesShortcutsPreserveTheBirthdayAcrossAddAndEdit(Lang lang) {
+        long user = 79L;
+        boolean english = lang == Lang.EN;
+        userPreferenceService.setLanguage(user, lang);
+        commandRouter.route(update(user, "/add"));
+        commandRouter.route(update(user, "Alex"));
+        click(user, DatePickerKeyboard.DATE_SKIP_YEAR);
+        click(user, DatePickerKeyboard.DATE_MONTH_PREFIX + "3");
+        var home = click(user, DatePickerKeyboard.DATE_DAY_PREFIX + "15");
+        String relatives = english ? "🌳 Relatives" : "🌳 Родственники";
+        var laws = tap(user, tap(user, home, relatives), english ? "💍 More in-laws" : "💍 Родня мужа и жены");
+        assertThat(friendService.getFriends(user)).isEmpty();
+        tap(user, laws, english ? "👩 Husband's mother" : "👩 Свекровь");
+        var saved = friendService.getFriends(user).getFirst();
+        assertThat(saved.getRelationship()).isEqualTo(Relationship.HUSBANDS_MOTHER);
+
+        var edit = click(user, EditCallbackHandler.EDIT_FIELD_REL + saved.getId());
+        var cousins = tap(user, tap(user, edit, relatives),
+                english ? "🌿 Cousins & stepsiblings" : "🌿 Двоюродные и сводные");
+        tap(user, cousins, english ? "👧 Female cousin" : "👧 Двоюродная сестра");
+        assertThat(friendService.getFriends(user)).singleElement().satisfies(friend -> {
+            assertThat(friend.getId()).isEqualTo(saved.getId());
+            assertThat(friend.getBirthMonthDay()).isEqualTo(java.time.MonthDay.of(3, 15));
+            assertThat(friend.hasYear()).isFalse();
+            assertThat(friend.getRelationship()).isEqualTo(Relationship.FEMALE_COUSIN);
+        });
+    }
+
     private EditMessageText tap(long user, EditMessageText message, String label) {
         var button = message.getReplyMarkup().getKeyboard().stream().flatMap(java.util.List::stream)
                 .filter(b -> b.getText().equals(label)).findFirst().orElseThrow();
