@@ -1,6 +1,8 @@
 package com.festiva.bot;
 
 import com.festiva.command.Navigation;
+import com.festiva.command.handler.MoreCommandHandler;
+import com.festiva.command.handler.SettingsCommandHandler;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.BotState;
@@ -45,6 +47,11 @@ final class MenuHistory {
         return !screen.buttons.contains(action);
     }
 
+    boolean differentPrompt(long user, int message) {
+        var active = prompts.getIfPresent(user);
+        return active != null && active.message != message;
+    }
+
     String search(long user, int message) {
         var screen = screens.getIfPresent(new Key(user, message));
         return screen == null ? null : screen.search;
@@ -64,6 +71,8 @@ final class MenuHistory {
     }
 
     static List<String> advance(List<String> previous, String action) {
+        // A successful removal makes all card and edit routes for this record obsolete.
+        if (action.startsWith("CONFIRM_REMOVE_")) return List.of();
         if (action.equals("NAV:home")) return List.of(action);
         if (!VIEW.matcher(action).matches()) return previous;
         int end = previous.lastIndexOf(action);
@@ -106,6 +115,12 @@ final class MenuHistory {
     List<String> callback(long user, int message, String action, InlineKeyboardMarkup markup, Lang lang) {
         var screen = screens.getIfPresent(new Key(user, message));
         var previous = screen == null ? List.<String>of() : screen.path;
+        // Saving a city or hour renders Settings. Never put a write on the Back stack.
+        if (markup != null && (action.startsWith(SettingsCommandHandler.SETTINGS_HOUR_PREFIX)
+                || (action.startsWith(SettingsCommandHandler.SETTINGS_TZ_PREFIX)
+                && !action.startsWith(SettingsCommandHandler.SETTINGS_TZ_REGION_PREFIX)))) {
+            action = MoreCommandHandler.CALLBACK_SETTINGS;
+        }
         var path = advance(previous, action);
         String here = current(path);
         if (here == null || markup == null) return path;
@@ -123,7 +138,9 @@ final class MenuHistory {
             back(markup, lang, parent(path), false);
         } else if (action.matches("H:(new|edit):.*|BULK_.*|ACTION_ADD|NAV:birthday|MORE_EXPORT|SZ:pick:.*|FC:(user|input):.*")) {
             back(markup, lang, here, true);
-        } else if (action.startsWith("EDIT_FIELD_") || action.startsWith("EDIT_REL_")
+        } else if (action.startsWith("EDIT_FIELD_NOTIFY_") && here.startsWith("FC:open:")) {
+            back(markup, lang, here, true);
+        } else if (action.startsWith("EDIT_FIELD_") || action.startsWith("EDIT_REL_") || action.equals("CUSTOM_BACK")
                 || action.startsWith("DATE_") || action.startsWith("CANCEL_REMOVE_")) {
             String edit = editMenu(path);
             boolean nested = markup.getKeyboard().stream().flatMap(List::stream).map(InlineKeyboardButton::getCallbackData)
@@ -159,7 +176,8 @@ final class MenuHistory {
             back(markup, lang, updated ? parent(path) : current(path), false);
         } else if (before == BotState.WAITING_FOR_EDIT_NAME || before == BotState.WAITING_FOR_EDIT_CUSTOM_RELATIONSHIP
                 || before == BotState.WAITING_FOR_EDIT_DATE) {
-            if (after == BotState.IDLE) back(markup, lang, editMenu(path), true);
+            if (after == BotState.IDLE || before == BotState.WAITING_FOR_EDIT_DATE)
+                back(markup, lang, editMenu(path), after == BotState.IDLE);
         } else if (before == BotState.WAITING_FOR_NOTE || before == BotState.WAITING_FOR_USERNAME) {
             if (after == BotState.IDLE) {
                 while (!path.isEmpty() && !current(path).startsWith("FC:open:")) path = path.subList(0, path.size() - 1);

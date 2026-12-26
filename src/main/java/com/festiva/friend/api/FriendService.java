@@ -175,14 +175,12 @@ public class FriendService {
         return true;
     }
 
-    public boolean toggleFriendNotifyById(String id, long telegramUserId) {
-        var ref = new Object() { boolean newValue = true; };
-        findOwnedFriend(id, telegramUserId).ifPresent(f -> {
-            f.setNotifyEnabled(!f.isNotifyEnabled());
-            friendRepository.save(f);
-            ref.newValue = f.isNotifyEnabled();
+    public java.util.Optional<Friend> setNotifications(String id, long user, boolean enabled) {
+        return findOwnedFriend(id, user).map(friend -> {
+            if (friend.isNotifyEnabled() == enabled) return friend;
+            friend.setNotifyEnabled(enabled);
+            return friendRepository.save(friend);
         });
-        return ref.newValue;
     }
 
     public List<Friend> getFriends(long telegramUserId) {

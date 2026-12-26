@@ -22,7 +22,8 @@ public final class DatePickerKeyboard {
 
     private static final int YEARS_PER_PAGE = 8;
     static int initialOffset(int currentYear) {
-        return Math.max(0, currentYear - 1995 - YEARS_PER_PAGE + 1);
+        // Anchor the newest page at the current year. Open the full page containing 1995.
+        return Math.max(0, currentYear - 1995) / YEARS_PER_PAGE * YEARS_PER_PAGE;
     }
 
     public static final String DATE_BACK_TO_YEAR = "DATE_BACK_YEAR";

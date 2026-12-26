@@ -55,4 +55,43 @@ class MenuHistoryTest extends MessagesTestSupport {
             assertThat(history.stale(1, 7, action)).isTrue();
         }
     }
+
+    @ParameterizedTest @EnumSource(Lang.class)
+    void customEditBackAndTypedRetryKeepOriginalCard(Lang lang) {
+        var edit = "FC:edit:abc:UP:7:all:1";
+        var path = List.of("UP:7:all:1", "FC:open:abc:UP:7:all:1", edit);
+        var markup = Navigation.backMarkup(lang, "EDIT_abc");
+        history.remember(1, 7, new MenuHistory.Reply(path, null), markup, BotState.WAITING_FOR_EDIT_CUSTOM_RELATIONSHIP);
+        history.callback(1, 7, "CUSTOM_BACK", markup, lang);
+        assertThat(markup.getKeyboard().getLast().getFirst().getCallbackData()).isEqualTo(edit);
+        var retry = Navigation.backMarkup(lang, "EDIT_abc");
+        history.reply(1, null, "31.02", BotState.WAITING_FOR_EDIT_DATE, BotState.WAITING_FOR_EDIT_DATE, retry, lang);
+        assertThat(retry.getKeyboard().getLast().getFirst().getCallbackData()).isEqualTo(edit);
+    }
+
+    @ParameterizedTest @EnumSource(Lang.class)
+    void returningToListAfterRemovalCannotReopenDeletedFriend(Lang lang) {
+        var path = List.of("NAV:list", "FC:open:abc:BV:LIST:DATE:0:0", "FC:edit:abc:BV:LIST:DATE:0:0");
+        var markup = Navigation.backMarkup(lang, "LIST_SORT_DATE_0");
+        history.remember(1, 7, new MenuHistory.Reply(path, null), markup, BotState.WAITING_FOR_REMOVE_CONFIRM);
+        var result = history.callback(1, 7, "CONFIRM_REMOVE_abc:token", markup, lang);
+        assertThat(result).noneMatch(s -> s.contains("abc"));
+    }
+
+    @ParameterizedTest @EnumSource(Lang.class)
+    void savingCityReturnsToSettingsWithoutReplayingTheChoice(Lang lang) {
+        var path = List.of("MORE_BACK", "MORE_SETTINGS", "NAV:zone");
+        var menu = com.festiva.command.handler.SettingsCommandHandler.menu(lang);
+        history.remember(1, 7, new MenuHistory.Reply(path, null), menu, BotState.WAITING_FOR_CITY);
+        assertThat(history.differentPrompt(1, 7)).isFalse();
+        assertThat(history.differentPrompt(1, 8)).isTrue();
+        assertThat(history.differentPrompt(2, 8)).isFalse();
+        var saved = history.callback(1, 7, "SETTINGS_TZ_Europe/Samara", menu, lang);
+        assertThat(saved).containsExactly("MORE_BACK", "MORE_SETTINGS");
+        assertThat(menu.getKeyboard().getLast().getFirst().getCallbackData()).isEqualTo("MORE_BACK");
+        history.remember(1, 7, new MenuHistory.Reply(saved, null), menu, BotState.IDLE);
+        var alerts = Navigation.backMarkup(lang, "NAV:home");
+        history.callback(1, 7, "NAV:alerts", alerts, lang);
+        assertThat(alerts.getKeyboard().getFirst().getFirst().getCallbackData()).isEqualTo("MORE_SETTINGS");
+    }
 }

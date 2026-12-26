@@ -93,21 +93,22 @@ class EditCallbackHandlerTest extends MessagesTestSupport {
     }
 
     @Test
-    @DisplayName("handleEditNotify → toggles notification and returns toggled message")
-    void handleEditNotify_togglesAndReturnsMessage() {
-        when(friendService.toggleFriendNotifyById("id-alice", 1L)).thenReturn(true);
+    @DisplayName("handleEditNotify → sets the requested state and returns confirmation")
+    void handleEditNotify_setsAndReturnsMessage() {
+        when(friendService.setNotifications("id-alice", 1L, true))
+                .thenReturn(Optional.of(new Friend("Alice", LocalDate.of(1990, 3, 15))));
 
-        CallbackResult result = handler.handleEditNotify(EditCallbackHandler.EDIT_FIELD_NOTIFY + "id-alice", 1L, Lang.EN);
+        CallbackResult result = handler.handleEditNotify(EditCallbackHandler.notificationAction("id-alice", true), 1L, Lang.EN);
 
-        verify(friendService).toggleFriendNotifyById("id-alice", 1L);
+        verify(friendService).setNotifications("id-alice", 1L, true);
         assertThat(result.text).contains("Alice");
     }
 
     @Test
     @DisplayName("handleEditNotify → friend not found returns SESSION_EXPIRED")
     void handleEditNotify_notFound_returnsSessionExpired() {
-        when(friendService.findOwnedFriend("ghost", 1L)).thenReturn(Optional.empty());
-        CallbackResult result = handler.handleEditNotify(EditCallbackHandler.EDIT_FIELD_NOTIFY + "ghost", 1L, Lang.EN);
+        when(friendService.setNotifications("ghost", 1L, true)).thenReturn(Optional.empty());
+        CallbackResult result = handler.handleEditNotify(EditCallbackHandler.notificationAction("ghost", true), 1L, Lang.EN);
         assertThat(result.text).contains(Messages.get(Lang.EN, Messages.SESSION_EXPIRED));
     }
 
@@ -122,8 +123,9 @@ class EditCallbackHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("handleEditNotify success returns quick action buttons")
     void handleEditNotify_success_returnsQuickActions() {
-        when(friendService.toggleFriendNotifyById("id-alice", 1L)).thenReturn(true);
-        CallbackResult result = handler.handleEditNotify(EditCallbackHandler.EDIT_FIELD_NOTIFY + "id-alice", 1L, Lang.EN);
+        when(friendService.setNotifications("id-alice", 1L, true))
+                .thenReturn(Optional.of(new Friend("Alice", LocalDate.of(1990, 3, 15))));
+        CallbackResult result = handler.handleEditNotify(EditCallbackHandler.notificationAction("id-alice", true), 1L, Lang.EN);
         assertThat(result.text).doesNotContain("/edit");
         assertThat(result.markup).isNotNull();
     }
@@ -131,9 +133,17 @@ class EditCallbackHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("handleEditNotify RU → returns RU message")
     void handleEditNotify_ru_returnsRuMessage() {
-        when(friendService.toggleFriendNotifyById("id-alice", 1L)).thenReturn(false);
-        CallbackResult result = handler.handleEditNotify(EditCallbackHandler.EDIT_FIELD_NOTIFY + "id-alice", 1L, Lang.RU);
+        when(friendService.setNotifications("id-alice", 1L, false))
+                .thenReturn(Optional.of(new Friend("Alice", LocalDate.of(1990, 3, 15))));
+        CallbackResult result = handler.handleEditNotify(EditCallbackHandler.notificationAction("id-alice", false), 1L, Lang.RU);
         assertThat(result.text).contains(Messages.get(Lang.RU, Messages.EDIT_NOTIFY_TOGGLED, "Alice",
                 Messages.get(Lang.RU, Messages.NOTIFY_STATUS_OFF)));
+    }
+
+    @Test
+    void oldToggleWithoutAnExplicitStateExpiresWithoutChangingPreferences() {
+        var result = handler.handleEditNotify(EditCallbackHandler.EDIT_FIELD_NOTIFY + "id-alice", 1L, Lang.EN);
+        assertThat(result.text).isEqualTo(Messages.get(Lang.EN, Messages.SESSION_EXPIRED));
+        verifyNoInteractions(friendService);
     }
 }

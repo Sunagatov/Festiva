@@ -19,6 +19,8 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.format.TextStyle;
+import java.util.regex.Pattern;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import java.util.StringJoiner;
 
 @Slf4j
@@ -29,14 +31,14 @@ public class DatePickerCallbackHandler {
 
     public static final String RELATIONSHIP_PREFIX = "RELATIONSHIP_";
     public static final String EDIT_REL_PREFIX = "EDIT_REL_";
-    private static final String LIST_SORT_DATE = "LIST_SORT_DATE";
+    private static final Pattern TYPED_DATE = Pattern.compile("(\\d{1,2})\\.(\\d{1,2})(?:\\.(\\d{4}))?");
 
     private final FriendService friendService;
     private final UserStateService userStateService;
     private final FriendWorkflowSessionService friendWorkflowSessionService;
     private final UserDateService userDateService;
 
-    private org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup years(long user, Lang lang, int offset) {
+    private InlineKeyboardMarkup years(long user, Lang lang, int offset) {
         String id = friendWorkflowSessionService.getPendingId(user);
         return DatePickerKeyboard.yearKeyboard(offset, lang, userDateService.todayFor(user).getYear(),
                 id == null ? "NAV:birthday" : EditCallbackHandler.EDIT_PREFIX + id);
@@ -46,21 +48,20 @@ public class DatePickerCallbackHandler {
         var session = friendWorkflowSessionService;
         String name = session.getPendingName(user);
         if (name == null) return sessionExpired(lang);
-        var match = java.util.regex.Pattern.compile("(\\d{1,2})\\.(\\d{1,2})(?:\\.(\\d{4}))?").matcher(text.strip());
+        var match = TYPED_DATE.matcher(text.strip());
         if (match.matches()) {
             int day = Integer.parseInt(match.group(1));
             int month = Integer.parseInt(match.group(2));
             Integer year = match.group(3) == null ? null : Integer.valueOf(match.group(3));
-            if (day > 0 && month >= 1 && month <= 12 && (year == null || year > 0)
-                    && day <= java.time.YearMonth.of(year == null ? 2000 : year, month).lengthOfMonth()) {
-                session.setPendingYear(user, year);
-                session.setPendingMonth(user, month);
-                return finishDate(user, lang, day, true);
-            }
+            if (year == null || year > 0) return finishDate(user, lang, year, month, day, true);
         }
+        return invalidDate(user, lang, name);
+    }
+
+    private CallbackResult invalidDate(long user, Lang lang, String name) {
         return new CallbackResult(Messages.get(lang, "typed_date_error") + "\n"
                 + Messages.get(lang, Messages.DATE_PICK_YEAR, HtmlEscaper.escape(name)),
-                years(user, lang, session.getYearPageOffset(user)));
+                years(user, lang, friendWorkflowSessionService.getYearPageOffset(user)));
     }
 
     public CallbackResult handleYearPage(String data, long userId, Lang lang) {
@@ -131,12 +132,11 @@ public class DatePickerCallbackHandler {
     public CallbackResult handleDayPick(String data, long userId, Lang lang) {
         Integer day = parseInteger(data.substring(DatePickerKeyboard.DATE_DAY_PREFIX.length()),
                 "callback.date.day.parse.failed", data);
-        return finishDate(userId, lang, day, false);
+        return finishDate(userId, lang, friendWorkflowSessionService.getPendingYear(userId),
+                friendWorkflowSessionService.getPendingMonth(userId), day, false);
     }
 
-    private CallbackResult finishDate(long userId, Lang lang, Integer day, boolean typed) {
-        Integer year = friendWorkflowSessionService.getPendingYear(userId);
-        Integer month = friendWorkflowSessionService.getPendingMonth(userId);
+    private CallbackResult finishDate(long userId, Lang lang, Integer year, Integer month, Integer day, boolean typed) {
         String name = friendWorkflowSessionService.getPendingName(userId);
         String id = friendWorkflowSessionService.getPendingId(userId);
 
@@ -144,32 +144,16 @@ public class DatePickerCallbackHandler {
             return sessionExpired(lang);
         }
 
-        if (year != null) {
-            try {
-                LocalDate birthDate = LocalDate.of(year, month, day);
-                if (birthDate.isAfter(userDateService.todayFor(userId))) {
-                    return new CallbackResult(Messages.get(lang, Messages.DATE_FUTURE_ERROR),
-                            DatePickerKeyboard.dayKeyboard(year, month, lang));
-                }
-            } catch (java.time.DateTimeException e) {
-                log.atDebug()
-                        .setMessage("callback_date_invalid")
-                        .log();
+        int calendarYear = year == null ? 2000 : year;
+        try {
+            LocalDate date = LocalDate.of(calendarYear, month, day);
+            if (year != null && date.isAfter(userDateService.todayFor(userId))) {
                 return new CallbackResult(Messages.get(lang, Messages.DATE_FUTURE_ERROR),
-                        DatePickerKeyboard.dayKeyboard(year, month, lang));
+                        typed ? years(userId, lang, friendWorkflowSessionService.getYearPageOffset(userId))
+                                : DatePickerKeyboard.dayKeyboard(year, month, lang));
             }
-        } else {
-            try {
-                java.time.MonthDay birthday = java.time.MonthDay.of(month, day);
-                month = birthday.getMonthValue();
-                day = birthday.getDayOfMonth();
-            } catch (java.time.DateTimeException e) {
-                log.atDebug()
-                        .setMessage("callback_month_day_invalid")
-                        .log();
-                return new CallbackResult(Messages.get(lang, Messages.DATE_FUTURE_ERROR),
-                        DatePickerKeyboard.dayKeyboard(2000, month, lang));
-            }
+        } catch (java.time.DateTimeException invalid) {
+            return typed ? invalidDate(userId, lang, name) : sessionExpired(lang);
         }
 
         if (userStateService.getState(userId) == BotState.WAITING_FOR_EDIT_DATE) {
@@ -185,26 +169,29 @@ public class DatePickerCallbackHandler {
                         .addKeyValue("hasYear", year != null)
                         .log();
                 return new CallbackResult(Messages.get(lang, "duplicate_birthday"),
-                        DatePickerKeyboard.dayKeyboard(year != null ? year : 2000, month, lang));
+                        typed ? years(userId, lang, friendWorkflowSessionService.getYearPageOffset(userId))
+                                : DatePickerKeyboard.dayKeyboard(calendarYear, month, lang));
             }
 
             userStateService.clearState(userId);
             return new CallbackResult(Messages.get(lang, Messages.EDIT_DATE_DONE, HtmlEscaper.escape(name)), MessageBuilder.editAndListMarkup(lang));
         }
 
-        friendWorkflowSessionService.setPendingYear(userId, year);
-        friendWorkflowSessionService.setPendingMonth(userId, month);
-        friendWorkflowSessionService.setPendingDay(userId, day);
+        friendWorkflowSessionService.setPendingDate(userId, year, month, day, typed);
         userStateService.setState(userId, BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP);
-        friendWorkflowSessionService.setTypedDate(userId, typed);
         return relationshipHome(userId, lang, false);
+    }
+
+    private String relationshipSubject(long user, Lang lang, boolean edit) {
+        var session = friendWorkflowSessionService;
+        String name = session.getPendingName(user);
+        return edit ? name : name + "\n🎂 " + formatBirthDate(lang, session.getPendingYear(user),
+                session.getPendingMonth(user), session.getPendingDay(user));
     }
 
     private CallbackResult relationshipHome(long user, Lang lang, boolean edit) {
         var session = friendWorkflowSessionService;
-        String name = session.getPendingName(user);
-        if (!edit) name += "\n🎂 " + formatBirthDate(lang, session.getPendingYear(user),
-                session.getPendingMonth(user), session.getPendingDay(user));
+        String name = relationshipSubject(user, lang, edit);
         String back = edit ? EditCallbackHandler.EDIT_PREFIX + session.getPendingId(user) : "ADD_DATE_BACK";
         return RelationshipKeyboard.home(lang, name, edit ? EDIT_REL_PREFIX : RELATIONSHIP_PREFIX, back);
     }
@@ -294,7 +281,7 @@ public class DatePickerCallbackHandler {
                 return new CallbackResult(Messages.get(lang, "rel_custom_prompt"), FriendCards.back("CUSTOM_BACK", lang));
             }
             if (value.equals("NAV:HOME")) return relationshipHome(userId, lang, edit);
-            return RelationshipKeyboard.navigate(lang, name, edit ? EDIT_REL_PREFIX : RELATIONSHIP_PREFIX, value);
+            return RelationshipKeyboard.navigate(lang, relationshipSubject(userId, lang, edit), edit ? EDIT_REL_PREFIX : RELATIONSHIP_PREFIX, value);
         }
         Relationship selected;
         try {

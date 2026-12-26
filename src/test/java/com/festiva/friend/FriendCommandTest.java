@@ -387,7 +387,7 @@ class FriendCommandTest extends IntegrationTestBase {
         send(user, "Alex & Taylor");
         for (String bad : java.util.List.of("31.02", "29.02.1900", "03.09.9999")) {
             var error = commandRouter.route(update(user, bad));
-            assertThat(error.getReplyMarkup()).isNotNull();
+            assertThat(action((InlineKeyboardMarkup) error.getReplyMarkup(), "DATE_YEAR_")).isNotBlank();
             assertThat(friendService.getFriends(user)).isEmpty();
         }
         var choices = commandRouter.route(update(user, "29.02"));
@@ -395,7 +395,9 @@ class FriendCommandTest extends IntegrationTestBase {
         var previous = click(user, action((InlineKeyboardMarkup) choices.getReplyMarkup(), "ADD_DATE_BACK"));
         assertThat(action(previous.getReplyMarkup(), "DATE_YEAR_")).isNotBlank();
         var again = send(user, "15.03.1995");
-        again = click(user, action(again, "RELATIONSHIP_NAV:FRIENDS:1")).getReplyMarkup();
+        var group = click(user, action(again, "RELATIONSHIP_NAV:FRIENDS:1"));
+        assertThat(group.getText()).contains("Alex &amp; Taylor", "1995");
+        again = group.getReplyMarkup();
         var added = click(user, action(again, "RELATIONSHIP_BEST_FRIEND"));
         var friend = friendService.getFriends(user).getFirst();
         assertThat(friend.getBirthDate()).isEqualTo(LocalDate.of(1995, 3, 15));
@@ -411,7 +413,7 @@ class FriendCommandTest extends IntegrationTestBase {
         assertThat(card.getReplyMarkup().getKeyboard()).hasSize(2);
         friendService.updateIntervals(user, friend.getId(), 4);
         assertThat(click(user, open).getText()).contains(Messages.get(lang, "interval_WEEK").toLowerCase(lang.locale()));
-        friendService.toggleFriendNotifyById(friend.getId(), user);
+        friendService.setNotifications(friend.getId(), user, false);
         assertThat(click(user, open).getText()).contains(Messages.get(lang, "muted"));
     }
 
@@ -664,5 +666,30 @@ class FriendCommandTest extends IntegrationTestBase {
         click(user, action(current, "CONFIRM_REMOVE_"));
         assertThat(userStateService.getState(user)).isEqualTo(com.festiva.state.BotState.WAITING_FOR_SEARCH);
         assertThat(friendService.getFriends(user)).hasSize(1);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void enablingFromTwoReminderScreensCannotToggleRemindersBackOff(Lang lang) {
+        long user = 1070 + lang.ordinal();
+        userPreferenceService.setLanguage(user, lang);
+        send(user, "/add");
+        send(user, "Test");
+        var added = click(user, action(send(user, "15.03"), "RELATIONSHIP_SKIP"));
+        var card = click(user, action(added.getReplyMarkup(), "FC:open:"));
+        var edit = click(user, action(card.getReplyMarkup(), "FC:edit:"));
+        String disable = action(edit.getReplyMarkup(), "EDIT_FIELD_NOTIFY_");
+        click(user, disable);
+        assertThat(friendService.getFriends(user).getFirst().isNotifyEnabled()).isFalse();
+        var reminders = click(user, action(card.getReplyMarkup(), "FC:times:"));
+        var enable = action(reminders.getReplyMarkup(), "EDIT_FIELD_NOTIFY_");
+        click(user + 10, enable);
+        assertThat(friendService.getFriends(user).getFirst().isNotifyEnabled()).isFalse();
+        click(user, enable);
+        click(user, enable);
+        assertThat(friendService.getFriends(user).getFirst().isNotifyEnabled()).isTrue();
+        click(user, disable);
+        click(user, disable);
+        assertThat(friendService.getFriends(user).getFirst().isNotifyEnabled()).isFalse();
     }
 }

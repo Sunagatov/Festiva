@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.festiva.abuse.BotAbuseGuard;
 import com.festiva.command.CommandRouter;
 import com.festiva.command.Navigation;
+import com.festiva.command.handler.BirthdayView;
 import com.festiva.state.BotState;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
@@ -174,6 +175,11 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
                 if (callback.getMessage() == null || callback.getData() == null) return;
                 int message = callback.getMessage().getMessageId();
                 String action = callback.getData();
+                // A different message must never inherit an outstanding note, date or name input.
+                if (!BirthdayView.IGNORE.equals(action) && history.differentPrompt(userId, message)
+                        && sessions.getState(userId) != BotState.IDLE) {
+                    sessions.clearState(userId);
+                }
                 String search = history.search(userId, message);
                 EditMessageText edit = callbackQueryHandler.handle(callback, search);
                 if (edit != null) {

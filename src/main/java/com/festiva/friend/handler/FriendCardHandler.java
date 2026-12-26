@@ -178,7 +178,7 @@ public class FriendCardHandler {
         if (!global) {
             rows.add(new InlineKeyboardRow(button(get(lang, "reset_intervals"), "FC:reset" + suffix)));
             if (!f.isNotifyEnabled()) rows.add(new InlineKeyboardRow(button(get(lang, "unmute"),
-                    EditCallbackHandler.EDIT_FIELD_NOTIFY + f.getId())));
+                    EditCallbackHandler.notificationAction(f.getId(), true))));
         }
         var nav = back(lang, back);
         if (mask != 0) nav.add(button(get(lang, "save"), "FC:s" + mask + suffix));

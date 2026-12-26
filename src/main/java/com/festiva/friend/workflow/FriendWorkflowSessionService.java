@@ -101,8 +101,12 @@ public class FriendWorkflowSessionService {
         return session(userId).getPendingId();
     }
 
-    public void setTypedDate(long user, boolean typed) {
-        session(user).setTypedDate(typed);
+    public void setPendingDate(long user, Integer year, int month, int day, boolean typed) {
+        var session = session(user);
+        session.setPendingYear(year);
+        session.setPendingMonth(month);
+        session.setPendingDay(day);
+        session.setTypedDate(typed);
         save(user);
     }
 
@@ -124,11 +128,6 @@ public class FriendWorkflowSessionService {
 
     public Integer getPendingMonth(long userId) {
         return session(userId).getPendingMonth();
-    }
-
-    public void setPendingDay(long userId, Integer day) {
-        session(userId).setPendingDay(day);
-        save(userId);
     }
 
     public Integer getPendingDay(long userId) {

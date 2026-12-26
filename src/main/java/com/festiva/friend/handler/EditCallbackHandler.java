@@ -35,12 +35,19 @@ public class EditCallbackHandler {
     private final UserStateService userStateService;
     private final FriendWorkflowSessionService friendWorkflowSessionService;
 
+    static String notificationAction(String id, boolean enabled) {
+        return EDIT_FIELD_NOTIFY + (enabled ? "ON:" : "OFF:") + id;
+    }
+
     public CallbackResult handleEditNotify(String data, long userId, Lang lang) {
-        String id = data.substring(EDIT_FIELD_NOTIFY.length());
-        Friend friend = friendService.findOwnedFriend(id, userId).orElse(null);
+        String[] parts = data.substring(EDIT_FIELD_NOTIFY.length()).split(":", 2);
+        // A legacy toggle does not identify the user's intended final state.
+        if (parts.length != 2 || !parts[0].matches("ON|OFF") || parts[1].isBlank())
+            return new CallbackResult(Messages.get(lang, Messages.SESSION_EXPIRED), null);
+        boolean enabled = parts[0].equals("ON");
+        Friend friend = friendService.setNotifications(parts[1], userId, enabled).orElse(null);
         if (friend == null)
             return new CallbackResult(Messages.get(lang, Messages.SESSION_EXPIRED), null);
-        boolean enabled = friendService.toggleFriendNotifyById(id, userId);
         return new CallbackResult(Messages.get(lang, Messages.EDIT_NOTIFY_TOGGLED, HtmlEscaper.escape(friend.getName()),
                 Messages.get(lang, enabled ? Messages.NOTIFY_STATUS_ON : Messages.NOTIFY_STATUS_OFF)),
                 MessageBuilder.editAndListMarkup(lang));
@@ -95,7 +102,7 @@ public class EditCallbackHandler {
                         InlineKeyboardButton.builder().text(Messages.get(lang, Messages.EDIT_FIELD_DATE_BTN)).callbackData(EDIT_FIELD_DATE + id).build()),
                 new InlineKeyboardRow(
                         InlineKeyboardButton.builder().text(Messages.get(lang, Messages.EDIT_FIELD_REL_BTN)).callbackData(EDIT_FIELD_REL + id).build(),
-                        InlineKeyboardButton.builder().text(notifyOn ? Messages.get(lang, Messages.EDIT_NOTIFS_ON) : Messages.get(lang, Messages.EDIT_NOTIFS_OFF)).callbackData(EDIT_FIELD_NOTIFY + id).build()),
+                        InlineKeyboardButton.builder().text(notifyOn ? Messages.get(lang, Messages.EDIT_NOTIFS_ON) : Messages.get(lang, Messages.EDIT_NOTIFS_OFF)).callbackData(notificationAction(id, !notifyOn)).build()),
                 new InlineKeyboardRow(BirthdayView.button(
                         FriendService.validUsername(found.getTelegramUsername()) ? "@" + found.getTelegramUsername()
                                 : Messages.get(lang, "username"), "FC:user:" + id + ":" + origin),
