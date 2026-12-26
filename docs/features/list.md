@@ -9,7 +9,7 @@
 ## 1. Overview
 
 Shows the user's full friends list with birthday details, age labels, zodiac signs, and relationship labels.
-Supports two sort modes (by date, by name) and pagination (10 per page).
+Supports two sort modes (by date, by name) and pagination (5 per page).
 Sort and page can be changed in-place via inline buttons.
 
 ---
@@ -26,11 +26,11 @@ Sort and page can be changed in-place via inline buttons.
 
 1. `/list` shows friends sorted by day/month (by-date mode) by default, page 0.
 2. If the friend list is empty, bot shows `friends_empty` with an "➕ Add a friend" button.
-3. Each entry shows: birthdate, zodiac sign, name, relationship label (if set), age label, and days until next birthday (or 🎂 if today).
-4. **By-date mode** splits the page into two sections: "Coming up" (birthday not yet passed this year) and "Already celebrated" (birthday already passed this year).
+3. Details expands this page to show birthdate, zodiac sign, name, relationship label (if set), age label, and days until next birthday (or 🎂 if today).
+4. In Details, **by-date mode** splits the page into two sections: "Coming up" (birthday not yet passed this year) and "Already celebrated" (birthday already passed this year).
 5. **By-name mode** shows all friends on the page in alphabetical order with no section split.
-6. Pagination: 10 friends per page. ◀ / ▶ navigation shown when needed.
-7. Sort mode and page are preserved across navigation — switching sort resets to page 0.
+6. Pagination: 5 friends per page. ◀ / ▶ navigation shown when needed.
+7. Sort mode and page are preserved across navigation.
 8. Age label:
    - Birthday already passed this year → "turned X this year"
    - Birthday not yet this year → "currently X, turns Y this year"
@@ -41,42 +41,22 @@ Sort and page can be changed in-place via inline buttons.
 
 - **i18n:** All messages in both `messages_en.properties` and `messages_ru.properties`. Age labels use `Messages.yearsRu()` for correct Russian grammatical forms.
 - **Sort by name:** Case-insensitive, locale-root alphabetical order.
-- **Date basis:** Uses server `LocalDate.now()` — not the user's configured timezone.
-- **Pagination:** 10 per page (`ListCommandHandler.PAGE_SIZE`). Page resets to 0 if out of bounds.
+- **Date basis:** Uses the user’s local date.
+- **Pagination:** 5 per page (`ListCommandHandler.PAGE_SIZE`). Page resets to 0 if out of bounds.
 
 ---
 
 ## 5. Bot Flow
 
-### Happy Path — By Date
+### Compact list and details
 
-```
-User sends: /list
-  → Default: by-date, page 0
-  → Bot: "Friends (current calendar year):
-          Coming up:
-          – 15.03 ♈ Alice 👫 Friend (currently 29, turns 30 this year) (in 3d)
-          – 22.07 ♋ Bob (currently 24, turns 25 this year) (in 132d)
-          Already celebrated:
-          – 05.01 ♑ Carol (turned 40 this year) 🎂"
-        + [✅ 📅 By date] [🔤 By name] keyboard
-```
+Each friend gets one button showing a short date, name and trailing relationship
+emoji. A birthday today uses 🎂. Tap the name to open the card. Back restores
+the same page, sort and relationship filters. Details sits immediately below
+the names. It opens a longer summary of the same page.
 
-### Sort Switch
-
-```
-User taps: "🔤 By name"
-  → List re-rendered alphabetically, page 0
-  → Keyboard: [📅 By date] [✅ 🔤 By name]
-```
-
-### Pagination
-
-```
-User taps: "▶" (next page)
-  → Next 10 friends shown, same sort mode
-  → Page indicator: "Page 2 / 4"
-```
+The remaining controls offer pagination when needed, Search and Filter, and
+a single button to switch sort order.
 
 ---
 
@@ -89,7 +69,7 @@ User taps: "▶" (next page)
 | All birthdays passed this year | All friends in "Already celebrated" | "Coming up" section omitted |
 | All birthdays still ahead | All friends in "Coming up" | "Already celebrated" section omitted |
 | Page out of bounds | Stale callback with old page | Resets to page 0 |
-| Single page | ≤ 10 friends | No pagination buttons shown; no page indicator |
+| Single page | ≤ 5 friends | No pagination buttons shown; no page indicator |
 
 ---
 
@@ -117,12 +97,12 @@ All interaction is via inline keyboard callbacks.
 
 - [ ] Given the user has friends, when `/list` is sent, then friends are shown sorted by day/month.
 - [ ] Given the user has no friends, then `friends_empty` is shown with an Add button.
-- [ ] Given a friend's birthday has passed this year, then they appear in "Already celebrated" with "turned X" label.
-- [ ] Given a friend's birthday is still ahead this year, then they appear in "Coming up" with "turns X" label.
-- [ ] Given a friend has a relationship set, then the relationship label appears in their entry.
+- [ ] In Details, given a friend's birthday has passed this year, then they appear in "Already celebrated" with "turned X" label.
+- [ ] In Details, given a friend's birthday is still ahead this year, then they appear in "Coming up" with "turns X" label.
+- [ ] Given a friend has a relationship set, then the relationship emoji appears on the right.
 - [ ] Given a friend's birthday is today, then 🎂 is shown.
 - [ ] Given the user taps "By name", then friends are shown in alphabetical order with no section split.
-- [ ] Given more than 10 friends, then pagination buttons are shown and page indicator is shown.
+- [ ] Given more than 5 friends, then pagination buttons are shown and page indicator is shown.
 - [ ] Given the user's language is RU, then all messages are in Russian with correct age grammar.
 
 ---
@@ -155,9 +135,8 @@ No structured log events for this feature.
 
 ## 13. Known Limitations
 
-- **Uses server date** — not the user's configured timezone. Same systemic issue as `today`, `stats`, `jubilee`, `upcoming-birthdays`, `birthdays-by-month`.
 - **"Coming up" / "Already celebrated" split is per-page** — if page 1 has only "Already celebrated" friends and page 2 has only "Coming up" friends, the sections appear on separate pages, which can be confusing.
-- **Pagination page size (10) is hardcoded** in `ListCommandHandler.PAGE_SIZE`.
+- **Pagination page size (5) is hardcoded** in `ListCommandHandler.PAGE_SIZE`.
 - **Feb 29 birthdays** — observed on Feb 28 in non-leap years and grouped according to whether that observed date has passed.
 
 ---
@@ -182,7 +161,6 @@ No structured log events for this feature.
 ## 16. Open Questions
 
 - [ ] Should the "Coming up" / "Already celebrated" split be across the full list rather than per-page?
-- [ ] Should `/list` use the user's configured timezone for the section split?
 
 ---
 
@@ -194,7 +172,7 @@ No structured log events for this feature.
 
 **Not covered by tests:**
 - By-name sort
-- Pagination (> 10 friends, ◀ / ▶ buttons, page indicator)
+- Pagination (> 5 friends, ◀ / ▶ buttons, page indicator)
 - Sort switch callback (`handleListSort`)
 - Page navigation callback (`handleListPage`)
 - Relationship label shown

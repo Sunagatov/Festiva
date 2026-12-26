@@ -47,10 +47,16 @@ future dates and unknown relationships require correction. Edit returns to
 text entry. Save requires the current owner's matching preview token.
 Cancel or a new command invalidates the draft.
 
+After entering a name, type a date as DD.MM or DD.MM.YYYY or use the buttons.
+The year picker shows two choices per row with the age reached in the current
+local calendar year. Choose “I don't know the birth year” for a day and month only.
+Check the name and date above the optional relationship picker.
+
 Name buttons open cards in place. A date distinguishes people with the same name.
 Back restores the list page and relationship filters. The card supports notes up
-to 500 characters and an optional Telegram username under Edit. The Message
-button opens the supplied t.me link. Verify the handle yourself before writing.
+to 500 characters and an optional Telegram username under Edit. Write appears only for a valid supplied username and opens its t.me link.
+Edit also contains Delete. On the birthday, Remind later is available for
+an eligible accepted reminder. Verify the handle yourself before writing.
 Notes and usernames stay out of CSV and reminder text. Notes are visible in the
 private bot chat and stored in MongoDB.
 

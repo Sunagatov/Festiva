@@ -19,7 +19,6 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMa
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -44,7 +43,7 @@ public class UpcomingEventsHandler implements CommandHandler {
     @Override public SendMessage handle(Update update) {
         var message = update.getMessage();
         long user = message.getFrom().getId();
-        var result = timeline(user, preferences.getLanguage(user), 30, "all", 0);
+        var result = timeline(user, preferences.getLanguage(user), 30, 0);
         return MessageBuilder.html(message.getChatId(), result.text, result.markup);
     }
 
@@ -55,60 +54,53 @@ public class UpcomingEventsHandler implements CommandHandler {
     public CallbackResult browse(String data, long user, Lang lang) {
         var page = PAGE.matcher(data);
         if (!page.matches()) return new CallbackResult(get(lang, Messages.SESSION_EXPIRED), null);
-        return timeline(user, lang, Integer.parseInt(page.group(1)), page.group(2), Integer.parseInt(page.group(3)));
+        return timeline(user, lang, Integer.parseInt(page.group(1)), Integer.parseInt(page.group(3)));
     }
 
-    private CallbackResult timeline(long user, Lang lang, int days, String kind, int requested) {
+    private CallbackResult timeline(long user, Lang lang, int days, int requested) {
         LocalDate today = dates.todayFor(user);
         LocalDate end = today.plusDays(days);
         var entries = new ArrayList<Entry>();
         boolean incomplete = false;
-        if (!kind.equals("other")) {
-            for (var friend : friends.getFriends(user)) {
-                LocalDate date;
-                try {
-                    date = friend.nextBirthday(today);
-                } catch (IllegalArgumentException invalidDate) {
-                    incomplete = true;
-                    continue;
-                }
-                if (date.isAfter(end)) continue;
-                String title = "🎂 " + friend.getName().replaceAll("\\s+", " ");
-                if (friend.hasYear()) title += "  " + get(lang, "up_turns", friend.getNextAge(today));
-                String action = FriendCards.selectable(friend) ? "FC:open:" + friend.getId() : null;
-                entries.add(new Entry(date, title, action));
+        for (var friend : friends.getFriends(user)) {
+            LocalDate date;
+            try {
+                date = friend.nextBirthday(today);
+            } catch (IllegalArgumentException invalidDate) {
+                incomplete = true;
+                continue;
             }
+            if (date.isAfter(end)) continue;
+            String title = "🎂 " + friend.getName().replaceAll("\\s+", " ");
+            if (friend.hasYear()) title += "  " + get(lang, "up_turns", friend.getNextAge(today));
+            String action = FriendCards.selectable(friend) ? "FC:open:" + friend.getId() : null;
+            entries.add(new Entry(date, title, action));
         }
-        if (!kind.equals("birthdays")) {
-            var selection = preferences.holidays(user).upcoming(today, lang);
-            incomplete |= selection.invalidCount() > 0;
-            for (var event : selection.events()) {
-                if (!event.date().isAfter(end)) entries.add(new Entry(event.date(), event.title(), "H:view:" + event.id()));
-            }
+        var selection = preferences.holidays(user).upcoming(today, lang);
+        incomplete |= selection.invalidCount() > 0;
+        for (var event : selection.events()) {
+            if (!event.date().isAfter(end)) entries.add(new Entry(event.date(), event.title(), "H:view:" + event.id()));
         }
         entries.sort(Comparator.comparing(Entry::date).thenComparing(Entry::title));
         int pages = Math.max(1, Math.ceilDiv(entries.size(), PAGE_SIZE));
         int page = Math.min(pages - 1, requested);
-        String prefix = "UP:" + days + ":" + kind + ":";
+        String prefix = "UP:" + days + ":all:";
         var rows = new ArrayList<InlineKeyboardRow>();
-        var format = DateTimeFormatter.ofPattern("dd.MM", lang.locale());
+
         for (var item : entries.stream().skip((long) page * PAGE_SIZE).limit(PAGE_SIZE).toList()) {
-            String label = item.date().format(format) + "  " + item.title();
+            String date = item.date().equals(today) ? get(lang, "up_period_0")
+                    : item.date().equals(today.plusDays(1)) ? get(lang, "up_tomorrow")
+                    : FriendCards.shortDate(item.date(), lang);
+            String label = date + " · " + item.title();
             String target = item.action() == null ? BirthdayView.IGNORE : item.action() + ":" + prefix + page;
             rows.add(new InlineKeyboardRow(button(label, target)));
         }
         var periods = new InlineKeyboardRow();
         for (int period : List.of(0, 7, 30)) {
             periods.add(button((period == days ? "✅ " : "") + get(lang, "up_period_" + period),
-                    "UP:" + period + ":" + kind + ":0"));
+                    "UP:" + period + ":all:0"));
         }
         rows.add(periods);
-        var kinds = new InlineKeyboardRow();
-        for (String type : List.of("all", "birthdays", "other")) {
-            kinds.add(button((type.equals(kind) ? "✅ " : "") + get(lang, "up_" + type),
-                    "UP:" + days + ":" + type + ":0"));
-        }
-        rows.add(kinds);
         if (pages > 1) {
             var nav = new InlineKeyboardRow();
             if (page > 0) nav.add(button("◀", prefix + (page - 1)));

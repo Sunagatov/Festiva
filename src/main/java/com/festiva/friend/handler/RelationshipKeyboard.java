@@ -43,19 +43,19 @@ final class RelationshipKeyboard {
         return new InlineKeyboardRow(button(Messages.get(lang, key), prefix + route(group, page)));
     }
 
-    static CallbackResult home(Lang lang, String name, String prefix) {
+    static CallbackResult home(Lang lang, String name, String prefix, String back) {
         return new CallbackResult(prompt(lang, name), InlineKeyboardMarkup.builder().keyboard(List.of(
                 new InlineKeyboardRow(open(RelationshipGroup.COUPLE, lang, prefix), open(RelationshipGroup.FAMILY, lang, prefix)),
                 new InlineKeyboardRow(open(RelationshipGroup.RELATIVES, lang, prefix), open(RelationshipGroup.FRIENDS, lang, prefix)),
                 new InlineKeyboardRow(open(RelationshipGroup.WORK, lang, prefix), open(RelationshipGroup.STUDY, lang, prefix)),
                 new InlineKeyboardRow(choice(lang, prefix, PET), choice(lang, prefix, OTHER)),
                 new InlineKeyboardRow(button(Messages.get(lang, "rel_custom"), prefix + "CUSTOM"),
-                        button(Messages.get(lang, Messages.RELATIONSHIP_SKIP), prefix + "SKIP"))
+                        button(Messages.get(lang, Messages.RELATIONSHIP_SKIP), prefix + "SKIP")),
+                new InlineKeyboardRow(button(Messages.get(lang, Messages.MORE_BACK_BTN), back))
         )).build());
     }
 
     static CallbackResult navigate(Lang lang, String name, String prefix, String route) {
-        if (HOME.equals(route)) return home(lang, name, prefix);
         for (RelationshipGroup group : RelationshipGroup.values()) {
             if (group.choices.size() < 2) continue;
             for (int page = 1; page <= pages(group); page++) {

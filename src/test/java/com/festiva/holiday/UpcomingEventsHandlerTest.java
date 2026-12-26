@@ -46,13 +46,13 @@ class UpcomingEventsHandlerTest extends MessagesTestSupport {
                 .noneMatch(t -> t.contains("eve:"));
         assertThat(targets(handler.browse("UP:0:all:0", 1, lang)))
                 .startsWith("FC:open:sample:UP:0:all:0").noneMatch(t -> t.startsWith("H:") || t.contains("later"));
-        assertThat(targets(handler.browse("UP:7:other:0", 1, lang)))
-                .startsWith("H:view:" + id + ":UP:7:other:0", "H:view:newyear:UP:7:other:0")
-                .noneMatch(t -> t.startsWith("FC:"));
-        assertThat(targets(handler.browse("UP:7:birthdays:0", 1, lang)))
-                .startsWith("FC:open:sample:UP:7:birthdays:0").noneMatch(t -> t.startsWith("H:") || t.contains("later"));
-        assertThat(handler.browse("UP:0:other:0", 1, lang).text)
-                .contains(lang == Lang.EN ? "No events" : "событий нет");
+        var seven = handler.browse("UP:7:all:0", 1, lang);
+        assertThat(targets(seven)).startsWith("FC:open:sample:UP:7:all:0", "H:view:" + id + ":UP:7:all:0",
+                "H:view:newyear:UP:7:all:0").noneMatch(t -> t.contains("birthdays") || t.contains("other"));
+        assertThat(targets(handler.browse("UP:7:other:0", 1, lang))).isEqualTo(targets(seven));
+        assertThat(targets(handler.browse("UP:7:birthdays:0", 1, lang))).isEqualTo(targets(seven));
+        assertThat(seven.markup.getKeyboard().getFirst().getFirst().getText())
+                .startsWith(lang == Lang.EN ? "Today" : "Сегодня");
     }
 
     @Test void clampsStalePagesAndObservesLeapBirthday() {
@@ -62,9 +62,10 @@ class UpcomingEventsHandlerTest extends MessagesTestSupport {
             friend.setId("sample" + i);
             return friend;
         }).toList());
+        when(preferences.holidays(1)).thenReturn(new HolidaySettings());
         var last = handler.browse("UP:0:birthdays:9999", 1, Lang.EN);
-        assertThat(targets(last)).startsWith("FC:open:sample5:UP:0:birthdays:1").contains("UP:0:birthdays:0");
-        verifyNoInteractions(preferences);
+        assertThat(targets(last)).startsWith("FC:open:sample5:UP:0:all:1").contains("UP:0:all:0");
+        verify(preferences).holidays(1);
     }
 
     @Test void rejectsForgedNavigationBeforeReadingPrivateData() {

@@ -29,6 +29,7 @@ import static org.mockito.Mockito.*;
 @SuppressWarnings("unused")
 class EditCallbackHandlerTest extends MessagesTestSupport {
 
+    @Mock com.festiva.user.api.UserDateService dates;
     @Mock FriendService friendService;
     @Mock UserStateService userStateService;
     @Mock FriendWorkflowSessionService friendWorkflowSessionService;
@@ -36,6 +37,7 @@ class EditCallbackHandlerTest extends MessagesTestSupport {
 
     @BeforeEach
     void setup() {
+        lenient().when(dates.todayFor(anyLong())).thenReturn(java.time.LocalDate.now());
         Friend alice = new Friend("Alice", LocalDate.of(1990, 3, 15));
         alice.setId("id-alice");
         lenient().when(friendService.findOwnedFriend("id-alice", 1L)).thenReturn(Optional.of(alice));
@@ -86,7 +88,7 @@ class EditCallbackHandlerTest extends MessagesTestSupport {
 
         verify(friendWorkflowSessionService).setPendingName(1L, "Alice");
         verify(friendWorkflowSessionService).setPendingId(1L, "id-alice");
-        verify(friendWorkflowSessionService).setYearPageOffset(1L, DatePickerKeyboard.DEFAULT_YEAR_OFFSET);
+        verify(friendWorkflowSessionService).setYearPageOffset(1L, DatePickerKeyboard.initialOffset(java.time.LocalDate.now().getYear()));
         verify(userStateService).setState(1L, BotState.WAITING_FOR_EDIT_DATE);
     }
 

@@ -1,6 +1,7 @@
 package com.festiva.bot;
 
 import com.festiva.command.Navigation;
+import com.festiva.command.handler.CityPicker;
 import com.festiva.holiday.UpcomingEventsHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.command.handler.BirthdayFilterHandler;
@@ -74,6 +75,10 @@ public class CallbackQueryHandler {
     private final PendingIcsImportService pendingIcsImportService;
 
     public EditMessageText handle(CallbackQuery callbackQuery) {
+        return handle(callbackQuery, null);
+    }
+
+    EditMessageText handle(CallbackQuery callbackQuery, String search) {
         if (callbackQuery == null) {
             return null;
         }
@@ -89,7 +94,9 @@ public class CallbackQueryHandler {
         long userId = callbackQuery.getFrom().getId();
         Lang lang = languageOf(userId);
 
-        CallbackResult result = dispatch(data, chatId, userId, lang);
+        if (userStateService.getState(userId) == BotState.WAITING_FOR_SEARCH
+                && (data.startsWith("BV:LIST:") || data.startsWith("LIST_"))) userStateService.clearState(userId);
+        CallbackResult result = dispatch(data, chatId, userId, lang, search);
         if (result == null) {
             return null;
         }
@@ -108,7 +115,7 @@ public class CallbackQueryHandler {
         return builder.build();
     }
 
-    private CallbackResult dispatch(String data, long chatId, long userId, Lang lang) {
+    private CallbackResult dispatch(String data, long chatId, long userId, Lang lang, String search) {
         if (data.startsWith(AccountDeletionAction.CONFIRM_DELETE) || data.startsWith(AccountDeletionAction.CANCEL_DELETE)) {
             return chatId == userId ? handleAccountDecision(data, userId, lang) : null;
         }
@@ -125,7 +132,9 @@ public class CallbackQueryHandler {
         CallbackResult r;
         if (data.startsWith("FD:" + BirthdayView.PREFIX)) return birthdayFilters.browse(data, userId, lang);
         if (data.startsWith("FD:" + SearchCommandHandler.SEARCH_PAGE_PREFIX))
-            return handleSearchPage(data.substring(3), userId, lang, true);
+            return handleSearchPage(data.substring(3), userId, lang, true, search);
+        if (data.startsWith(SearchCommandHandler.SEARCH_PAGE_PREFIX))
+            return handleSearchPage(data, userId, lang, false, search);
         if (data.startsWith("FC:")) return cards.handle(data, userId, lang);
         if (data.startsWith("QA:")) return add.confirm(data, userId, lang);
         if (data.startsWith("SZ:")) return snoozes.handle(data, userId, lang);
@@ -147,9 +156,6 @@ public class CallbackQueryHandler {
 
     private CallbackResult dispatchMisc(String data, long chatId, long userId, Lang lang) {
         CallbackResult r;
-        if (data.startsWith(SearchCommandHandler.SEARCH_PAGE_PREFIX)) {
-            return handleSearchPage(data, userId, lang, false);
-        }
         if (data.startsWith(TodayCommandHandler.TODAY_PAGE_PREFIX)) {
             return handleTodayPage(data, userId, lang);
         }
@@ -195,8 +201,13 @@ public class CallbackQueryHandler {
                         SettingsCommandHandler.hours(notifyHourOf(userId), lang));
             }
             case "NAV:zone" -> {
-                return new CallbackResult(Messages.get(lang, Messages.SETTINGS_TZ_HEADER),
-                        SettingsCommandHandler.zones(timezoneOf(userId), lang, null));
+                userStateService.clearState(userId);
+                return new CallbackResult(Messages.get(lang, "zone_region"), CityPicker.regions(lang));
+            }
+            case "NAV:city" -> {
+                userStateService.clearState(userId);
+                userStateService.setState(userId, BotState.WAITING_FOR_CITY);
+                return new CallbackResult(Messages.get(lang, "zone_prompt"), Navigation.backMarkup(lang, "NAV:zone"));
             }
             case FriendAction.ACTION_ADD -> {
                 return handleActionAdd(userId, lang);
@@ -246,30 +257,16 @@ public class CallbackQueryHandler {
 
     private CallbackResult handleSettingsTzRegion(String data, long userId, Lang lang) {
         String region = data.substring(SettingsCommandHandler.SETTINGS_TZ_REGION_PREFIX.length());
-        if (SettingsCommandHandler.tzKeyboard(region, timezoneOf(userId)).getKeyboard().isEmpty()) {
-            log.atDebug()
-                    .setMessage("callback_settings_timezone_region_invalid")
-                    .log();
-            return sessionExpired(lang);
-        }
-        return new CallbackResult(Messages.get(lang, Messages.SETTINGS_TZ_HEADER),
-                SettingsCommandHandler.zones(timezoneOf(userId), lang, region));
+        return CityPicker.region(region, timezoneOf(userId), lang);
     }
 
     private CallbackResult handleSettingsTz(String data, long userId, Lang lang) {
         String tz = data.substring(SettingsCommandHandler.SETTINGS_TZ_PREFIX.length());
-        try {
-            @SuppressWarnings("unused")
-            java.time.ZoneId validatedZone = java.time.ZoneId.of(tz);
-        } catch (java.time.DateTimeException e) {
-            log.atDebug()
-                    .setMessage("callback_settings_timezone_invalid")
-                    .log();
-            return sessionExpired(lang);
-        }
+        String confirmation = CityPicker.confirmation(tz, lang, notifyHourOf(userId));
+        if (confirmation == null) return sessionExpired(lang);
+        userStateService.clearState(userId);
         userPreferenceService.setTimezone(userId, tz);
-        return new CallbackResult(Messages.get(lang, Messages.SETTINGS_TZ_SET, tz),
-                SettingsCommandHandler.menu(lang));
+        return new CallbackResult(confirmation, SettingsCommandHandler.menu(lang));
     }
 
     // ── Upcoming ─────────────────────────────────────────────────────────────
@@ -314,10 +311,10 @@ public class CallbackQueryHandler {
         }
     }
 
-    private CallbackResult handleSearchPage(String data, long userId, Lang lang, boolean detailed) {
+    private CallbackResult handleSearchPage(String data, long userId, Lang lang, boolean detailed, String search) {
         try {
             int page = Integer.parseInt(data.substring(SearchCommandHandler.SEARCH_PAGE_PREFIX.length()));
-            String query = userStateService.getLastSearchQuery(userId);
+            String query = search == null ? userStateService.getLastSearchQuery(userId) : search;
             if (page < 0 || query == null || query.isBlank()) {
                 return sessionExpired(lang);
             }
@@ -360,7 +357,7 @@ public class CallbackQueryHandler {
     private CallbackResult handleActionAdd(long userId, Lang lang) {
         userStateService.clearState(userId);
         userStateService.setState(userId, com.festiva.state.BotState.WAITING_FOR_ADD_FRIEND_NAME);
-        return new CallbackResult(Messages.get(lang, Messages.ENTER_NAME), null);
+        return new CallbackResult(Messages.get(lang, Messages.ENTER_NAME), Navigation.backMarkup(lang, "NAV:add"));
     }
 
     private CallbackResult handleAccountDecision(String data, long userId, Lang lang) {

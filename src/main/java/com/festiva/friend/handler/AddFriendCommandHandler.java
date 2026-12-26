@@ -43,7 +43,7 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
 
     @Override
     public Set<BotState> handledStates() {
-        return Set.of(BotState.WAITING_FOR_ADD_FRIEND_NAME, BotState.WAITING_FOR_ADD_FRIEND_DATE,
+        return Set.of(BotState.WAITING_FOR_ADD_FRIEND_NAME, BotState.WAITING_FOR_ADD_FRIEND_DATE, BotState.WAITING_FOR_EDIT_DATE,
                 BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP, BotState.WAITING_FOR_ADD_CUSTOM_RELATIONSHIP,
                 BotState.WAITING_FOR_EDIT_CUSTOM_RELATIONSHIP);
     }
@@ -62,7 +62,7 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
         String input = update.getMessage().getText();
         if (input != null && input.startsWith("/add ") && !input.substring(5).isBlank())
             return accept(chatId, userId, lang, input.substring(5).trim());
-        return MessageBuilder.html(chatId, Messages.get(lang, Messages.ENTER_NAME));
+        return MessageBuilder.html(chatId, Messages.get(lang, Messages.ENTER_NAME), com.festiva.command.Navigation.backMarkup(lang, "NAV:add"));
     }
 
     @Override
@@ -76,6 +76,10 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
             var result = picker.customRelationship(userId, lang, state, update.getMessage().getText());
             return MessageBuilder.html(chatId, result.text, result.markup);
         }
+        if (state == BotState.WAITING_FOR_ADD_FRIEND_DATE || state == BotState.WAITING_FOR_EDIT_DATE) {
+            var result = picker.typedDate(userId, lang, update.getMessage().getText());
+            return MessageBuilder.html(chatId, result.text, result.markup);
+        }
         if (state != BotState.WAITING_FOR_ADD_FRIEND_NAME) {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.USE_BUTTONS));
         }
@@ -86,6 +90,7 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
     }
 
     private SendMessage accept(long chatId, long userId, Lang lang, String name) {
+        if (name.startsWith("/")) return MessageBuilder.html(chatId, Messages.get(lang, Messages.ENTER_NAME), com.festiva.command.Navigation.backMarkup(lang, "NAV:add"));
         if (name.matches("(?s).*\\d.*")) {
             if (name.length() > 180) return MessageBuilder.html(chatId, Messages.get(lang, "quick_invalid"));
             try {
@@ -116,11 +121,13 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
                 ? Messages.get(lang, Messages.NAME_EXISTS, HtmlEscaper.escape(name)) + "\n" + Messages.get(lang, "namesake") + "\n" : "";
 
         friendWorkflowSessionService.setPendingName(userId, name);
-        friendWorkflowSessionService.setYearPageOffset(userId, DatePickerKeyboard.DEFAULT_YEAR_OFFSET);
+        int year = dates.todayFor(userId).getYear();
+        int offset = DatePickerKeyboard.initialOffset(year);
+        friendWorkflowSessionService.setYearPageOffset(userId, offset);
         userStateService.setState(userId, BotState.WAITING_FOR_ADD_FRIEND_DATE);
         return MessageBuilder.html(chatId,
                 warning + Messages.get(lang, Messages.DATE_PICK_YEAR, HtmlEscaper.escape(name)),
-                DatePickerKeyboard.yearKeyboard(DatePickerKeyboard.DEFAULT_YEAR_OFFSET, lang));
+                DatePickerKeyboard.yearKeyboard(offset, lang, year, "NAV:birthday"));
     }
 
     public CallbackResult confirm(String data, long user, Lang lang) {
@@ -134,7 +141,7 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
         if ("cancel".equals(parts[1])) return new CallbackResult(Messages.get(lang, Messages.CANCEL_ACTIVE), null);
         if ("edit".equals(parts[1])) {
             userStateService.setState(user, BotState.WAITING_FOR_ADD_FRIEND_NAME);
-            return new CallbackResult(Messages.get(lang, Messages.ENTER_NAME), null);
+            return new CallbackResult(Messages.get(lang, Messages.ENTER_NAME), com.festiva.command.Navigation.backMarkup(lang, "NAV:add"));
         }
         if (draft.hasYear() && draft.getBirthDate().isAfter(dates.todayFor(user)))
             return new CallbackResult(Messages.get(lang, Messages.DATE_FUTURE_ERROR), null);

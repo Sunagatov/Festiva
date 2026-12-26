@@ -32,6 +32,7 @@ import static com.festiva.i18n.Messages.get;
 @Component
 @RequiredArgsConstructor
 public class FriendCardHandler {
+    private final com.festiva.notification.ReminderJournal journal;
     private final FriendService friends;
     private final EditCallbackHandler edit;
     private final UserDateService dates;
@@ -68,8 +69,12 @@ public class FriendCardHandler {
                 return card(user, f, lang, origin);
             }
             String back = FriendCards.open(f, origin);
-            if ("edit".equals(action)) return edit.menu(f, lang, origin);
+            if ("edit".equals(action)) {
+                if (states.getState(user) != BotState.IDLE) states.clearState(user);
+                return edit.menu(f, lang, origin);
+            }
             if ("note".equals(action) && f.getNote() != null) {
+                if (states.getState(user) != BotState.IDLE) states.clearState(user);
                 return result(get(lang, "note") + " · <b>" + HtmlEscaper.escape(f.getName()) + "</b>\n\n"
                         + HtmlEscaper.escape(f.getNote()),
                         new InlineKeyboardRow(button(get(lang, "change"), "FC:input" + suffix),
@@ -80,7 +85,7 @@ public class FriendCardHandler {
                 states.clearState(user);
                 workflow.startCardInput(user, id, origin);
                 states.setState(user, note ? BotState.WAITING_FOR_NOTE : BotState.WAITING_FOR_USERNAME);
-                var controls = back(lang, back);
+                var controls = back(lang, "input".equals(action) ? "FC:note" + suffix : "FC:edit" + suffix);
                 if (!note && f.getTelegramUsername() != null)
                     controls.add(button(get(lang, "erase"), "FC:unlink" + suffix));
                 return result(get(lang, note ? "note_prompt" : "username_prompt", HtmlEscaper.escape(f.getName())), controls);
@@ -123,18 +128,30 @@ public class FriendCardHandler {
         long days = ChronoUnit.DAYS.between(today, f.nextBirthday(today));
         String when = days == 0 ? get(lang, "card_today") : days == 1 ? get(lang, "card_tomorrow")
                 : get(lang, "card_days", days, Messages.dayUnit(lang, days));
-        String text = FriendCards.summary(f, lang) + "\n🎈 " + when;
-        if (f.hasYear()) text += " · " + get(lang, days == 0 ? "card_age" : "card_next_age",
+        String text = (days == 0 ? get(lang, "card_birthday") + "\n\n" : "") + FriendCards.summary(f, lang);
+        if (days != 0) text += "\n🎈 " + when;
+        if (f.hasYear()) text += (days == 0 ? "\n🎈 " : " · ") + get(lang, days == 0 ? "card_age" : "card_next_age",
                 Messages.yearsRu(lang, f.getNextAge(today)));
-        var first = new InlineKeyboardRow();
-        FriendCards.addChat(first, f, lang);
-        first.add(button(get(lang, "note"), "FC:note" + suffix));
+        if (!f.isNotifyEnabled()) text += "\n\n" + get(lang, "muted");
+        else {
+            int mask = ReminderInterval.effective(f.getReminderMask(), prefs.reminderMask(user));
+            var selected = new java.util.StringJoiner(", ");
+            for (var interval : ReminderInterval.values())
+                if ((mask & interval.bit) != 0)
+                    selected.add(get(lang, "interval_" + interval.name()).toLowerCase(lang.locale()));
+            text += "\n\n" + get(lang, "card_schedule") + " · " + selected;
+        }
+        var rows = new ArrayList<InlineKeyboardRow>();
+        var chat = new InlineKeyboardRow();
+        FriendCards.addChat(chat, f, lang);
+        if (!chat.isEmpty()) rows.add(chat);
+        if (days == 0 && f.isNotifyEnabled() && journal.canSnooze(user, f.getId(), today))
+            rows.add(new InlineKeyboardRow(button(get(lang, "snooze"), "SZ:pick:" + f.getId() + ":" + today.toEpochDay())));
+        rows.add(new InlineKeyboardRow(button(get(lang, "change"), "FC:edit" + suffix),
+                button(get(lang, f.isNotifyEnabled() ? "intervals" : "muted"), "FC:times" + suffix)));
         String back = origin.startsWith("BD_") ? "SZ:back:" + f.getId() + ":" + origin.substring(3) : origin;
-        return result(text, first,
-                new InlineKeyboardRow(button(get(lang, "change"), "FC:edit" + suffix),
-                        button(get(lang, f.isNotifyEnabled() ? "intervals" : "muted"), "FC:times" + suffix)),
-                new InlineKeyboardRow(button(get(lang, "erase"), "REMOVE_" + f.getId()),
-                        button(get(lang, Messages.MORE_BACK_BTN), back)));
+        rows.add(back(lang, back));
+        return new CallbackResult(text, InlineKeyboardMarkup.builder().keyboard(rows).build());
     }
 
     private CallbackResult intervals(long user, Friend f, Lang lang, String action, String suffix) {

@@ -56,7 +56,7 @@ public class BirthdayFilterHandler {
                 boolean byDate = view.value().equals("DATE");
                 String text = selected.isEmpty() ? Messages.get(lang, Messages.FILTER_EMPTY)
                         : list.buildText(selected, lang, byDate, view.page(), user);
-                yield new CallbackResult(text, list.pageKeyboard(lang, byDate, view.page(), selected, view.mask()));
+                yield new CallbackResult(text, list.pageKeyboard(user, lang, byDate, view.page(), selected, view.mask()));
             }
             case UPCOMING -> {
                 var result = upcoming.buildView(selected, lang, Integer.parseInt(view.value()), today,

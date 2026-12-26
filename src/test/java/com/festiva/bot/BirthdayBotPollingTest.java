@@ -69,7 +69,7 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         var preferences = mock(UserPreferenceService.class);
         when(preferences.getLanguage(42L)).thenReturn(Lang.EN);
         var bot = new BirthdayBot(router, mock(CallbackQueryHandler.class), mock(TelegramClient.class), "unused",
-                mock(MetricsSender.class), mock(BotCommandsService.class), null, preferences,
+                mock(MetricsSender.class), mock(BotCommandsService.class), mock(com.festiva.state.UserStateService.class), preferences,
                 new BotAbuseGuard(30, 300, 3, 20), registry, pollingMetrics());
         User user = mock(User.class);
         when(user.getId()).thenReturn(42L);
@@ -100,7 +100,7 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
             return null;
         });
         BirthdayBot bot = new BirthdayBot(router, mock(CallbackQueryHandler.class), client, "unused", metrics,
-                mock(BotCommandsService.class), null, mock(UserPreferenceService.class),
+                mock(BotCommandsService.class), mock(com.festiva.state.UserStateService.class), mock(UserPreferenceService.class),
                 new BotAbuseGuard(2000, 2000, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
         User user = mock(User.class);
         when(user.getId()).thenReturn(42L);
@@ -126,7 +126,7 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         MetricsSender metrics = mock(MetricsSender.class);
         UserPreferenceService preferences = mock(UserPreferenceService.class);
         BirthdayBot bot = new BirthdayBot(router, callbacks, client, "unused", metrics,
-                mock(BotCommandsService.class), null, preferences, new BotAbuseGuard(1, 100, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
+                mock(BotCommandsService.class), mock(com.festiva.state.UserStateService.class), preferences, new BotAbuseGuard(1, 100, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
         User user = mock(User.class);
         when(user.getId()).thenReturn(42L);
         Message message = mock(Message.class);
@@ -166,7 +166,7 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         UserPreferenceService preferences = mock(UserPreferenceService.class);
         when(preferences.getLanguage(42L)).thenReturn(Lang.EN);
         BirthdayBot bot = new BirthdayBot(router, mock(CallbackQueryHandler.class), client,
-                "unused", metrics, mock(BotCommandsService.class), null, preferences, new BotAbuseGuard(30, 300, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
+                "unused", metrics, mock(BotCommandsService.class), mock(com.festiva.state.UserStateService.class), preferences, new BotAbuseGuard(30, 300, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
 
         User user = mock(User.class);
         when(user.getId()).thenReturn(42L);
@@ -191,7 +191,7 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         when(preferences.getLanguage(42L)).thenReturn(Lang.EN);
         when(preferences.beginHolidaySetup(42L)).thenReturn("fixture", (String) null);
         var bot = new BirthdayBot(router, mock(CallbackQueryHandler.class), client,
-                "unused", mock(MetricsSender.class), mock(BotCommandsService.class), null, preferences,
+                "unused", mock(MetricsSender.class), mock(BotCommandsService.class), mock(com.festiva.state.UserStateService.class), preferences,
                 new BotAbuseGuard(30, 300, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
         var message = new Message();
         message.setFrom(new User(42L, "Fixture", false));

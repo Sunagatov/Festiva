@@ -31,15 +31,32 @@ public final class FriendCards {
                 + (friend.hasYear() ? " " + friend.getBirthYear() : "") + " · " + friend.getZodiac();
     }
 
+    public static String shortDate(LocalDate date, Lang lang) {
+        return date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", lang.locale())).replace(".", "");
+    }
+
+    static String listLabel(Friend friend, Lang lang, LocalDate today, boolean showYear) {
+        String name = shortName(friend);
+        String date = shortDate(friend.getBirthMonthDay().atYear(2000), lang);
+        if (showYear && friend.hasYear()) date += " " + friend.getBirthYear();
+        String icon = friend.getRelationship() == null ? "👤" : friend.relationshipLabel(lang).split(" ", 2)[0];
+        if (friend.nextBirthday(today).equals(today)) icon = "🎂";
+        return date + " · " + name + " " + icon;
+    }
+
     public static String label(Friend friend) {
         return label(friend, true);
     }
 
-    private static String label(Friend friend, boolean showYear) {
+    private static String shortName(Friend friend) {
         String name = friend.getName().replaceAll("\\s+", " ");
         if (name.codePointCount(0, name.length()) > 22)
             name = name.substring(0, name.offsetByCodePoints(0, 21)) + "…";
-        return "👤 " + name + "  %02d.%02d".formatted(friend.getBirthDay(), friend.getBirthMonth())
+        return name;
+    }
+
+    private static String label(Friend friend, boolean showYear) {
+        return "👤 " + shortName(friend) + "  %02d.%02d".formatted(friend.getBirthDay(), friend.getBirthMonth())
                 + (showYear && friend.hasYear() ? "." + friend.getBirthYear() : "");
     }
 

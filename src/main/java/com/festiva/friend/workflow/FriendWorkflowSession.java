@@ -26,6 +26,7 @@ public class FriendWorkflowSession {
     private String draftToken;
     private Friend draft;
     private String pendingId;
+    private boolean typedDate;
     private Integer pendingYear;
     private Integer pendingMonth;
     private Integer pendingDay;

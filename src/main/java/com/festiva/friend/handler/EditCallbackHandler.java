@@ -30,6 +30,7 @@ public class EditCallbackHandler {
     public static final String EDIT_FIELD_NOTIFY = "EDIT_FIELD_NOTIFY_";
     public static final String EDIT_FIELD_REL = "EDIT_FIELD_REL_";
 
+    private final com.festiva.user.api.UserDateService dates;
     private final FriendService friendService;
     private final UserStateService userStateService;
     private final FriendWorkflowSessionService friendWorkflowSessionService;
@@ -55,7 +56,8 @@ public class EditCallbackHandler {
         userStateService.setState(userId, BotState.WAITING_FOR_EDIT_NAME);
         String escapedName = HtmlEscaper.escape(friend.getName());
         String currentName = lang == Lang.RU ? "Текущее имя: <b>" + escapedName + "</b>" : "Current name: <b>" + escapedName + "</b>";
-        return new CallbackResult(Messages.get(lang, Messages.EDIT_ENTER_NAME, escapedName) + "\n" + currentName, null);
+        return new CallbackResult(Messages.get(lang, Messages.EDIT_ENTER_NAME, escapedName) + "\n" + currentName,
+                FriendCards.back(EDIT_PREFIX + id, lang));
     }
 
     public CallbackResult handleEditFieldDate(String data, long userId, Lang lang) {
@@ -65,16 +67,19 @@ public class EditCallbackHandler {
             return new CallbackResult(Messages.get(lang, Messages.SESSION_EXPIRED), null);
         friendWorkflowSessionService.setPendingName(userId, friend.getName());
         friendWorkflowSessionService.setPendingId(userId, id);
-        friendWorkflowSessionService.setYearPageOffset(userId, DatePickerKeyboard.DEFAULT_YEAR_OFFSET);
+        int year = dates.todayFor(userId).getYear();
+        int offset = DatePickerKeyboard.initialOffset(year);
+        friendWorkflowSessionService.setYearPageOffset(userId, offset);
         userStateService.setState(userId, BotState.WAITING_FOR_EDIT_DATE);
         return new CallbackResult(Messages.get(lang, Messages.DATE_PICK_YEAR, HtmlEscaper.escape(friend.getName())),
-                DatePickerKeyboard.yearKeyboard(DatePickerKeyboard.DEFAULT_YEAR_OFFSET, lang));
+                DatePickerKeyboard.yearKeyboard(offset, lang, year, EDIT_PREFIX + id));
     }
 
     public CallbackResult handleEditSelect(String data, long userId, Lang lang) {
         String id = data.substring(EDIT_PREFIX.length());
         Friend found = friendService.findOwnedFriend(id, userId).orElse(null);
         if (found == null) return new CallbackResult(Messages.get(lang, Messages.SESSION_EXPIRED), null);
+        userStateService.clearState(userId);
         return menu(found, lang, FriendCards.LIST);
     }
 
@@ -94,9 +99,10 @@ public class EditCallbackHandler {
                 new InlineKeyboardRow(BirthdayView.button(
                         FriendService.validUsername(found.getTelegramUsername()) ? "@" + found.getTelegramUsername()
                                 : Messages.get(lang, "username"), "FC:user:" + id + ":" + origin),
-                        BirthdayView.button(Messages.get(lang, "card"),
-                                FriendCards.open(found, origin))),
-                MessageBuilder.backToMoreRow(lang)
+                        BirthdayView.button(Messages.get(lang, "note"), "FC:note:" + id + ":" + origin)),
+                new InlineKeyboardRow(BirthdayView.button(Messages.get(lang, "erase"), "REMOVE_" + id)),
+                new InlineKeyboardRow(BirthdayView.button(Messages.get(lang, Messages.MORE_BACK_BTN),
+                        FriendCards.open(found, origin)))
         )).build();
         String summary = lang == Lang.RU
                 ? "\n\n💞 Сейчас: <b>" + relationship + "</b>\n🔔 Напоминания: <b>" + Messages.get(lang, notifyOn ? Messages.NOTIFY_STATUS_ON : Messages.NOTIFY_STATUS_OFF) + "</b>"

@@ -47,8 +47,9 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
         lenient().when(friendService.updateFriendRelationshipById(anyString(), anyLong(), any(), any())).thenReturn(true);
         lenient().when(friendWorkflowSessionService.getPendingName(anyLong())).thenReturn("Alice");
         lenient().when(friendWorkflowSessionService.getPendingYear(anyLong())).thenReturn(1990);
+        lenient().when(friendWorkflowSessionService.getPendingDay(anyLong())).thenReturn(15);
         lenient().when(friendWorkflowSessionService.getPendingMonth(anyLong())).thenReturn(3);
-        lenient().when(friendWorkflowSessionService.getYearPageOffset(anyLong())).thenReturn(DatePickerKeyboard.DEFAULT_YEAR_OFFSET);
+        lenient().when(friendWorkflowSessionService.getYearPageOffset(anyLong())).thenReturn(DatePickerKeyboard.initialOffset(java.time.LocalDate.now().getYear()));
         lenient().when(userDateService.todayFor(anyLong())).thenReturn(LocalDate.now());
     }
 
@@ -227,7 +228,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
         CallbackResult result = handler.handleDayPick(DatePickerKeyboard.DATE_DAY_PREFIX + "15", 1L, Lang.EN);
 
         verify(userStateService).setState(1L, BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP);
-        assertThat(result.text).contains(Messages.get(Lang.EN, Messages.RELATIONSHIP_PICK, "Alice"));
+        assertThat(result.text).contains(Messages.get(Lang.EN, Messages.RELATIONSHIP_PICK, "Alice\n🎂 March 15, 1990"));
         assertThat(result.markup).isNotNull();
     }
 
@@ -372,7 +373,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
     private void assertRelationshipButtons(CallbackResult home, Lang lang, String prefix,
                                            Function<String, CallbackResult> tap) {
         var roots = checkedButtons(home, prefix);
-        assertThat(home.markup.getKeyboard()).extracting(List::size).containsExactly(2, 2, 2, 2, 2);
+        assertThat(home.markup.getKeyboard()).extracting(List::size).containsExactly(2, 2, 2, 2, 2, 1);
         assertThat(roots).extracting(InlineKeyboardButton::getText).containsExactlyElementsOf(lang == Lang.EN
                 ? List.of("❤️ Couple", "👨‍👩‍👧 Family", "🌳 Relatives", "👫 Friends", "💼 Work",
                         "🎓 Study & sport", "🐾 Pet", "👤 Other", "✏️ Custom", "⏭ Skip")
@@ -439,6 +440,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
             assertThat(row).hasSizeBetween(1, 2);
             for (var button : row) {
                 var data = button.getCallbackData();
+                if (data.equals("ADD_DATE_BACK") || data.equals("EDIT_id-alice")) continue;
                 assertThat(data).startsWith(prefix);
                 assertThat(data.getBytes(java.nio.charset.StandardCharsets.UTF_8).length).isBetween(1, 64);
                 String text = button.getText();
@@ -447,7 +449,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
                 }
             }
         }
-        return rows.stream().flatMap(List::stream).toList();
+        return rows.stream().flatMap(List::stream).filter(b -> b.getCallbackData().startsWith(prefix)).toList();
     }
 
     @Test

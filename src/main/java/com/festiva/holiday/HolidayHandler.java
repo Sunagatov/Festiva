@@ -83,6 +83,7 @@ public class HolidayHandler implements StatefulCommandHandler {
                 case "cat", "people", "show", "delete", "keep", "group", "setup", "apply" -> 4;
                 case "view", "on", "off" -> parts.length == 7 && validOrigin(parts) ? 7 : 3;
                 case "+", "-", "set", "unset" -> 5;
+                case "all", "none", "enable", "disable" -> parts.length == 4 && parts[3].matches("[0-9]{1,4}") ? 4 : 3;
                 default -> 3;
             };
             if (parts.length != count) throw new IllegalArgumentException();
@@ -154,7 +155,8 @@ public class HolidayHandler implements StatefulCommandHandler {
                     }
                 }
                 save(user, settings);
-                return quick ? view.group(id, 0) : view.category(id, 0);
+                int page = parts.length == 4 ? Integer.parseInt(parts[3]) : 0;
+                return quick ? view.group(id, page) : view.category(id, page);
             case "lead", "drop", "alerts":
                 if (!action.equals("alerts")) {
                     if (!HolidaySettings.INTERVALS.contains(Integer.valueOf(id))) throw new IllegalArgumentException();

@@ -47,7 +47,7 @@ public class ListCommandHandler implements CommandHandler {
         if (friends.isEmpty()) {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.FRIENDS_EMPTY), MessageBuilder.emptyStateAddMarkup(lang));
         }
-        return MessageBuilder.html(chatId, buildText(friends, lang, true, 0, userId), pageKeyboard(lang, true, 0, friends, 0));
+        return MessageBuilder.html(chatId, buildText(friends, lang, true, 0, userId), pageKeyboard(userId, lang, true, 0, friends, 0));
     }
 
     public String buildText(List<Friend> friends, Lang lang, boolean byDate, int page, long userId) {
@@ -87,10 +87,24 @@ public class ListCommandHandler implements CommandHandler {
         return sb.toString();
     }
 
-    public InlineKeyboardMarkup pageKeyboard(Lang lang, boolean byDate, int page, List<Friend> friends, int mask) {
+    public InlineKeyboardMarkup pageKeyboard(long user, Lang lang, boolean byDate, int page, List<Friend> friends, int mask) {
         int safe = clampPage(page, friends.size());
         var origin = new BirthdayView(BirthdayView.Screen.LIST, byDate ? "DATE" : "NAME", safe, mask);
-        return FriendCards.overview(keyboard(lang, byDate, safe, friends.size(), mask), pageFriends(friends, byDate, safe), origin.data(), lang);
+        var controls = keyboard(lang, byDate, safe, friends.size(), mask);
+        var pageFriends = pageFriends(friends, byDate, safe);
+        if (!FriendCards.interactive(pageFriends)) return controls;
+        var today = userDateService.todayFor(user);
+        var rows = new ArrayList<InlineKeyboardRow>();
+        for (var friend : pageFriends) {
+            boolean namesake = pageFriends.stream().anyMatch(other -> other != friend
+                    && other.getBirthMonthDay().equals(friend.getBirthMonthDay())
+                    && other.getName().equalsIgnoreCase(friend.getName()));
+            rows.add(new InlineKeyboardRow(BirthdayView.button(FriendCards.listLabel(friend, lang, today, namesake),
+                    FriendCards.open(friend, origin.data()))));
+        }
+        rows.add(new InlineKeyboardRow(BirthdayView.button(Messages.get(lang, "card_details"), "FD:" + origin.data())));
+        rows.addAll(controls.getKeyboard());
+        return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
 
     public InlineKeyboardMarkup keyboard(Lang lang, boolean byDate, int page, int total) {
@@ -101,23 +115,17 @@ public class ListCommandHandler implements CommandHandler {
         int safePage = clampPage(page, total);
         var view = new BirthdayView(BirthdayView.Screen.LIST, byDate ? "DATE" : "NAME", safePage, mask);
         List<InlineKeyboardRow> rows = new ArrayList<>();
-        rows.add(new InlineKeyboardRow(
-                InlineKeyboardButton.builder()
-                        .text((byDate ? "✅ " : "") + Messages.get(lang, Messages.LIST_SORT_DATE))
-                        .callbackData(mask == 0 ? "LIST_SORT_DATE_" + safePage : view.move("DATE", safePage).data()).build(),
-                InlineKeyboardButton.builder()
-                        .text((!byDate ? "✅ " : "") + Messages.get(lang, Messages.LIST_SORT_NAME))
-                        .callbackData(mask == 0 ? "LIST_SORT_NAME_" + safePage : view.move("NAME", safePage).data()).build()
-        ));
+        String next = byDate ? "NAME" : "DATE";
+        rows.add(new InlineKeyboardRow(BirthdayView.button(Messages.get(lang, byDate ? "list_by_name" : "list_by_date"),
+                mask == 0 ? "LIST_SORT_" + next + "_" + safePage : view.move(next, safePage).data())));
         int totalPages = totalPages(total);
         if (totalPages > 1) {
             InlineKeyboardRow nav = new InlineKeyboardRow();
             String mode = byDate ? "DATE" : "NAME";
             if (safePage > 0)
-                nav.add(InlineKeyboardButton.builder().text("◀").callbackData(mask == 0 ? LIST_PAGE_PREFIX + mode + "_" + (safePage - 1) : view.move(mode, safePage - 1).data()).build());
-            nav.add(BirthdayView.button((safePage + 1) + "/" + totalPages, BirthdayView.IGNORE));
+                nav.add(InlineKeyboardButton.builder().text(Messages.get(lang, "list_previous")).callbackData(mask == 0 ? LIST_PAGE_PREFIX + mode + "_" + (safePage - 1) : view.move(mode, safePage - 1).data()).build());
             if (safePage < totalPages - 1)
-                nav.add(InlineKeyboardButton.builder().text("▶").callbackData(mask == 0 ? LIST_PAGE_PREFIX + mode + "_" + (safePage + 1) : view.move(mode, safePage + 1).data()).build());
+                nav.add(InlineKeyboardButton.builder().text(Messages.get(lang, "list_next")).callbackData(mask == 0 ? LIST_PAGE_PREFIX + mode + "_" + (safePage + 1) : view.move(mode, safePage + 1).data()).build());
             rows.addFirst(nav);
         }
         rows.add(rows.size() - 1, new InlineKeyboardRow(

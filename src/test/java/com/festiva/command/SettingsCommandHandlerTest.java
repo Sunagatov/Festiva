@@ -1,6 +1,7 @@
 package com.festiva.command;
 
 import com.festiva.command.handler.SettingsCommandHandler;
+import com.festiva.command.handler.CityPicker;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.i18n.MessagesTestSupport;
@@ -75,25 +76,26 @@ class SettingsCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("tzRegionKeyboard → contains regional submenu buttons")
     void tzRegionKeyboard_containsRegionalButtons() {
-        InlineKeyboardMarkup markup = SettingsCommandHandler.tzRegionKeyboard(Lang.EN, null);
+        InlineKeyboardMarkup markup = CityPicker.regions(Lang.EN);
         var callbacks = markup.getKeyboard().stream()
                 .flatMap(Collection::stream)
                 .map(InlineKeyboardButton::getCallbackData)
                 .collect(Collectors.toList());
         assertThat(callbacks).containsExactly(
+                "SETTINGS_TZ_REGION_RUSSIA",
                 SettingsCommandHandler.SETTINGS_TZ_REGION_PREFIX + SettingsCommandHandler.REGION_EUROPE,
                 SettingsCommandHandler.SETTINGS_TZ_REGION_PREFIX + SettingsCommandHandler.REGION_ASIA,
                 SettingsCommandHandler.SETTINGS_TZ_REGION_PREFIX + SettingsCommandHandler.REGION_AMERICAS,
                 SettingsCommandHandler.SETTINGS_TZ_REGION_PREFIX + SettingsCommandHandler.REGION_AFRICA,
                 SettingsCommandHandler.SETTINGS_TZ_REGION_PREFIX + SettingsCommandHandler.REGION_PACIFIC,
-                SettingsCommandHandler.SETTINGS_TZ_REGION_PREFIX + SettingsCommandHandler.REGION_UTC
+                SettingsCommandHandler.SETTINGS_TZ_REGION_PREFIX + SettingsCommandHandler.REGION_UTC, "NAV:city", "MORE_SETTINGS"
         );
     }
 
     @Test
     @DisplayName("tzKeyboard(region) → active timezone has checkmark in label")
     void tzKeyboard_activeTzHasCheckmark() {
-        InlineKeyboardMarkup markup = SettingsCommandHandler.tzKeyboard(SettingsCommandHandler.REGION_UTC, "UTC");
+        InlineKeyboardMarkup markup = CityPicker.region("UTC", "UTC", Lang.EN).markup;
         var activeBtn = markup.getKeyboard().stream()
                 .flatMap(Collection::stream)
                 .filter(btn -> btn.getCallbackData().equals(SettingsCommandHandler.SETTINGS_TZ_PREFIX + "UTC"))
@@ -104,7 +106,7 @@ class SettingsCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("zones with expanded region → includes only that region's timezones")
     void zones_expandedRegionShowsFilteredTimezones() {
-        InlineKeyboardMarkup markup = SettingsCommandHandler.zones("UTC", Lang.EN, SettingsCommandHandler.REGION_UTC);
+        InlineKeyboardMarkup markup = CityPicker.region("UTC", "UTC", Lang.EN).markup;
         var callbacks = markup.getKeyboard().stream()
                 .flatMap(Collection::stream)
                 .map(InlineKeyboardButton::getCallbackData)

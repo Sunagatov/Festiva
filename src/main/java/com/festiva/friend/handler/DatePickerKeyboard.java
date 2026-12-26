@@ -1,6 +1,7 @@
 package com.festiva.friend.handler;
 
 import com.festiva.i18n.Lang;
+import com.festiva.i18n.Messages;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
@@ -20,38 +21,41 @@ public final class DatePickerKeyboard {
     public static final String DATE_SKIP_YEAR = "DATE_SKIP_YEAR";
 
     private static final int YEARS_PER_PAGE = 8;
-    public static final int DEFAULT_YEAR_OFFSET =
-            java.time.LocalDate.now().getYear() - 1995 - YEARS_PER_PAGE + 1;
+    static int initialOffset(int currentYear) {
+        return Math.max(0, currentYear - 1995 - YEARS_PER_PAGE + 1);
+    }
 
     public static final String DATE_BACK_TO_YEAR = "DATE_BACK_YEAR";
     public static final String DATE_BACK_TO_MONTH = "DATE_BACK_MONTH";
 
     private DatePickerKeyboard() {}
 
-    public static InlineKeyboardMarkup yearKeyboard(int pageOffset, Lang lang) {
-        int currentYear = java.time.LocalDate.now().getYear();
+    static InlineKeyboardMarkup yearKeyboard(int pageOffset, Lang lang, int currentYear, String back) {
         int startYear = currentYear - pageOffset - YEARS_PER_PAGE + 1;
         List<InlineKeyboardRow> rows = new ArrayList<>();
 
-        for (int i = 0; i < YEARS_PER_PAGE; i += 4) {
+        for (int i = 0; i < YEARS_PER_PAGE; i += 2) {
             InlineKeyboardRow row = new InlineKeyboardRow();
-            for (int j = 0; j < 4 && i + j < YEARS_PER_PAGE; j++) {
+            for (int j = 0; j < 2; j++) {
                 int year = startYear + i + j;
-                row.add(btn(year + " · " + (currentYear - year) + "y", DATE_YEAR_PREFIX + year));
+                int age = currentYear - year;
+                String label = lang == Lang.RU ? Messages.yearsRu(lang, age) : age + (age == 1 ? " yr" : " yrs");
+                row.add(btn(year + " · " + label, DATE_YEAR_PREFIX + year));
             }
             rows.add(row);
         }
 
         InlineKeyboardRow nav = new InlineKeyboardRow();
-        nav.add(btn(com.festiva.i18n.Messages.get(lang, com.festiva.i18n.Messages.DATE_YEAR_EARLIER), DATE_YEAR_PAGE_PREFIX + (pageOffset + YEARS_PER_PAGE)));
-        if (pageOffset >= YEARS_PER_PAGE) {
-            nav.add(btn(com.festiva.i18n.Messages.get(lang, com.festiva.i18n.Messages.DATE_YEAR_LATER), DATE_YEAR_PAGE_PREFIX + (pageOffset - YEARS_PER_PAGE)));
+        if (startYear > YEARS_PER_PAGE) nav.add(btn(Messages.get(lang, Messages.DATE_YEAR_EARLIER), DATE_YEAR_PAGE_PREFIX + (pageOffset + YEARS_PER_PAGE)));
+        if (pageOffset > 0) {
+            nav.add(btn(Messages.get(lang, Messages.DATE_YEAR_LATER), DATE_YEAR_PAGE_PREFIX + Math.max(0, pageOffset - YEARS_PER_PAGE)));
         }
         rows.add(nav);
 
         rows.add(new InlineKeyboardRow(btn(
-                com.festiva.i18n.Messages.get(lang, com.festiva.i18n.Messages.DATE_SKIP_YEAR),
+                Messages.get(lang, Messages.DATE_SKIP_YEAR),
                 DATE_SKIP_YEAR)));
+        rows.add(new InlineKeyboardRow(btn(Messages.get(lang, Messages.DATE_PICK_BACK), back)));
 
         return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
@@ -69,7 +73,7 @@ public final class DatePickerKeyboard {
             rows.add(row);
         }
         rows.add(new InlineKeyboardRow(btn(
-                com.festiva.i18n.Messages.get(lang, com.festiva.i18n.Messages.DATE_PICK_BACK),
+                Messages.get(lang, Messages.DATE_PICK_BACK),
                 DATE_BACK_TO_YEAR + "_" + yearPageOffset)));
         return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
@@ -87,7 +91,7 @@ public final class DatePickerKeyboard {
             rows.add(row);
         }
         rows.add(new InlineKeyboardRow(btn(
-                com.festiva.i18n.Messages.get(lang, com.festiva.i18n.Messages.DATE_PICK_BACK),
+                Messages.get(lang, Messages.DATE_PICK_BACK),
                 DATE_BACK_TO_MONTH)));
         return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }

@@ -29,6 +29,8 @@ import static org.mockito.Mockito.*;
 @SuppressWarnings("unused")
 class AddFriendCommandHandlerTest extends MessagesTestSupport {
 
+    @Mock com.festiva.user.api.UserDateService dates;
+    @Mock DatePickerCallbackHandler picker;
     @Mock FriendService friendService;
     @Mock UserStateService userStateService;
     @Mock FriendWorkflowSessionService friendWorkflowSessionService;
@@ -37,6 +39,7 @@ class AddFriendCommandHandlerTest extends MessagesTestSupport {
 
     @BeforeEach
     void defaults() {
+        lenient().when(dates.todayFor(anyLong())).thenReturn(java.time.LocalDate.now());
         lenient().when(userPreferenceService.getLanguage(anyLong())).thenReturn(Lang.EN);
         lenient().when(userStateService.getState(anyLong())).thenReturn(BotState.WAITING_FOR_ADD_FRIEND_NAME);
     }
@@ -92,7 +95,7 @@ class AddFriendCommandHandlerTest extends MessagesTestSupport {
         handler.handleState(update("Alice"));
 
         verify(friendWorkflowSessionService).setPendingName(1L, "Alice");
-        verify(friendWorkflowSessionService).setYearPageOffset(1L, DatePickerKeyboard.DEFAULT_YEAR_OFFSET);
+        verify(friendWorkflowSessionService).setYearPageOffset(1L, DatePickerKeyboard.initialOffset(java.time.LocalDate.now().getYear()));
         verify(userStateService).setState(1L, BotState.WAITING_FOR_ADD_FRIEND_DATE);
     }
 
@@ -111,7 +114,7 @@ class AddFriendCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("handleState in non-name state → returns USE_BUTTONS")
     void handleState_nonNameState_returnsUseButtons() {
-        when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ADD_FRIEND_DATE);
+        when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP);
 
         assertThat(handler.handleState(update("anything")).getText())
                 .contains(Messages.get(Lang.EN, Messages.USE_BUTTONS));

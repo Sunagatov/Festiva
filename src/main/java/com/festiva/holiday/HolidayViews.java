@@ -102,8 +102,8 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         navigation(rows, page, events.size(), "group:" + group + ":");
         if (!events.isEmpty()) {
             var bulk = new InlineKeyboardRow();
-            if (selected < events.size()) bulk.add(button(label("enable_all"), "H:enable:" + group));
-            if (selected > 0) bulk.add(button(label("disable_all"), "H:disable:" + group));
+            if (selected < events.size()) bulk.add(button(label("enable_all"), "H:enable:" + group + ":" + page));
+            if (selected > 0) bulk.add(button(label("disable_all"), "H:disable:" + group + ":" + page));
             rows.add(bulk);
         }
         rows.add(row(label("details"), "cat:" + group + ":" + page));
@@ -138,9 +138,9 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
             else {
                 var controls = new InlineKeyboardRow();
                 if (events.stream().anyMatch(e -> !settings.enabled().contains(e.id())))
-                    controls.add(button(label("enable_all"), "H:all:" + group));
+                    controls.add(button(label("enable_all"), "H:all:" + group + ":" + page));
                 if (events.stream().anyMatch(e -> settings.enabled().contains(e.id())))
-                    controls.add(button(label("disable_all"), "H:none:" + group));
+                    controls.add(button(label("disable_all"), "H:none:" + group + ":" + page));
                 rows.add(controls);
                 if (BritishHolidays.GROUPS.contains(group)) text += "\n" + label("uk_hint");
                 if (group.equals("islam")) text += "\n" + label("estimate");

@@ -2,6 +2,7 @@ package com.festiva.command;
 
 import com.festiva.bot.CallbackResult;
 import com.festiva.command.handler.BulkAddCommandHandler;
+import com.festiva.command.handler.MoreCommandHandler;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
@@ -14,6 +15,23 @@ import static com.festiva.command.handler.MoreCommandHandler.*;
 
 public final class Navigation {
     private Navigation() {}
+
+    public static String entry(String text) {
+        if (text == null) return null;
+        String input = text.strip();
+        String command = MessageBuilder.LABEL_TO_COMMAND.get(input);
+        if (command == null && input.startsWith("/")) command = input.split("[\\s@]", 2)[0];
+        if (command == null) return null;
+        return switch (command) {
+            case "/more" -> CALLBACK_BACK;
+            case "/today" -> "TODAY_PAGE_0";
+            case "/upcomingbirthdays" -> "UPCOMING_DAYS_30";
+            case "/upcoming" -> "UP:30:all:0";
+            case "/holidays" -> "H:home";
+            case "/add" -> "NAV:add";
+            default -> command.startsWith("NAV:") ? command : MoreCommandHandler.routeFor(command);
+        };
+    }
 
     public static InlineKeyboardRow row(Lang lang, String key, String action) {
         return new InlineKeyboardRow(button(Messages.get(lang, key), action));

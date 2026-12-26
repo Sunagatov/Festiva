@@ -71,6 +71,8 @@ public class FriendCallbackService {
     }
 
     private CallbackResult dispatchDatePicker(String data, long userId, Lang lang) {
+        if (data.equals("CUSTOM_BACK") || data.equals("ADD_DATE_BACK"))
+            return datePickerHandler.previousStep(userId, lang, data.equals("CUSTOM_BACK"));
         if (data.startsWith(DatePickerCallbackHandler.RELATIONSHIP_PREFIX)
                 && userStateService.getState(userId) != BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP)
             return sessionExpired(lang);
@@ -175,7 +177,7 @@ public class FriendCallbackService {
 
         var friends = friendService.getFriendsSortedByDayMonth(userId);
         return new CallbackResult(listHandler.buildText(friends, lang, byDate, page, userId),
-                listHandler.pageKeyboard(lang, byDate, page, friends, 0));
+                listHandler.pageKeyboard(userId, lang, byDate, page, friends, 0));
     }
 
     private CallbackResult handleListPage(String data, long userId, Lang lang) {
@@ -199,7 +201,7 @@ public class FriendCallbackService {
 
         var friends = friendService.getFriendsSortedByDayMonth(userId);
         return new CallbackResult(listHandler.buildText(friends, lang, byDate, page, userId),
-                listHandler.pageKeyboard(lang, byDate, page, friends, 0));
+                listHandler.pageKeyboard(userId, lang, byDate, page, friends, 0));
     }
 
     private Integer parsePageSuffix(String data) {

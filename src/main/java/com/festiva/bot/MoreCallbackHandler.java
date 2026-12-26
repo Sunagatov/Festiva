@@ -58,6 +58,7 @@ public class MoreCallbackHandler {
 
         userStateService.clearState(userId);
         SendMessage response = handler.handle(syntheticUpdate(chatId, userId, command));
+        if (response == null && data.equals(MoreCommandHandler.CALLBACK_EXPORT)) return Navigation.menu("NAV:data", lang);
         if (response == null) {
             return new CallbackResult(Messages.get(lang, Messages.MORE_HEADER), MoreCommandHandler.keyboard(lang));
         }

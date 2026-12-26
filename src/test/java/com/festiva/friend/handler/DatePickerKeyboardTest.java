@@ -16,12 +16,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DatePickerKeyboardTest extends MessagesTestSupport {
 
     @Test
+    void localizedAgesFitTwoColumnsAndCurrentYearIsReachableInEveryCycle() {
+        for (var lang : Lang.values()) for (int year = 2026; year < 2034; year++) {
+            int offset = DatePickerKeyboard.initialOffset(year);
+            for (int page = 0; page < 6; page++) {
+                var rows = DatePickerKeyboard.yearKeyboard(offset, lang, year, "NAV:birthday").getKeyboard();
+                assertThat(rows.subList(0, 4)).allSatisfy(row -> assertThat(row).hasSize(2));
+                if (year == 2026 && page == 0)
+                    assertThat(rows.getFirst().getFirst().getText()).isEqualTo(lang == Lang.RU ? "1995 · 31 год" : "1995 · 31 yrs");
+                if (offset == 0) {
+                    assertThat(rows.get(3).getLast().getCallbackData()).isEqualTo("DATE_YEAR_" + year);
+                    break;
+                }
+                String next = rows.get(4).get(1).getCallbackData();
+                offset = Integer.parseInt(next.substring(DatePickerKeyboard.DATE_YEAR_PAGE_PREFIX.length()));
+            }
+            assertThat(offset).isZero();
+        }
+    }
+
+    @Test
     @DisplayName("yearKeyboard first button starts at computed start year")
     void yearKeyboard_startsAtExpectedYear() {
         int currentYear = LocalDate.now().getYear();
-        int startYear = currentYear - DatePickerKeyboard.DEFAULT_YEAR_OFFSET - 8 + 1;
+        int startYear = currentYear - DatePickerKeyboard.initialOffset(java.time.LocalDate.now().getYear()) - 8 + 1;
 
-        InlineKeyboardMarkup markup = DatePickerKeyboard.yearKeyboard(DatePickerKeyboard.DEFAULT_YEAR_OFFSET, Lang.EN);
+        InlineKeyboardMarkup markup = DatePickerKeyboard.yearKeyboard(DatePickerKeyboard.initialOffset(java.time.LocalDate.now().getYear()), Lang.EN, currentYear, "NAV:birthday");
 
         InlineKeyboardButton firstButton = markup.getKeyboard().getFirst().getFirst();
         assertThat(firstButton.getText()).startsWith(String.valueOf(startYear));

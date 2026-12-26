@@ -47,6 +47,7 @@ public class FriendWorkflowSessionService {
         session.setDraftToken(null);
         session.setCardOrigin(null);
         session.setPendingId(null);
+        session.setTypedDate(false);
         session.setPendingYear(null);
         session.setPendingMonth(null);
         session.setPendingDay(null);
@@ -99,6 +100,13 @@ public class FriendWorkflowSessionService {
     public String getPendingId(long userId) {
         return session(userId).getPendingId();
     }
+
+    public void setTypedDate(long user, boolean typed) {
+        session(user).setTypedDate(typed);
+        save(user);
+    }
+
+    public boolean typedDate(long user) { return session(user).isTypedDate(); }
 
     public void setPendingYear(long userId, Integer year) {
         session(userId).setPendingYear(year);

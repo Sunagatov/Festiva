@@ -73,6 +73,11 @@ public class MoreCommandHandler implements CommandHandler {
         return MessageBuilder.html(chatId, Messages.get(lang, Messages.MORE_HEADER), keyboard(lang));
     }
 
+    public static String routeFor(String command) {
+        return CALLBACK_TO_COMMAND.entrySet().stream().filter(e -> e.getValue().equals(command))
+                .map(Map.Entry::getKey).findFirst().orElse("");
+    }
+
     public static String commandForCallback(String data) {
         return CALLBACK_TO_COMMAND.get(data);
     }

@@ -42,8 +42,8 @@ class MoreCallbackHandlerTest extends MessagesTestSupport {
     }
 
     @Test
-    @DisplayName("export callback with side-effect-only handler → keeps more menu visible")
-    void handle_exportKeepsMoreMenuVisible() {
+    @DisplayName("export callback with side-effect-only handler → returns to data and privacy")
+    void handle_exportReturnsToData() {
         CommandHandler exportHandler = mock(CommandHandler.class);
         when(exportHandler.command()).thenReturn("/export");
         when(exportHandler.handle(any())).thenReturn(null);
@@ -55,8 +55,8 @@ class MoreCallbackHandlerTest extends MessagesTestSupport {
 
         verify(exportHandler).handle(any());
         verify(userStateService).clearState(1L);
-        assertThat(result.text).contains(Messages.get(Lang.EN, Messages.MORE_HEADER));
-        assertThat(result.markup).isEqualTo(MoreCommandHandler.keyboard(Lang.EN));
+        assertThat(result.text).contains(Messages.get(Lang.EN, "nav_data"));
+        assertThat(result.markup).isEqualTo(com.festiva.command.Navigation.menu("NAV:data", Lang.EN).markup);
     }
 
     @Test

@@ -377,6 +377,59 @@ class FriendCommandTest extends IntegrationTestBase {
         assertThat(click(user, action(more, "NAV:home")).getReplyMarkup().getKeyboard()).hasSize(3);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void typedBirthdayCanBeCorrectedBeforeSavingAndTheCardShowsEffectiveSettings(Lang lang) {
+        long user = 920 + lang.ordinal();
+        userPreferenceService.setLanguage(user, lang);
+        userPreferenceService.setReminderMask(user, 1);
+        send(user, "/add");
+        send(user, "Alex & Taylor");
+        for (String bad : java.util.List.of("31.02", "29.02.1900", "03.09.9999")) {
+            var error = commandRouter.route(update(user, bad));
+            assertThat(error.getReplyMarkup()).isNotNull();
+            assertThat(friendService.getFriends(user)).isEmpty();
+        }
+        var choices = commandRouter.route(update(user, "29.02"));
+        assertThat(choices.getText()).contains("Alex &amp; Taylor", "29");
+        var previous = click(user, action((InlineKeyboardMarkup) choices.getReplyMarkup(), "ADD_DATE_BACK"));
+        assertThat(action(previous.getReplyMarkup(), "DATE_YEAR_")).isNotBlank();
+        var again = send(user, "15.03.1995");
+        again = click(user, action(again, "RELATIONSHIP_NAV:FRIENDS:1")).getReplyMarkup();
+        var added = click(user, action(again, "RELATIONSHIP_BEST_FRIEND"));
+        var friend = friendService.getFriends(user).getFirst();
+        assertThat(friend.getBirthDate()).isEqualTo(LocalDate.of(1995, 3, 15));
+        var list = send(user, "/list");
+        var buttons = list.getKeyboard();
+        assertThat(buttons.getFirst().getFirst().getText()).contains("Alex & Taylor")
+                .endsWith(friend.nextBirthday(LocalDate.now(java.time.ZoneOffset.UTC)).equals(LocalDate.now(java.time.ZoneOffset.UTC)) ? "🎂" : "🌟");
+        assertThat(buttons.get(1).getFirst().getCallbackData()).startsWith("FD:");
+        var open = action(added.getReplyMarkup(), "FC:open:");
+        var card = click(user, open);
+        assertThat(card.getText()).contains(Messages.get(lang, "interval_TODAY").toLowerCase(lang.locale()))
+                .doesNotContain(Messages.get(lang, "interval_WEEK").toLowerCase(lang.locale()));
+        assertThat(card.getReplyMarkup().getKeyboard()).hasSize(2);
+        friendService.updateIntervals(user, friend.getId(), 4);
+        assertThat(click(user, open).getText()).contains(Messages.get(lang, "interval_WEEK").toLowerCase(lang.locale()));
+        friendService.toggleFriendNotifyById(friend.getId(), user);
+        assertThat(click(user, open).getText()).contains(Messages.get(lang, "muted"));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void searchCityOnlyChangesPreferencesOnSelection(Lang lang) {
+        long user = 940 + lang.ordinal();
+        userPreferenceService.setLanguage(user, lang);
+        userPreferenceService.setTimezone(user, "UTC");
+        var regions = click(user, "NAV:zone");
+        click(user, action(regions.getReplyMarkup(), "NAV:city"));
+        var matches = send(user, lang == Lang.RU ? "Тольятти" : "Togliatti");
+        assertThat(userPreferenceService.getTimezone(user)).isEqualTo("UTC");
+        var confirmed = click(user, action(matches, "SETTINGS_TZ_Europe/Samara"));
+        assertThat(confirmed.getText()).contains("09:00", lang == Lang.RU ? "Самара" : "Samara");
+        assertThat(userPreferenceService.getTimezone(user)).isEqualTo("Europe/Samara");
+    }
+
     private String action(InlineKeyboardMarkup markup, String prefix) {
         return markup.getKeyboard().stream().flatMap(java.util.List::stream)
                 .map(b -> b.getCallbackData()).filter(d -> d != null && d.startsWith(prefix)).findFirst().orElseThrow();
@@ -414,7 +467,9 @@ class FriendCommandTest extends IntegrationTestBase {
         assertThat(click(user + 1, open).getText()).doesNotContain("A &amp; B");
         var card = click(user, open);
         assertThat(card.getText()).contains("A &amp; B").doesNotContain("A & B");
-        String note = action(card.getReplyMarkup(), "FC:note:");
+        assertThat(card.getReplyMarkup().getKeyboard().stream().flatMap(java.util.List::stream).toList())
+                .noneMatch(b -> b.getCallbackData().startsWith("FC:note:") || b.getCallbackData().startsWith("REMOVE_"));
+        String note = action(click(user, action(card.getReplyMarkup(), "FC:edit:")).getReplyMarkup(), "FC:note:");
         click(user, note);
         assertThat(commandRouter.route(update(user, "x".repeat(501))).getText()).contains("500");
         var saved = commandRouter.route(update(user, "<secret> & private"));

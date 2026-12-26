@@ -3,6 +3,8 @@ package com.festiva.bot;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.festiva.abuse.BotAbuseGuard;
 import com.festiva.command.CommandRouter;
+import com.festiva.command.Navigation;
+import com.festiva.state.BotState;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.metrics.MetricsSender;
@@ -48,6 +50,8 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
     private boolean pollingEnabled = true;
     private final TelegramClient telegramClient;
     private TelegramBotsLongPollingApplication botsApplication;
+    private final MenuHistory history = new MenuHistory();
+    private final UserStateService sessions;
     private final CommandRouter commandRouter;
     private final CallbackQueryHandler callbackQueryHandler;
     private final MetricsSender metricsSender;
@@ -70,6 +74,7 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
                        BotAbuseGuard abuseGuard,
                        ObservationRegistry observationRegistry,
                        TelegramPollingMetrics pollingMetrics) {
+        this.sessions = userStateService;
         this.botToken = botToken;
         this.telegramClient = telegramClient;
         this.commandRouter = commandRouter;
@@ -125,14 +130,20 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
 
     private void handleAdmitted(Update update) {
         if (update.hasCallbackQuery()) {
-            String callbackId = update.getCallbackQuery().getId();
+            var callback = update.getCallbackQuery();
+            long user = extractUserId(update);
+            boolean expired = callback.getMessage() != null && callback.getData() != null && user == extractChatId(update)
+                    && history.stale(user, callback.getMessage().getMessageId(), callback.getData());
             try {
-                telegramClient.execute(AnswerCallbackQuery.builder().callbackQueryId(callbackId).build());
-            } catch (TelegramApiException e) {
+                var answer = AnswerCallbackQuery.builder().callbackQueryId(callback.getId());
+                if (expired) answer.text(Messages.get(userPreferenceService.getLanguage(user), Messages.SESSION_EXPIRED));
+                telegramClient.execute(answer.build());
+            } catch (TelegramApiException | RuntimeException e) {
                 log.atWarn()
                         .setMessage("telegram_callback_ack_failed")
                         .log();
             }
+            if (expired) return;
         }
 
         Observation.createNotStarted("festiva.telegram.update", observationRegistry)
@@ -159,10 +170,17 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
                 commandsService.ensureCommandsForUser(chatId, userPreferenceService.getLanguage(userId));
             }
             if (update.hasCallbackQuery()) {
-                EditMessageText edit = callbackQueryHandler.handle(update.getCallbackQuery());
+                var callback = update.getCallbackQuery();
+                if (callback.getMessage() == null || callback.getData() == null) return;
+                int message = callback.getMessage().getMessageId();
+                String action = callback.getData();
+                String search = history.search(userId, message);
+                EditMessageText edit = callbackQueryHandler.handle(callback, search);
                 if (edit != null) {
+                    var path = history.callback(userId, message, action, edit.getReplyMarkup(), userPreferenceService.getLanguage(userId));
                     try {
                         telegramClient.execute(edit);
+                        history.remember(userId, message, new MenuHistory.Reply(path, search), edit.getReplyMarkup(), sessions.getState(userId));
                     } catch (TelegramApiException e) {
                         if (e.getMessage() == null || !e.getMessage().contains("message is not modified")) {
                             throw e;
@@ -170,10 +188,20 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
                     }
                 }
             } else if (update.hasMessage()) {
+                var before = sessions.getState(userId);
                 SendMessage response = commandRouter.route(update);
                 if (response != null) {
-                    telegramClient.execute(response);
                     String text = update.getMessage().getText();
+                    var after = sessions.getState(userId);
+                    if (response.getReplyMarkup() == null && (before == BotState.WAITING_FOR_BULK_ADD
+                            || before == BotState.WAITING_FOR_EVENT || before == BotState.WAITING_FOR_ICS_FILE))
+                        response.setReplyMarkup(Navigation.backMarkup(userPreferenceService.getLanguage(userId), "NAV:add"));
+                    var markup = response.getReplyMarkup() instanceof InlineKeyboardMarkup inline ? inline : null;
+                    var reply = history.reply(userId, Navigation.entry(text), text, before, after,
+                            markup, userPreferenceService.getLanguage(userId));
+                    var sent = telegramClient.execute(response);
+                    if (sent != null && sent.getMessageId() != null)
+                        history.remember(userId, sent.getMessageId(), reply, markup, after);
                     if (text != null && text.matches("/start(?:@\\w+)?(?:\\s.*)?") && chatId == userId && userId > 0) {
                         offerHolidaySetup(userId);
                     }

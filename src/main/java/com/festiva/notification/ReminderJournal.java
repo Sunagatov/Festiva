@@ -100,6 +100,11 @@ public class ReminderJournal {
         return occurrence;
     }
     // A single explicit follow-up on an accepted birthday notification. Never mutate its receipt.
+    public boolean canSnooze(long user, String friend, LocalDate date) {
+        return collection("reminder_occurrences").find(and(eq("_id", occurrence(user, friend, date, 0)),
+                eq("state", "ACCEPTED"), exists("followUp", false))).first() != null;
+    }
+
     boolean snooze(String parent, Instant due) {
         return collection("reminder_occurrences").updateOne(and(eq("_id", parent), eq("state", "ACCEPTED"),
                         exists("followUp", false)),
