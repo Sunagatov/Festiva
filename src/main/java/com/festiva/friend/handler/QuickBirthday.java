@@ -71,6 +71,17 @@ final class QuickBirthday {
             case "брат жены" -> Relationship.WIFES_BROTHER;
             case "кузина" -> Relationship.FEMALE_COUSIN;
             case "кузен" -> Relationship.MALE_COUSIN;
+            case "сестра по матери", "единоутробная сестра" -> Relationship.MATERNAL_HALF_SISTER;
+            case "брат по матери", "единоутробный брат" -> Relationship.MATERNAL_HALF_BROTHER;
+            case "сестра по отцу", "единокровная сестра" -> Relationship.PATERNAL_HALF_SISTER;
+            case "брат по отцу", "единокровный брат" -> Relationship.PATERNAL_HALF_BROTHER;
+            case "приемная мать", "foster mom", "foster mother" -> Relationship.FOSTER_MUM;
+            case "приемный отец", "foster father" -> Relationship.FOSTER_DAD;
+            case "близкая подруга" -> Relationship.CLOSE_FRIEND;
+            case "школьная подруга" -> Relationship.SCHOOL_FRIEND;
+            case "подруга по переписке", "penpal" -> Relationship.PEN_PAL;
+            case "бывшая коллега" -> Relationship.FORMER_COLLEAGUE;
+            case "соосновательница", "cofounder" -> Relationship.COFOUNDER;
             case "mom", "mother" -> Relationship.MUM;
             case "father" -> Relationship.DAD;
             default -> throw new IllegalArgumentException();

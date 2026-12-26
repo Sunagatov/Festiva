@@ -381,7 +381,11 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
         var choices = new ArrayList<>(roots.subList(6, 8));
         for (var category : roots.subList(0, 6)) {
             var current = tap.apply(category.getCallbackData());
-            int pages = category.getText().startsWith("🌳") ? 5 : 1;
+            int pages = switch (category.getCallbackData().substring(prefix.length())) {
+                case "NAV:RELATIVES:1" -> 6;
+                case "NAV:FAMILY:1", "NAV:FRIENDS:1" -> 2;
+                default -> 1;
+            };
             CallbackResult previous = null;
             for (int page = 1; page <= pages; page++) {
                 assertThat(current.text).startsWith(category.getText()).contains("Alice", "/cancel");
@@ -439,7 +443,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
         when(friendWorkflowSessionService.getPendingId(1L)).thenReturn("id-alice");
         when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP);
         String expired = Messages.get(Lang.EN, Messages.SESSION_EXPIRED);
-        for (String route : List.of("", "FRIENDS:2", "UNKNOWN:1", "RELATIVES:0", "RELATIVES:6", "HOME:1")) {
+        for (String route : List.of("", "FRIENDS:3", "FAMILY:3", "UNKNOWN:1", "RELATIVES:0", "RELATIVES:7", "HOME:1")) {
             assertThat(handler.handleRelationship("RELATIONSHIP_NAV:" + route, 1L, Lang.EN).text).isEqualTo(expired);
         }
         assertThat(handler.handleEditRelationship("EDIT_REL_NAV:HOME", 1L, Lang.EN).text).isEqualTo(expired);

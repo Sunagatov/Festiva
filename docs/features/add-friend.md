@@ -12,11 +12,13 @@ Allows a user to add a single friend with a name, birthdate, and optional relati
 The birthdate is collected via an inline date picker (year → month → day).
 Add and edit open the same five-row keyboard. Couple, Family, Relatives, Friends,
 Work and Study & sport open in place. Pet, Other and Skip are direct choices.
-Relatives has five pages of eight choices. The first page includes direct
-shortcuts to More in-laws and Cousins & stepsiblings. The arrows still browse
-all five pages and Back returns to the categories.
+Family and Friends have two pages each. Relatives has six pages. Its first
+page offers shortcuts to More in-laws, Cousins & stepsiblings and Extended
+family. Arrows browse up to eight choices per page. Back returns to the categories.
+Family includes guardians, foster families and half-siblings. Stepfamily
+roles remain under Relatives.
 Browsing keeps the form intact. Only a selection or Skip saves a change.
-The add and edit pickers share 75 options with English and Russian labels, including
+The add and edit pickers share 100 options with English and Russian labels, including
 cousins, in-laws, godparents, stepfamily, partners, social and work
 relationships, and pets. The canonical labels and stable identifiers are in
 [`Relationship.java`](../../src/main/java/com/festiva/friend/entity/Relationship.java).

@@ -137,6 +137,31 @@ class FriendCommandTest extends IntegrationTestBase {
         });
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void editCanReachExtendedRelativesAndDistinguishHalfSiblingsFromStepsiblings(Lang lang) {
+        long user = 80L;
+        boolean english = lang == Lang.EN;
+        userPreferenceService.setLanguage(user, lang);
+        var preview = send(user, "/add Alex 15.03 stepbrother");
+        click(user, action(preview, "QA:save:"));
+        var friend = friendService.getFriends(user).getFirst();
+        assertThat(friend.getRelationship()).isEqualTo(Relationship.STEPBROTHER);
+        var edit = click(user, EditCallbackHandler.EDIT_FIELD_REL + friend.getId());
+        var relatives = tap(user, edit, english ? "🌳 Relatives" : "🌳 Родственники");
+        var extended = tap(user, relatives, english ? "🌱 Extended family" : "🌱 Дальняя родня");
+        tap(user, extended, english ? "👧 Great-niece" : "👧 Внучатая племянница");
+        assertThat(friendService.getFriends(user).getFirst().getRelationship()).isEqualTo(Relationship.GREAT_NIECE);
+
+        edit = click(user, EditCallbackHandler.EDIT_FIELD_REL + friend.getId());
+        var family = tap(user, edit, english ? "👨‍👩‍👧 Family" : "👨‍👩‍👧 Семья");
+        tap(user, tap(user, family, "▶️"), english ? "👦 Half-brother (same mum)" : "👦 Брат по маме");
+        assertThat(friendService.getFriends(user)).singleElement().satisfies(updated -> {
+            assertThat(updated.getId()).isEqualTo(friend.getId());
+            assertThat(updated.getRelationship()).isEqualTo(Relationship.MATERNAL_HALF_BROTHER);
+        });
+    }
+
     private EditMessageText tap(long user, EditMessageText message, String label) {
         var button = message.getReplyMarkup().getKeyboard().stream().flatMap(java.util.List::stream)
                 .filter(b -> b.getText().equals(label)).findFirst().orElseThrow();

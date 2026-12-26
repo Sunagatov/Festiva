@@ -76,6 +76,7 @@ final class RelationshipKeyboard {
         if (group == RelationshipGroup.RELATIVES && page == 1) {
             rows.add(relativesShortcut(lang, prefix, Messages.REL_MORE_IN_LAWS, HUSBANDS_MOTHER));
             rows.add(relativesShortcut(lang, prefix, Messages.REL_COUSINS_SIBLINGS, FEMALE_COUSIN));
+            rows.add(relativesShortcut(lang, prefix, Messages.REL_EXTENDED_FAMILY, GREAT_NIECE));
         }
         String heading = group.label(lang);
         if (pages(group) > 1) {
