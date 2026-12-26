@@ -47,3 +47,17 @@ replay_pid*
 .DS_Store
 .env.*
 !.env.example
+
+# Keep local credentials, exports and private runtime data out of Git.
+.env.local
+.env.prod
+.env.production
+*.logs
+*.jks
+*.p12
+*.pfx
+*.key
+*.dump
+*.sqlite
+*.sqlite3
+*.db
