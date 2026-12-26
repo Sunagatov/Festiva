@@ -188,6 +188,26 @@ class ExportCommandHandlerTest extends MessagesTestSupport {
         });
     }
 
+    @Test
+    void customLabelRoundTripsInOneNonFormulaCsvCell() throws Exception {
+        Friend friend = new Friend("Test", null, 3, 15);
+        String label = "=Chess, \"team\"";
+        friend.setCustomRelationship(label);
+        when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(List.of(friend));
+        handler.handle(update());
+        var document = ArgumentCaptor.forClass(SendDocument.class);
+        verify(telegramClient).execute(document.capture());
+        String csv = new String(document.getValue().getDocument().getNewMediaStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(csv).contains(",\"custom:=Chess, ");
+        var parsed = com.festiva.friend.validation.BulkAddParser.parse(csv.lines().toList(),
+                java.util.Set.of(), Lang.EN, LocalDate.of(2026, 12, 12));
+        assertThat(parsed.errors()).isEmpty();
+        assertThat(parsed.valid()).singleElement().satisfies(restored -> {
+            assertThat(restored.getCustomRelationship()).isEqualTo(label);
+            assertThat(restored.getRelationship()).isEqualTo(Relationship.OTHER);
+        });
+    }
+
     private Update update() {
         User user = mock(User.class);
         when(user.getId()).thenReturn(1L);

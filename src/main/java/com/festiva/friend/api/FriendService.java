@@ -1,6 +1,7 @@
 package com.festiva.friend.api;
 
 import com.festiva.friend.entity.Friend;
+import com.festiva.friend.entity.Relationship;
 import com.festiva.friend.repository.FriendMongoRepository;
 import com.festiva.notification.ReminderInterval;
 import lombok.RequiredArgsConstructor;
@@ -165,11 +166,13 @@ public class FriendService {
         friendRepository.save(friend);
     }
 
-    public void updateFriendRelationshipById(String id, long telegramUserId, com.festiva.friend.entity.Relationship relationship) {
-        findOwnedFriend(id, telegramUserId).ifPresent(f -> {
-            f.setRelationship(relationship);
-            friendRepository.save(f);
-        });
+    public boolean updateFriendRelationshipById(String id, long telegramUserId, Relationship relationship, String custom) {
+        var friend = findOwnedFriend(id, telegramUserId).orElse(null);
+        if (friend == null) return false;
+        if (custom == null) friend.setRelationship(relationship);
+        else friend.setCustomRelationship(custom);
+        friendRepository.save(friend);
+        return true;
     }
 
     public boolean toggleFriendNotifyById(String id, long telegramUserId) {

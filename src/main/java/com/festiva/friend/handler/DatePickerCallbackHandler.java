@@ -219,42 +219,64 @@ public class DatePickerCallbackHandler {
     }
 
     public CallbackResult handleRelationship(String data, long userId, Lang lang) {
+        return relationship(data.substring(RELATIONSHIP_PREFIX.length()), userId, lang, false);
+    }
+
+    private CallbackResult relationship(String value, long userId, Lang lang, boolean edit) {
+        if (value.startsWith(RelationshipKeyboard.NAV) || "CUSTOM".equals(value)) {
+            String name = friendWorkflowSessionService.getPendingName(userId);
+            boolean missingTarget = edit ? friendWorkflowSessionService.getPendingId(userId) == null
+                    : friendWorkflowSessionService.getPendingMonth(userId) == null || friendWorkflowSessionService.getPendingDay(userId) == null;
+            if (name == null || missingTarget) return sessionExpired(lang);
+            var expected = edit ? BotState.WAITING_FOR_EDIT_RELATIONSHIP : BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP;
+            if (userStateService.getState(userId) != expected) return sessionExpired(lang);
+            if ("CUSTOM".equals(value)) {
+                userStateService.setState(userId, edit ? BotState.WAITING_FOR_EDIT_CUSTOM_RELATIONSHIP
+                        : BotState.WAITING_FOR_ADD_CUSTOM_RELATIONSHIP);
+                return new CallbackResult(Messages.get(lang, "rel_custom_prompt"), null);
+            }
+            return RelationshipKeyboard.navigate(lang, name, edit ? EDIT_REL_PREFIX : RELATIONSHIP_PREFIX, value);
+        }
+        Relationship selected;
+        try {
+            selected = "SKIP".equals(value) ? null : Relationship.valueOf(value);
+        } catch (IllegalArgumentException invalid) {
+            return sessionExpired(lang);
+        }
+        return saveRelationship(userId, lang, edit, selected, null);
+    }
+
+    CallbackResult customRelationship(long userId, Lang lang, BotState state, String text) {
+        if (!Friend.validCustomRelationship(text))
+            return new CallbackResult(Messages.get(lang, "rel_custom_prompt"), null);
+        return saveRelationship(userId, lang, state == BotState.WAITING_FOR_EDIT_CUSTOM_RELATIONSHIP,
+                Relationship.OTHER, text);
+    }
+
+    private CallbackResult saveRelationship(long userId, Lang lang, boolean edit, Relationship rel, String custom) {
         String name = friendWorkflowSessionService.getPendingName(userId);
+        if (name == null) return sessionExpired(lang);
+        if (edit) {
+            String id = friendWorkflowSessionService.getPendingId(userId);
+            if (id == null || !friendService.updateFriendRelationshipById(id, userId, rel, custom))
+                return sessionExpired(lang);
+            userStateService.clearState(userId);
+            return new CallbackResult(Messages.get(lang, Messages.EDIT_REL_DONE, HtmlEscaper.escape(name)),
+                    MessageBuilder.editAndListMarkup(lang));
+        }
         Integer year = friendWorkflowSessionService.getPendingYear(userId);
         Integer month = friendWorkflowSessionService.getPendingMonth(userId);
         Integer day = friendWorkflowSessionService.getPendingDay(userId);
-        if (month == null || day == null || name == null) {
-            return sessionExpired(lang);
-        }
-
-        String value = data.substring(RELATIONSHIP_PREFIX.length());
-        if (value.startsWith(RelationshipKeyboard.NAV)) {
-            if (userStateService.getState(userId) != BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP) {
-                return sessionExpired(lang);
-            }
-            return RelationshipKeyboard.navigate(lang, name, RELATIONSHIP_PREFIX, value);
-        }
-        Relationship rel;
-        if ("SKIP".equals(value)) {
-            rel = null;
-        } else {
-            try {
-                rel = Relationship.valueOf(value);
-            } catch (IllegalArgumentException e) {
-                log.atDebug()
-                        .setMessage("callback_relationship_invalid")
-                        .log();
-                return sessionExpired(lang);
-            }
-        }
-
+        if (month == null || day == null) return sessionExpired(lang);
         if (friendService.getFriends(userId).size() >= FriendService.FRIEND_CAP) {
             userStateService.clearState(userId);
             return new CallbackResult(Messages.get(lang, Messages.FRIEND_CAP, FriendService.FRIEND_CAP), null);
         }
 
+        Friend added;
         try {
-            Friend added = new Friend(name, year, month, day, rel);
+            added = new Friend(name, year, month, day, rel);
+            if (custom != null) added.setCustomRelationship(custom);
             friendService.addBirthday(userId, added);
         } catch (IllegalArgumentException e) {
             userStateService.clearState(userId);
@@ -265,7 +287,7 @@ public class DatePickerCallbackHandler {
         }
 
         userStateService.clearState(userId);
-        return new CallbackResult(buildAddedPreview(lang, name, year, month, day, rel), MessageBuilder.addAndListMarkup(lang));
+        return new CallbackResult(buildAddedPreview(lang, added), MessageBuilder.addAndListMarkup(lang));
     }
 
     public CallbackResult handleEditFieldRel(String data, long userId, Lang lang) {
@@ -282,36 +304,7 @@ public class DatePickerCallbackHandler {
     }
 
     public CallbackResult handleEditRelationship(String data, long userId, Lang lang) {
-        String id = friendWorkflowSessionService.getPendingId(userId);
-        String name = friendWorkflowSessionService.getPendingName(userId);
-        if (id == null || name == null) {
-            return sessionExpired(lang);
-        }
-
-        String value = data.substring(EDIT_REL_PREFIX.length());
-        if (value.startsWith(RelationshipKeyboard.NAV)) {
-            if (userStateService.getState(userId) != BotState.WAITING_FOR_EDIT_RELATIONSHIP) {
-                return sessionExpired(lang);
-            }
-            return RelationshipKeyboard.navigate(lang, name, EDIT_REL_PREFIX, value);
-        }
-        Relationship rel;
-        if ("SKIP".equals(value)) {
-            rel = null;
-        } else {
-            try {
-                rel = Relationship.valueOf(value);
-            } catch (IllegalArgumentException e) {
-                log.atDebug()
-                        .setMessage("callback_edit_relationship_invalid")
-                        .log();
-                return sessionExpired(lang);
-            }
-        }
-
-        friendService.updateFriendRelationshipById(id, userId, rel);
-        userStateService.clearState(userId);
-        return new CallbackResult(Messages.get(lang, Messages.EDIT_REL_DONE, HtmlEscaper.escape(name)), MessageBuilder.editAndListMarkup(lang));
+        return relationship(data.substring(EDIT_REL_PREFIX.length()), userId, lang, true);
     }
 
     private Integer parseInteger(String raw, String logKey, String data) {
@@ -329,13 +322,14 @@ public class DatePickerCallbackHandler {
         return new CallbackResult(Messages.get(lang, Messages.SESSION_EXPIRED), null);
     }
 
-    private String buildAddedPreview(Lang lang, String name, Integer year, int month, int day, Relationship relationship) {
+    private String buildAddedPreview(Lang lang, Friend friend) {
         StringJoiner text = new StringJoiner("\n");
         text.add(Messages.get(lang, Messages.FRIEND_ADDED_CARD));
-        text.add("👤 " + HtmlEscaper.escape(name));
-        text.add("📅 " + formatBirthDate(lang, year, month, day));
-        if (relationship != null) {
-            text.add("💞 " + relationshipTitle(lang, relationship));
+        text.add("👤 " + HtmlEscaper.escape(friend.getName()));
+        text.add("📅 " + formatBirthDate(lang, friend.getBirthYear(), friend.getBirthMonth(), friend.getBirthDay()));
+        if (friend.getRelationship() != null) {
+            String label = friend.relationshipLabel(lang);
+            text.add("💞 " + HtmlEscaper.escape(label.substring(label.indexOf(' ') + 1)));
         }
         return text.toString();
     }
@@ -349,14 +343,5 @@ public class DatePickerCallbackHandler {
             return year != null ? monthLabel + " " + day + ", " + year : monthLabel + " " + day;
         }
         return year != null ? day + " " + monthLabel + " " + year : day + " " + monthLabel;
-    }
-
-    private String relationshipTitle(Lang lang, Relationship relationship) {
-        String label = relationship.label(lang);
-        int firstSpace = label.indexOf(' ');
-        if (firstSpace < 0 || firstSpace == label.length() - 1) {
-            return label;
-        }
-        return label.substring(firstSpace + 1);
     }
 }

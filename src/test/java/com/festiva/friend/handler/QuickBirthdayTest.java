@@ -26,6 +26,10 @@ class QuickBirthdayTest {
 
     @ParameterizedTest
     @CsvSource({
+            "wife’s friend, WIFES_FEMALE_FRIEND", "husband’s friend, HUSBANDS_MALE_FRIEND",
+            "друг жены, WIFES_MALE_FRIEND", "подруга мужа, HUSBANDS_FEMALE_FRIEND",
+            "приятельница, CASUAL_FRIEND", "знакомая, ACQUAINTANCE", "хорошая знакомая, GOOD_ACQUAINTANCE",
+            "друг ребенка, CHILDS_FRIEND", "лучшая подруга, BESTIE", "коллега партнера, PARTNERS_COLLEAGUE",
             "свекор, HUSBANDS_FATHER", "мама мужа, HUSBANDS_MOTHER", "мама жены, MOTHER_IN_LAW",
             "брат жены, WIFES_BROTHER", "брат мужа, HUSBANDS_BROTHER", "жена брата, BROTHERS_WIFE",
             "кузен, MALE_COUSIN", "кузина, FEMALE_COUSIN", "cousin, COUSIN",

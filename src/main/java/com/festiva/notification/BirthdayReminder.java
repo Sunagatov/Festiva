@@ -1,5 +1,6 @@
 package com.festiva.notification;
 
+import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
 import com.festiva.holiday.HolidaySettings;
@@ -398,14 +399,14 @@ public class BirthdayReminder {
         if (friend.hasYear()) {
             return Messages.get(lang, key,
                     escapedName,
-                    friend.getRelationship() != null ? " " + friend.getRelationship().label(lang) : "",
+                    MessageBuilder.relationshipSuffix(lang, friend),
                     friend.getZodiac(),
                     Messages.yearsRu(lang, friend.getNextAge(today)));
         }
 
         return Messages.get(lang, key,
                 escapedName,
-                friend.getRelationship() != null ? " " + friend.getRelationship().label(lang) : "",
+                MessageBuilder.relationshipSuffix(lang, friend),
                 friend.getZodiac());
     }
 

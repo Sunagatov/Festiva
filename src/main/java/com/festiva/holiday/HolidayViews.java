@@ -242,7 +242,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         var text = new StringBuilder();
         for (var f : people.stream().limit(4).toList()) {
             text.append("\n").append(escape(f.getName()))
-                    .append(MessageBuilder.relationshipSuffix(lang, f.getRelationship()));
+                    .append(MessageBuilder.relationshipSuffix(lang, f));
         }
         if (people.size() > 4) text.append("\n+").append(people.size() - 4);
         return text.toString();
@@ -258,7 +258,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         for (Friend f : slice(people, page)) {
             if (select) {
                 boolean on = chosen.contains(f.getId());
-                rows.add(row(check(on) + (f.getRelationship() == null ? "" : f.getRelationship().label(lang) + " · ") + FriendCards.label(f),
+                rows.add(row(check(on) + (f.getRelationship() == null ? "" : f.relationshipLabel(lang) + " · ") + FriendCards.label(f),
                         (on ? "-:" : "+:") + e.id() + ":" + f.getId() + ":" + page));
             } else rows.add(card(f));
         }

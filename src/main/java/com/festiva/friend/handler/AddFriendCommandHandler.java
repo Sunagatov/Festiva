@@ -31,6 +31,7 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
 
     private final FriendService friendService;
     private final UserDateService dates;
+    private final DatePickerCallbackHandler picker;
     private final UserStateService userStateService;
     private final FriendWorkflowSessionService friendWorkflowSessionService;
     private final UserPreferenceService userPreferenceService;
@@ -42,7 +43,9 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
 
     @Override
     public Set<BotState> handledStates() {
-        return Set.of(BotState.WAITING_FOR_ADD_FRIEND_NAME, BotState.WAITING_FOR_ADD_FRIEND_DATE, BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP);
+        return Set.of(BotState.WAITING_FOR_ADD_FRIEND_NAME, BotState.WAITING_FOR_ADD_FRIEND_DATE,
+                BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP, BotState.WAITING_FOR_ADD_CUSTOM_RELATIONSHIP,
+                BotState.WAITING_FOR_EDIT_CUSTOM_RELATIONSHIP);
     }
 
     @Override
@@ -69,6 +72,10 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
         Lang lang = userPreferenceService.getLanguage(userId);
 
         BotState state = userStateService.getState(userId);
+        if (state == BotState.WAITING_FOR_ADD_CUSTOM_RELATIONSHIP || state == BotState.WAITING_FOR_EDIT_CUSTOM_RELATIONSHIP) {
+            var result = picker.customRelationship(userId, lang, state, update.getMessage().getText());
+            return MessageBuilder.html(chatId, result.text, result.markup);
+        }
         if (state != BotState.WAITING_FOR_ADD_FRIEND_NAME) {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.USE_BUTTONS));
         }

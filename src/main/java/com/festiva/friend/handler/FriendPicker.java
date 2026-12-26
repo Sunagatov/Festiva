@@ -42,7 +42,7 @@ public enum FriendPicker {
         var rows = new ArrayList<InlineKeyboardRow>();
         for (var friend : friends.subList(from, Math.min(from + PAGE_SIZE, friends.size()))) {
             var relationship = friend.getRelationship();
-            String icon = relationship == null ? "" : " " + relationship.label(lang).split(" ", 2)[0];
+            String icon = relationship == null ? "" : " " + friend.relationshipLabel(lang).split(" ", 2)[0];
             String label = friend.getName() + icon + " — " + MessageBuilder.compactDate(friend);
             rows.add(new InlineKeyboardRow(button(label, prefix + friend.getId())));
         }

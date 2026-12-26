@@ -85,7 +85,7 @@ public class UpcomingBirthdaysCommandHandler implements CommandHandler {
         pageEntries.forEach(e -> {
             boolean isToday = e.days() == 0;
             sb.append(isToday ? "🎂 " : "").append("<b>").append(HtmlEscaper.escape(e.friend().getName())).append("</b>")
-                    .append(MessageBuilder.relationshipSuffix(lang, e.friend().getRelationship())).append("\n");
+                    .append(MessageBuilder.relationshipSuffix(lang, e.friend())).append("\n");
             sb.append("↳ ").append(MessageBuilder.birthdayLabel(e.friend(), lang)).append(" ").append(e.friend().getZodiac()).append("\n");
             if (isToday) {
                 sb.append("  ").append(Messages.get(lang, Messages.LIST_DAYS_TODAY));

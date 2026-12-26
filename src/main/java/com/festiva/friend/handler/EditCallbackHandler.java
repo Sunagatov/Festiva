@@ -82,7 +82,7 @@ public class EditCallbackHandler {
         String id = found.getId();
         String name = found.getName();
         String currentDate = MessageBuilder.compactDate(found);
-        String relationship = found.getRelationship() != null ? found.getRelationship().label(lang) : ("—");
+        String relationship = found.getRelationship() != null ? HtmlEscaper.escape(found.relationshipLabel(lang)) : ("—");
         boolean notifyOn = found.isNotifyEnabled();
         InlineKeyboardMarkup markup = InlineKeyboardMarkup.builder().keyboard(List.of(
                 new InlineKeyboardRow(

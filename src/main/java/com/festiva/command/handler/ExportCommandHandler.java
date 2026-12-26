@@ -53,13 +53,14 @@ public class ExportCommandHandler implements CommandHandler {
             }
 
             String name = csvField(n);
-            String rel = f.getRelationship() != null ? f.getRelationship().name().toLowerCase(Locale.ROOT) : "";
+            String rel = f.getCustomRelationship() != null ? "custom:" + f.getCustomRelationship()
+                    : f.getRelationship() != null ? f.getRelationship().name().toLowerCase(Locale.ROOT) : "";
 
             String birthday = MessageBuilder.importDate(f);
 
             csv.append(name).append(",")
                     .append(birthday).append(",")
-                    .append(rel).append("\n");
+                    .append(csvField(rel)).append("\n");
         });
 
         try {

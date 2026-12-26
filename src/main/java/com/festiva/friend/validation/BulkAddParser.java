@@ -108,16 +108,17 @@ public final class BulkAddParser {
             return;
         }
 
-        Relationship relationship;
+        Friend friend = new Friend(name, dateResult.year(), dateResult.month(), dateResult.day());
         try {
-            relationship = relStr.isBlank() ? null : Relationship.valueOf(relStr.toUpperCase(Locale.ROOT));
+            if (relStr.startsWith("custom:")) friend.setCustomRelationship(relStr.substring("custom:".length()));
+            else if (!relStr.isBlank()) friend.setRelationship(Relationship.valueOf(relStr.toUpperCase(Locale.ROOT)));
         } catch (IllegalArgumentException unknown) {
             errors.add(Messages.get(lang, Messages.BULK_ERROR_RELATIONSHIP_INVALID, lineNum,
                     display(name), display(relStr)));
             return;
         }
         seenInBatch.add(Friend.normalizeName(name));
-        valid.add(new Friend(name, dateResult.year(), dateResult.month(), dateResult.day(), relationship));
+        valid.add(friend);
     }
 
     private static boolean looksLikeHeader(String line) {

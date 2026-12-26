@@ -12,17 +12,24 @@ Allows a user to add a single friend with a name, birthdate, and optional relati
 The birthdate is collected via an inline date picker (year → month → day).
 Add and edit open the same five-row keyboard. Couple, Family, Relatives, Friends,
 Work and Study & sport open in place. Pet, Other and Skip are direct choices.
-Family and Friends have two pages each. Relatives has six pages. Its first
+Friends offers direct choices and shortcuts for Via family, Acquaintances,
+Daily life and More friends. Family has two pages. Relatives has six pages. Its first
 page offers shortcuts to More in-laws, Cousins & stepsiblings and Extended
 family. Arrows browse up to eight choices per page. Back returns to the categories.
 Family includes guardians, foster families and half-siblings. Stepfamily
 roles remain under Relatives.
 Browsing keeps the form intact. Only a selection or Skip saves a change.
-The add and edit pickers share 100 options with English and Russian labels, including
+Custom opens a text prompt for a single line of up to 32 Unicode code points.
+Save the label in the language you want to see on cards, lists and reminders.
+Custom entries count as Other in statistics and filters. Choosing a preset or
+Skip clears the custom label. CSV uses the same third column with a `custom:`
+prefix. Use /cancel to leave the prompt without saving.
+
+The add and edit pickers share 129 presets with English and Russian labels, including
 cousins, in-laws, godparents, stepfamily, partners, social and work
 relationships, and pets. The canonical labels and stable identifiers are in
 [`Relationship.java`](../../src/main/java/com/festiva/friend/entity/Relationship.java).
-Ex-partner is excluded. Existing identifiers remain unchanged. MongoDB stores enum
+Existing identifiers remain unchanged. MongoDB stores enum
 names and CSV uses their lowercase forms, including `fiancee` and `family_friend`.
 
 ---
@@ -181,6 +188,7 @@ User taps a relationship (e.g. "👫 Friend") or taps "⏭ Skip"
 | `name` | `String` | ✅ | Max 100 characters |
 | `birthDate` | `LocalDate` | ✅ | Must not be in the future |
 | `relationship` | `Relationship` | ❌ | Enum, nullable |
+| `customRelationship` | `String` | ❌ | Optional text for `OTHER` |
 | `notifyEnabled` | `boolean` | ✅ | Defaults to `true` |
 
 > Collection: `friends` in MongoDB.

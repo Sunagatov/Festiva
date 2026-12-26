@@ -44,6 +44,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
 
     @BeforeEach
     void setup() {
+        lenient().when(friendService.updateFriendRelationshipById(anyString(), anyLong(), any(), any())).thenReturn(true);
         lenient().when(friendWorkflowSessionService.getPendingName(anyLong())).thenReturn("Alice");
         lenient().when(friendWorkflowSessionService.getPendingYear(anyLong())).thenReturn(1990);
         lenient().when(friendWorkflowSessionService.getPendingMonth(anyLong())).thenReturn(3);
@@ -329,7 +330,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
         CallbackResult result = handler.handleEditRelationship(
                 DatePickerCallbackHandler.EDIT_REL_PREFIX + "FRIEND", 1L, Lang.EN);
 
-        verify(friendService).updateFriendRelationshipById("id-alice", 1L, Relationship.FRIEND);
+        verify(friendService).updateFriendRelationshipById("id-alice", 1L, Relationship.FRIEND, null);
         verify(userStateService).clearState(1L);
         assertThat(result.text).contains(Messages.get(Lang.EN, Messages.EDIT_REL_DONE, "Alice"));
     }
@@ -344,7 +345,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
 
         handler.handleEditRelationship(DatePickerCallbackHandler.EDIT_REL_PREFIX + "SKIP", 1L, Lang.EN);
 
-        verify(friendService).updateFriendRelationshipById("id-alice", 1L, null);
+        verify(friendService).updateFriendRelationshipById("id-alice", 1L, null, null);
     }
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(Lang.class)
@@ -371,19 +372,19 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
     private void assertRelationshipButtons(CallbackResult home, Lang lang, String prefix,
                                            Function<String, CallbackResult> tap) {
         var roots = checkedButtons(home, prefix);
-        assertThat(home.markup.getKeyboard()).extracting(List::size).containsExactly(2, 2, 2, 2, 1);
+        assertThat(home.markup.getKeyboard()).extracting(List::size).containsExactly(2, 2, 2, 2, 2);
         assertThat(roots).extracting(InlineKeyboardButton::getText).containsExactlyElementsOf(lang == Lang.EN
                 ? List.of("❤️ Couple", "👨‍👩‍👧 Family", "🌳 Relatives", "👫 Friends", "💼 Work",
-                        "🎓 Study & sport", "🐾 Pet", "👤 Other", "⏭ Skip")
+                        "🎓 Study & sport", "🐾 Pet", "👤 Other", "✏️ Custom", "⏭ Skip")
                 : List.of("❤️ Пара", "👨‍👩‍👧 Семья", "🌳 Родственники", "👫 Друзья", "💼 Работа",
-                        "🎓 Учёба и спорт", "🐾 Питомец", "👤 Другое", "⏭ Пропустить"));
+                        "🎓 Учёба и спорт", "🐾 Питомец", "👤 Другое", "✏️ Своё", "⏭ Пропустить"));
         assertThat(roots.getLast().getCallbackData()).isEqualTo(prefix + "SKIP");
         var choices = new ArrayList<>(roots.subList(6, 8));
         for (var category : roots.subList(0, 6)) {
             var current = tap.apply(category.getCallbackData());
             int pages = switch (category.getCallbackData().substring(prefix.length())) {
                 case "NAV:RELATIVES:1" -> 6;
-                case "NAV:FAMILY:1", "NAV:FRIENDS:1" -> 2;
+                case "NAV:FAMILY:1" -> 2;
                 default -> 1;
             };
             CallbackResult previous = null;
@@ -394,6 +395,18 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
                 var leaves = buttons.stream().filter(b -> !b.getCallbackData().startsWith(prefix + "NAV:")).toList();
                 assertThat(leaves).hasSizeBetween(1, 8);
                 choices.addAll(leaves);
+                if (category.getCallbackData().equals(prefix + "NAV:FRIENDS:1")) {
+                    var sections = buttons.stream().filter(b -> b.getCallbackData().startsWith(prefix + "NAV:FRIENDS:")).toList();
+                    assertThat(sections).hasSize(4);
+                    for (var section : sections) {
+                        var child = tap.apply(section.getCallbackData());
+                        assertThat(child.text).startsWith(section.getText());
+                        var childButtons = checkedButtons(child, prefix);
+                        choices.addAll(childButtons.stream().filter(b -> !b.getCallbackData().startsWith(prefix + "NAV:")).toList());
+                        assertThat(tap.apply(childButtons.get(childButtons.size() - 2).getCallbackData()).markup).isEqualTo(current.markup);
+                        assertThat(tap.apply(childButtons.getLast().getCallbackData()).markup).isEqualTo(home.markup);
+                    }
+                }
                 assertThat(buttons.getLast().getText()).isEqualTo(lang == Lang.EN
                         ? "← Back to categories" : "← Назад к категориям");
                 var back = tap.apply(buttons.getLast().getCallbackData());
@@ -443,7 +456,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
         when(friendWorkflowSessionService.getPendingId(1L)).thenReturn("id-alice");
         when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ADD_FRIEND_RELATIONSHIP);
         String expired = Messages.get(Lang.EN, Messages.SESSION_EXPIRED);
-        for (String route : List.of("", "FRIENDS:3", "FAMILY:3", "UNKNOWN:1", "RELATIVES:0", "RELATIVES:7", "HOME:1")) {
+        for (String route : List.of("", "FRIENDS:6", "FAMILY:3", "UNKNOWN:1", "RELATIVES:0", "RELATIVES:7", "HOME:1")) {
             assertThat(handler.handleRelationship("RELATIONSHIP_NAV:" + route, 1L, Lang.EN).text).isEqualTo(expired);
         }
         assertThat(handler.handleEditRelationship("EDIT_REL_NAV:HOME", 1L, Lang.EN).text).isEqualTo(expired);
@@ -467,15 +480,15 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
             assertThat(added.text).contains(label.substring(label.indexOf(' ') + 1));
 
             handler.handleEditRelationship(DatePickerCallbackHandler.EDIT_REL_PREFIX + relationship.name(), 1L, lang);
-            verify(friendService).updateFriendRelationshipById("id-alice", 1L, relationship);
+            verify(friendService).updateFriendRelationshipById("id-alice", 1L, relationship, null);
         }
     }
 
-    @Test
-    void excludedExPartnerCallbackDoesNotCreateAFriend() {
-        when(friendWorkflowSessionService.getPendingDay(1L)).thenReturn(15);
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"EX_PARTNER", "MUTUAL_FRIEND", "CRUSH"})
+    void excludedCallbacksDoNotCreateAFriend(String value) {
         CallbackResult result = handler.handleRelationship(
-                DatePickerCallbackHandler.RELATIONSHIP_PREFIX + "EX_PARTNER", 1L, Lang.RU);
+                DatePickerCallbackHandler.RELATIONSHIP_PREFIX + value, 1L, Lang.RU);
         assertThat(result.text).isEqualTo(Messages.get(Lang.RU, Messages.SESSION_EXPIRED));
         verifyNoInteractions(friendService);
     }

@@ -1,5 +1,6 @@
 package com.festiva.friend.entity;
 
+import com.festiva.i18n.Lang;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
@@ -33,6 +34,7 @@ public class Friend {
 
     private boolean notifyEnabled = true;
     private Relationship relationship;
+    private String customRelationship;
     private String note;
     private String telegramUsername;
     // null inherits the owner's intervals. notifyEnabled is still the per-person master switch.
@@ -61,6 +63,28 @@ public class Friend {
     public Friend(String name, Integer year, int month, int day, Relationship relationship) {
         this(name, year, month, day);
         this.relationship = relationship;
+    }
+
+    public void setRelationship(Relationship relationship) {
+        this.relationship = relationship;
+        this.customRelationship = null;
+    }
+
+    public void setCustomRelationship(String label) {
+        if (!validCustomRelationship(label)) throw new IllegalArgumentException("Invalid relationship label");
+        relationship = Relationship.OTHER;
+        customRelationship = label.strip();
+    }
+
+    public static boolean validCustomRelationship(String label) {
+        if (label == null || label.isBlank() || label.matches("(?s).*[\\p{Cc}\\p{Zl}\\p{Zp}].*")) return false;
+        String value = label.strip();
+        return value.codePointCount(0, value.length()) <= 32;
+    }
+
+    public String relationshipLabel(Lang lang) {
+        if (relationship == null) return "";
+        return customRelationship == null ? relationship.label(lang) : "✏️ " + customRelationship;
     }
 
     public static String sanitizeName(String name) {

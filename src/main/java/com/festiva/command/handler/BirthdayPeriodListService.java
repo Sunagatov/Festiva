@@ -151,7 +151,7 @@ public class BirthdayPeriodListService {
 
         text.append(days == 0 ? "🎂 " : "")
                 .append("<b>").append(HtmlEscaper.escape(friend.getName())).append("</b>")
-                .append(MessageBuilder.relationshipSuffix(lang, friend.getRelationship()))
+                .append(MessageBuilder.relationshipSuffix(lang, friend))
                 .append("\n↳ ").append(MessageBuilder.birthdayLabel(friend, lang)).append(" ").append(friend.getZodiac());
 
         if (friend.hasYear() && !entry.occurrence().isAfter(today)) {

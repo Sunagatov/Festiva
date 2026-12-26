@@ -51,7 +51,8 @@ final class QuickBirthday {
                 String label = rel.label(lang);
                 String plain = label.substring(label.indexOf(' ') + 1).toLowerCase(Locale.ROOT).replace('ё', 'е');
                 if (plain.equals(key)) return rel;
-                if (rel != Relationship.CHILDHOOD_FRIEND && rel != Relationship.ONLINE_FRIEND && rel != Relationship.ROOMMATE) {
+                if (rel != Relationship.CHILDHOOD_FRIEND && rel != Relationship.ONLINE_FRIEND
+                        && rel != Relationship.ROOMMATE && rel != Relationship.GOOD_ACQUAINTANCE) {
                     for (String part : plain.split(" / ")) if (part.equals(key)) return rel;
                 }
             }
@@ -80,6 +81,18 @@ final class QuickBirthday {
             case "близкая подруга" -> Relationship.CLOSE_FRIEND;
             case "школьная подруга" -> Relationship.SCHOOL_FRIEND;
             case "подруга по переписке", "penpal" -> Relationship.PEN_PAL;
+            case "wife's friend" -> Relationship.WIFES_FEMALE_FRIEND;
+            case "husband's friend" -> Relationship.HUSBANDS_MALE_FRIEND;
+            case "хороший знакомый", "хорошая знакомая" -> Relationship.GOOD_ACQUAINTANCE;
+            case "знакомая семьи" -> Relationship.FAMILY_ACQUAINTANCE;
+            case "давняя знакомая" -> Relationship.OLD_ACQUAINTANCE;
+            case "интернет-знакомая" -> Relationship.ONLINE_ACQUAINTANCE;
+            case "друг подруги", "подруга подруги" -> Relationship.FRIEND_OF_FRIEND;
+            case "подруга ребенка" -> Relationship.CHILDS_FRIEND;
+            case "родитель подруги ребенка" -> Relationship.CHILDS_FRIENDS_PARENT;
+            case "бывшая соседка", "former neighbor" -> Relationship.FORMER_NEIGHBOUR;
+            case "соседка детства", "childhood neighbor" -> Relationship.CHILDHOOD_NEIGHBOUR;
+            case "подруга по играм" -> Relationship.GAMING_FRIEND;
             case "бывшая коллега" -> Relationship.FORMER_COLLEAGUE;
             case "соосновательница", "cofounder" -> Relationship.COFOUNDER;
             case "mom", "mother" -> Relationship.MUM;

@@ -2,7 +2,7 @@ package com.festiva.command;
 
 import com.festiva.friend.api.FriendAction;
 import com.festiva.friend.entity.Friend;
-import com.festiva.friend.entity.Relationship;
+import com.festiva.util.HtmlEscaper;
 import com.festiva.command.handler.BirthdayView;
 import com.festiva.command.handler.StatsCommandHandler;
 import com.festiva.command.handler.MoreCommandHandler;
@@ -52,8 +52,8 @@ public final class MessageBuilder {
         return friend.hasYear() ? date + " " + friend.getBirthYear() : date;
     }
 
-    public static String relationshipSuffix(Lang lang, Relationship relationship) {
-        return relationship == null ? "" : " " + relationship.label(lang);
+    public static String relationshipSuffix(Lang lang, Friend friend) {
+        return friend.getRelationship() == null ? "" : " " + HtmlEscaper.escape(friend.relationshipLabel(lang));
     }
 
     public static InlineKeyboardButton coffeeButton(Lang lang) {

@@ -20,6 +20,9 @@ final class RelationshipKeyboard {
     private static final String HOME = NAV + "HOME";
     private static final int PAGE_SIZE = 8;
 
+    private static final List<String> FRIEND_SECTIONS = List.of(
+            "rel_via_family", "rel_acquaintances", "rel_daily", "rel_more_friends");
+
     private RelationshipKeyboard() {}
 
     private static int pages(RelationshipGroup group) {
@@ -46,7 +49,8 @@ final class RelationshipKeyboard {
                 new InlineKeyboardRow(open(RelationshipGroup.RELATIVES, lang, prefix), open(RelationshipGroup.FRIENDS, lang, prefix)),
                 new InlineKeyboardRow(open(RelationshipGroup.WORK, lang, prefix), open(RelationshipGroup.STUDY, lang, prefix)),
                 new InlineKeyboardRow(choice(lang, prefix, PET), choice(lang, prefix, OTHER)),
-                new InlineKeyboardRow(button(Messages.get(lang, Messages.RELATIONSHIP_SKIP), prefix + "SKIP"))
+                new InlineKeyboardRow(button(Messages.get(lang, "rel_custom"), prefix + "CUSTOM"),
+                        button(Messages.get(lang, Messages.RELATIONSHIP_SKIP), prefix + "SKIP"))
         )).build());
     }
 
@@ -64,10 +68,12 @@ final class RelationshipKeyboard {
     private static CallbackResult show(Lang lang, String name, String prefix, RelationshipGroup group, int page) {
         List<InlineKeyboardRow> rows = new ArrayList<>();
         int end = Math.min(page * PAGE_SIZE, group.choices.size());
+        boolean pairShortLabels = group == RelationshipGroup.FAMILY || group == RelationshipGroup.RELATIVES
+                || group == RelationshipGroup.FRIENDS;
         for (int i = (page - 1) * PAGE_SIZE; i < end; i++) {
             InlineKeyboardRow row = new InlineKeyboardRow(choice(lang, prefix, group.choices.get(i)));
             // Keep related pairs together only when both labels are short.
-            if ((group == RelationshipGroup.FAMILY || group == RelationshipGroup.RELATIVES) && i % 2 == 0 && i + 1 < end
+            if (pairShortLabels && i % 2 == 0 && i + 1 < end
                     && compact(group.choices.get(i), lang) && compact(group.choices.get(i + 1), lang)) {
                 row.add(choice(lang, prefix, group.choices.get(++i)));
             }
@@ -79,7 +85,18 @@ final class RelationshipKeyboard {
             rows.add(relativesShortcut(lang, prefix, Messages.REL_EXTENDED_FAMILY, GREAT_NIECE));
         }
         String heading = group.label(lang);
-        if (pages(group) > 1) {
+        if (group == RelationshipGroup.FRIENDS) {
+            if (page == 1) {
+                for (int i = 0; i < FRIEND_SECTIONS.size(); i += 2) {
+                    rows.add(new InlineKeyboardRow(
+                            button(Messages.get(lang, FRIEND_SECTIONS.get(i)), prefix + route(group, i + 2)),
+                            button(Messages.get(lang, FRIEND_SECTIONS.get(i + 1)), prefix + route(group, i + 3))));
+                }
+            } else {
+                heading = Messages.get(lang, FRIEND_SECTIONS.get(page - 2));
+                rows.add(new InlineKeyboardRow(button("← " + group.label(lang), prefix + route(group, 1))));
+            }
+        } else if (pages(group) > 1) {
             heading += " · " + page + " / " + pages(group);
             InlineKeyboardRow arrows = new InlineKeyboardRow();
             if (page > 1) arrows.add(button("◀️", prefix + route(group, page - 1)));

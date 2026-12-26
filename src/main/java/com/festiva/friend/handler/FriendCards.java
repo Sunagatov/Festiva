@@ -26,7 +26,7 @@ public final class FriendCards {
     public static String summary(Friend friend, Lang lang) {
         var date = friend.getBirthMonthDay();
         return "👤 <b>" + HtmlEscaper.escape(friend.getName()) + "</b>"
-                + (friend.getRelationship() == null ? "" : "\n" + friend.getRelationship().label(lang))
+                + (friend.getRelationship() == null ? "" : "\n" + HtmlEscaper.escape(friend.relationshipLabel(lang)))
                 + "\n🎂 " + date.getDayOfMonth() + " " + date.getMonth().getDisplayName(TextStyle.FULL, lang.locale())
                 + (friend.hasYear() ? " " + friend.getBirthYear() : "") + " · " + friend.getZodiac();
     }
@@ -60,7 +60,7 @@ public final class FriendCards {
         LocalDate birthday = friend.birthdayInYear(today.getYear());
         if (birthday.equals(today)) text.append("🎂 ");
         text.append("<b>").append(HtmlEscaper.escape(friend.getName())).append("</b>")
-                .append(MessageBuilder.relationshipSuffix(lang, friend.getRelationship()))
+                .append(MessageBuilder.relationshipSuffix(lang, friend))
                 .append("\n↳ ").append(MessageBuilder.birthdayLabel(friend, lang)).append(" ").append(friend.getZodiac());
         if (birthday.isAfter(today)) {
             text.append("\n  ").append(Messages.daysLeft(lang, ChronoUnit.DAYS.between(today, birthday)));

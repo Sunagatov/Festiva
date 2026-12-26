@@ -162,6 +162,77 @@ class FriendCommandTest extends IntegrationTestBase {
         });
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void friendsSectionsSaveTheRightSpouseAndAcquaintance(Lang lang) {
+        long user = 86L;
+        boolean en = lang == Lang.EN;
+        userPreferenceService.setLanguage(user, lang);
+        send(user, "/add");
+        send(user, "Alex");
+        click(user, DatePickerKeyboard.DATE_SKIP_YEAR);
+        click(user, DatePickerKeyboard.DATE_MONTH_PREFIX + "4");
+        var home = click(user, DatePickerKeyboard.DATE_DAY_PREFIX + "12");
+        String friends = en ? "👫 Friends" : "👫 Друзья";
+        var family = tap(user, tap(user, home, friends), en ? "👪 Via family" : "👪 Через семью");
+        assertThat(friendService.getFriends(user)).isEmpty();
+        tap(user, family, en ? "👨 Wife's male friend" : "👨 Друг жены");
+        var saved = friendService.getFriends(user).getFirst();
+        assertThat(saved.getRelationship()).isEqualTo(Relationship.WIFES_MALE_FRIEND);
+        var edit = click(user, EditCallbackHandler.EDIT_FIELD_REL + saved.getId());
+        var contacts = tap(user, tap(user, edit, friends), en ? "👋 Acquaintances" : "👋 Знакомые");
+        tap(user, contacts, en ? "👋 Acquaintance" : "👋 Знакомый / знакомая");
+        assertThat(friendService.getFriends(user)).singleElement().satisfies(f -> {
+            assertThat(f.getRelationship()).isEqualTo(Relationship.ACQUAINTANCE);
+            assertThat(f.hasYear()).isFalse();
+        });
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void customLabelIsPrivateEscapedEditableAndClearedByAPreset(Lang lang) {
+        long user = 87L;
+        userPreferenceService.setLanguage(user, lang);
+        send(user, "/add");
+        send(user, "Alex");
+        click(user, DatePickerKeyboard.DATE_SKIP_YEAR);
+        click(user, DatePickerKeyboard.DATE_MONTH_PREFIX + "4");
+        var home = click(user, DatePickerKeyboard.DATE_DAY_PREFIX + "12");
+        String custom = lang == Lang.EN ? "✏️ Custom" : "✏️ Своё";
+        var prompt = tap(user, home, custom);
+        assertThat(prompt.getText()).contains("/cancel");
+        for (String invalid : java.util.List.of(" ", "too\nlong", "🚲".repeat(33))) {
+            assertThat(commandRouter.route(update(user, invalid)).getText()).isEqualTo(prompt.getText());
+            assertThat(friendService.getFriends(user)).isEmpty();
+        }
+        click(user, "RELATIONSHIP_FRIEND");
+        assertThat(friendService.getFriends(user)).isEmpty();
+        String label = "A & <B>";
+        assertThat(commandRouter.route(update(user, label)).getText()).contains("A &amp; &lt;B&gt;");
+        Friend saved = friendService.getFriends(user).getFirst();
+        assertThat(saved.getRelationship()).isEqualTo(Relationship.OTHER);
+        assertThat(saved.getCustomRelationship()).isEqualTo(label);
+        var list = send(user, "/list");
+        assertThat(click(user, action(list, "FC:open:")).getText()).contains("✏️ A &amp; &lt;B&gt;");
+        assertThat(click(user, action(list, "FD:")).getText()).contains("✏️ A &amp; &lt;B&gt;");
+        String edit = EditCallbackHandler.EDIT_FIELD_REL + saved.getId();
+        click(user + 1, edit);
+        click(user + 1, "EDIT_REL_CUSTOM");
+        commandRouter.route(update(user + 1, "Wrong owner"));
+        tap(user, click(user, edit), custom);
+        commandRouter.route(update(user, "/cancel"));
+        assertThat(friendService.getFriends(user).getFirst().getCustomRelationship()).isEqualTo(label);
+        tap(user, click(user, edit), custom);
+        commandRouter.route(update(user, "🚲".repeat(32)));
+        assertThat(friendService.getFriends(user).getFirst().getCustomRelationship()).isEqualTo("🚲".repeat(32));
+        click(user, edit);
+        click(user, "EDIT_REL_FRIEND");
+        assertThat(friendService.getFriends(user)).singleElement().satisfies(f -> {
+            assertThat(f.getCustomRelationship()).isNull();
+            assertThat(f.getRelationship()).isEqualTo(Relationship.FRIEND);
+        });
+    }
+
     private EditMessageText tap(long user, EditMessageText message, String label) {
         var button = message.getReplyMarkup().getKeyboard().stream().flatMap(java.util.List::stream)
                 .filter(b -> b.getText().equals(label)).findFirst().orElseThrow();
