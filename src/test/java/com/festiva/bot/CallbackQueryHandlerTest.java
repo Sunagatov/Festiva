@@ -1,15 +1,18 @@
 package com.festiva.bot;
 
-import com.festiva.command.handler.BulkAddCommandHandler;
 import com.festiva.command.handler.BirthdayPeriodListService;
-import com.festiva.command.handler.MoreCommandHandler;
-import com.festiva.command.handler.SettingsCommandHandler;
-import com.festiva.command.handler.UpcomingBirthdaysCommandHandler;
-import com.festiva.command.handler.SearchCommandHandler;
-import com.festiva.command.handler.TodayCommandHandler;
+import com.festiva.command.handler.BulkAddCommandHandler;
 import com.festiva.command.handler.JubileeCommandHandler;
+import com.festiva.command.handler.MoreCommandHandler;
+import com.festiva.command.handler.SearchCommandHandler;
+import com.festiva.command.handler.SettingsCommandHandler;
+import com.festiva.command.handler.TodayCommandHandler;
+import com.festiva.command.handler.UpcomingBirthdaysCommandHandler;
 import com.festiva.friend.api.FriendAction;
 import com.festiva.friend.api.FriendCallbackService;
+import com.festiva.friend.api.FriendService;
+import com.festiva.friend.entity.Friend;
+import com.festiva.friend.repository.FriendMongoRepository;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.importing.PendingIcsImportService;
@@ -18,15 +21,20 @@ import com.festiva.state.UserStateService;
 import com.festiva.user.api.AccountDeletionService;
 import com.festiva.user.api.UserLanguageCallbackService;
 import com.festiva.user.api.UserPreferenceService;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.User;
@@ -47,7 +55,8 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
 
     @Mock private com.festiva.holiday.HolidayHandler holidays;
     @Mock private UserStateService userStateService;
-    @Mock private com.festiva.friend.api.FriendService friendService;
+    private final FriendMongoRepository repository = mock(FriendMongoRepository.class);
+    @Spy private FriendService friendService = new FriendService(repository);
     @Mock private UpcomingBirthdaysCommandHandler upcomingHandler;
     @Mock private SearchCommandHandler searchHandler;
     @Mock private TodayCommandHandler todayHandler;
@@ -97,7 +106,7 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         assertThat(result.getText()).doesNotContain("/settings");
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
+    @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"", "UTC+25:00", "!", "X"})
     void malformedTimezoneCallbackIsRejectedWithoutChangingPreferences(String timezone) {
         for (Lang lang : Lang.values()) {
@@ -360,12 +369,12 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.SESSION_EXPIRED));
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    @ParameterizedTest
+    @EnumSource(Lang.class)
     void expiredPendingDataIsRejectedEvenIfSessionRemainsActive(Lang lang) {
         var repository = mock(com.festiva.importing.PendingIcsImportRepository.class);
         var pending = new com.festiva.importing.PendingIcsImport(1L, List.of(
-                new com.festiva.friend.entity.Friend("Alice", java.time.LocalDate.of(1990, 1, 1))));
+                new Friend("Alice", java.time.LocalDate.of(1990, 1, 1))));
         pending.setCreatedAt(java.time.LocalDateTime.now().minusHours(2));
         when(repository.findByUserId(1L)).thenReturn(java.util.Optional.of(pending));
         org.springframework.test.util.ReflectionTestUtils.setField(handler, "pendingIcsImportService",
@@ -380,7 +389,7 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         assertThat(response.getText()).isEqualTo(Messages.get(lang, Messages.SESSION_EXPIRED));
     }
 
-    private com.festiva.importing.PendingIcsImport preview(com.festiva.friend.entity.Friend... friends) {
+    private com.festiva.importing.PendingIcsImport preview(Friend... friends) {
         var preview = new com.festiva.importing.PendingIcsImport(1L, List.of(friends));
         preview.setId("current");
         return preview;
@@ -389,7 +398,7 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     @Test
     void oldConfirmationAndCancelLeaveANewerPreviewAlone() {
         when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ICS_CONFIRM);
-        when(pendingIcsImportService.get(1L)).thenReturn(preview(new com.festiva.friend.entity.Friend("A", null, 1, 1)));
+        when(pendingIcsImportService.get(1L)).thenReturn(preview(new Friend("A", null, 1, 1)));
         for (String stale : List.of("ICS_CONFIRM", "ICS_CANCEL", "ICS_CONFIRM:old", "ICS_CANCEL:old")) {
             assertThat(handler.handle(callback(stale)).getText()).isEqualTo(Messages.get(Lang.EN, Messages.SESSION_EXPIRED));
         }
@@ -403,13 +412,13 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     void completedIcsBatchShowsOneCoffeeButton() {
         when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ICS_CONFIRM);
         when(pendingIcsImportService.get(1L)).thenReturn(preview(
-                new com.festiva.friend.entity.Friend("Alice", java.time.LocalDate.of(1990, 1, 1)),
-                new com.festiva.friend.entity.Friend("Bob", java.time.LocalDate.of(1991, 2, 2))));
-        when(friendService.getFriends(1L)).thenReturn(List.of());
+                new Friend("Alice", java.time.LocalDate.of(1990, 1, 1)),
+                new Friend("Bob", java.time.LocalDate.of(1991, 2, 2))));
 
         var response = handler.handle(callback("ICS_CONFIRM:current"));
 
-        verify(friendService, times(2)).addFriend(eq(1L), any());
+        verify(repository, times(2)).insert(any(Friend.class));
+        verify(repository).findByTelegramUserId(1L);
         assertThat(response.getText()).isEqualTo(Messages.get(Lang.EN, Messages.ICS_DONE, 2));
         assertThat(response.getReplyMarkup().getKeyboard()).flatExtracting(row -> row)
                 .filteredOn(button -> com.festiva.command.MessageBuilder.COFFEE_URL.equals(button.getUrl()))
@@ -418,14 +427,14 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
 
     @Test
     void duplicateOnlyIcsBatchDoesNotShowCoffeeButton() {
-        var existing = new com.festiva.friend.entity.Friend("Alice", java.time.LocalDate.of(1990, 1, 1));
+        var existing = new Friend("Alice", java.time.LocalDate.of(1990, 1, 1));
         when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ICS_CONFIRM);
         when(pendingIcsImportService.get(1L)).thenReturn(preview(existing));
-        when(friendService.getFriends(1L)).thenReturn(List.of(existing));
+        when(repository.findByTelegramUserId(1L)).thenReturn(List.of(existing));
 
         var response = handler.handle(callback("ICS_CONFIRM:current"));
 
-        verify(friendService, never()).addFriend(anyLong(), any());
+        verify(repository, never()).insert(any(Friend.class));
         assertThat(response.getReplyMarkup()).isNull();
         assertThat(response.getText()).isEqualTo(Messages.get(Lang.EN, Messages.ICS_NONE_SAVED));
     }
@@ -497,5 +506,20 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         when(cq.getData()).thenReturn(data);
         when(cq.getMessage()).thenReturn(message);
         return cq;
+    }
+
+    @ParameterizedTest
+    @EnumSource(Lang.class)
+    void unconfirmedCalendarWriteIsNotReportedAsDuplicate(Lang lang) {
+        when(userPreferenceService.getLanguage(1L)).thenReturn(lang);
+        when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_ICS_CONFIRM);
+        when(pendingIcsImportService.get(1L)).thenReturn(preview(new Friend("Fixture", null, 2, 29)));
+        when(repository.insert(any(Friend.class))).thenThrow(new DataAccessResourceFailureException("private"));
+        var result = handler.handle(callback("ICS_CONFIRM:current"));
+        assertThat(result.getText()).contains(lang == Lang.EN ? "unconfirmed" : "не подтверждено", "/list")
+                .doesNotContain("private", "Fixture", Messages.get(lang, Messages.ICS_NONE_SAVED));
+        assertThat(result.getReplyMarkup()).isNull();
+        verify(repository).insert(any(Friend.class));
+        verify(userStateService).clearState(1L);
     }
 }

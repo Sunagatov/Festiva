@@ -18,7 +18,6 @@ import com.festiva.command.handler.UpcomingBirthdaysCommandHandler;
 import com.festiva.friend.api.FriendAction;
 import com.festiva.friend.api.FriendCallbackService;
 import com.festiva.friend.api.FriendService;
-import com.festiva.friend.entity.Friend;
 import com.festiva.friend.handler.AddFriendCommandHandler;
 import com.festiva.friend.handler.FriendCardHandler;
 import com.festiva.holiday.HolidayHandler;
@@ -41,7 +40,6 @@ import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.message.MaybeInaccessibleMessage;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 
-import java.util.List;
 import java.util.Set;
 
 @Slf4j
@@ -385,59 +383,31 @@ public class CallbackQueryHandler {
             return new CallbackResult(Messages.get(lang, Messages.ICS_CANCELLED), null);
         }
         if (!data.equals(ImportIcsCommandHandler.CALLBACK_ICS_CONFIRM + ":" + preview.getId())) return sessionExpired(lang);
-        List<Friend> pending = preview.getFriends();
-        List<Friend> currentFriends = friendService.getFriends(userId);
-        Set<String> existingNames = currentFriends.stream()
-                .map(friend -> Friend.normalizeName(friend.getName()))
-                .collect(java.util.stream.Collectors.toSet());
-
-        int currentCount = currentFriends.size();
-        int saved = 0;
-        int duplicateCount = 0;
-        int rejectedCount = 0;
-        int failureCount = 0;
-
-        for (Friend friend : pending) {
-            String normalizedName = Friend.normalizeName(friend.getName());
-            if (normalizedName.isBlank() || existingNames.contains(normalizedName)) {
-                duplicateCount++;
-                continue;
-            }
-
-            if (currentCount + saved >= FriendService.FRIEND_CAP) {
-                break;
-            }
-
-            try {
-                friendService.addFriend(userId, friend);
-                existingNames.add(normalizedName);
-                saved++;
-            } catch (IllegalArgumentException e) {
-                rejectedCount++;
-            } catch (Exception e) {
-                failureCount++;
-                log.atWarn()
-                        .setMessage("ics_import_save_failed")
-                        .log();
-            }
-        }
-
+        var result = friendService.importFriends(userId, preview.getFriends());
         userStateService.clearState(userId);
-
-        log.atInfo()
-                .setMessage("ics_import_completed")
-                .addKeyValue("pendingCount", pending.size())
-                .addKeyValue("savedCount", saved)
-                .addKeyValue("duplicateCount", duplicateCount)
-                .addKeyValue("rejectedCount", rejectedCount)
-                .addKeyValue("failureCount", failureCount)
-                .addKeyValue("capReached", currentCount + saved >= FriendService.FRIEND_CAP)
+        log.atInfo().setMessage("ics_import_completed")
+                .addKeyValue("pendingCount", preview.getFriends().size())
+                .addKeyValue("savedCount", result.saved())
+                .addKeyValue("duplicateCount", result.duplicates().size())
+                .addKeyValue("rejectedCount", result.invalid())
+                .addKeyValue("failureCount", result.unconfirmed())
+                .addKeyValue("capReached", result.capReached())
+                .addKeyValue("overCapacity", result.overCapacity())
                 .log();
 
-        String message = saved > 0
-                ? Messages.get(lang, Messages.ICS_DONE, saved)
-                : Messages.get(lang, Messages.ICS_NONE_SAVED);
-        return new CallbackResult(message, saved > 0 ? MessageBuilder.coffeeMarkup(lang) : null);
+        String message = result.saved() > 0 ? Messages.get(lang, Messages.ICS_DONE, result.saved()) : "";
+        if (result.invalid() > 0) {
+            message += "\n" + Messages.get(lang, Messages.ICS_INVALID_SKIPPED, result.invalid());
+        }
+        if (result.unconfirmed() > 0) {
+            log.warn("ics_import_save_failed");
+            message += "\n" + Messages.get(lang, "import_unconfirmed", result.unconfirmed());
+        }
+        if (result.overCapacity() > 0) {
+            message += "\n" + Messages.get(lang, Messages.BULK_CAP_EXCEEDED, 0, FriendService.FRIEND_CAP);
+        }
+        if (message.isEmpty()) message = Messages.get(lang, Messages.ICS_NONE_SAVED);
+        return new CallbackResult(message.strip(), result.saved() > 0 ? MessageBuilder.coffeeMarkup(lang) : null);
     }
 
     private EditMessageText toEdit(SendMessage msg, int messageId) {

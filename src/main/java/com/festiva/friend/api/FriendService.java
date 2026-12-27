@@ -5,10 +5,13 @@ import com.festiva.friend.entity.Relationship;
 import com.festiva.friend.repository.FriendMongoRepository;
 import com.festiva.notification.ReminderInterval;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -53,6 +56,54 @@ public class FriendService {
         } catch (DuplicateKeyException e) {
             throw new IllegalArgumentException("Friend with this name already exists", e);
         }
+    }
+
+    public record ImportResult(int saved, List<String> duplicates, int invalid, int unconfirmed,
+                               int overCapacity, boolean capReached) {}
+
+    /** Recheck the owner's current list at confirmation, including namesakes and changes since preview. */
+    public ImportResult importFriends(long user, List<Friend> candidates) {
+        if (candidates.isEmpty()) return new ImportResult(0, List.of(), 0, 0, 0, false);
+        // Telegram updates run serially. Keep this snapshot local to one batch, never across prompts.
+        var current = getFriends(user);
+        var names = new HashSet<String>();
+        for (Friend friend : current) names.add(Friend.normalizeName(friend.getName()));
+        var duplicates = new ArrayList<String>();
+        int saved = 0;
+        int invalid = 0;
+        int unconfirmed = 0;
+        int overCapacity = 0;
+        for (Friend friend : candidates) {
+            String name;
+            try {
+                name = Friend.sanitizeName(friend == null ? null : friend.getName());
+                Friend.validateBirthday(friend.getBirthYear(), friend.getBirthMonth(), friend.getBirthDay());
+            } catch (IllegalArgumentException malformed) {
+                invalid++;
+                continue;
+            }
+            if (!names.add(Friend.normalizeName(name))) {
+                duplicates.add(name);
+                continue;
+            }
+            if (current.size() + saved + unconfirmed >= FRIEND_CAP) {
+                overCapacity++;
+                continue;
+            }
+            friend.setTelegramUserId(user);
+            friend.setName(name);
+            try {
+                friendRepository.insert(friend);
+                saved++;
+            } catch (DuplicateKeyException conflict) {
+                duplicates.add(name);
+            } catch (DataAccessException failure) {
+                // The insert may have reached MongoDB. Reserve its name and slot and never replay it.
+                unconfirmed++;
+            }
+        }
+        return new ImportResult(saved, List.copyOf(duplicates), invalid, unconfirmed, overCapacity,
+                current.size() + saved >= FRIEND_CAP);
     }
 
     private void ensureCapNotExceeded(long telegramUserId) {

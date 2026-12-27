@@ -53,9 +53,10 @@ including contacts that share a name.
 
 Confirmation rechecks duplicates and capacity, saves permitted friends and
 clears state and pending data. The response reports the number saved, or that
-none were saved. Individual persistence failures are logged and skipped; the
-batch is not transactional. Per-friend delivery receipts remain a separate
-backlog item. Cancel and `/cancel` clear the pending import without saving it.
+none were saved. The bot reads the current list once at confirmation and
+attempts each eligible insert once. If MongoDB cannot confirm a write, that
+name and slot stay reserved for this batch. The message gives the number of
+uncertain saves and directs the user to check /list before trying again. Cancel and `/cancel` clear the pending import without saving it.
 
 ## Optional name extraction
 

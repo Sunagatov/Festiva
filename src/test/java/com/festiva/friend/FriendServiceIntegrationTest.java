@@ -4,6 +4,7 @@ import com.festiva.IntegrationTestBase;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
 import com.festiva.friend.repository.FriendMongoRepository;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -80,5 +82,22 @@ class FriendServiceIntegrationTest extends IntegrationTestBase {
         friendService.addFriend(10L, new Friend("A", LocalDate.of(1990, 1, 1)));
         friendService.addFriend(20L, new Friend("B", LocalDate.of(1990, 1, 1)));
         assertThat(friendService.getAllUserIds()).containsExactlyInAnyOrder(10L, 20L);
+    }
+
+    @Test
+    void importRechecksNamesakesAndCountsEveryBirthdayAgainstTheCap() {
+        var existing = IntStream.range(0, FriendService.FRIEND_CAP - 2)
+                .mapToObj(i -> new Friend("Fixture " + i, null, 1, 1)).toList();
+        existing.forEach(f -> f.setTelegramUserId(1L));
+        repo.insert(existing);
+        friendService.addBirthday(1L, new Friend("Fixture 0", 1992, 3, 1));
+        friendService.addFriend(2L, new Friend("Other", null, 2, 29));
+        var result = friendService.importFriends(1L, List.of(new Friend(" FIXTURE 0 ", 1994, 2, 2),
+                new Friend("Other", null, 2, 29), new Friend("Extra", 2000, 3, 1)));
+        assertThat(result.saved()).isOne();
+        assertThat(result.duplicates()).containsExactly("FIXTURE 0");
+        assertThat(result.overCapacity()).isOne();
+        assertThat(friendService.getFriends(1L)).hasSize(FriendService.FRIEND_CAP).anyMatch(f -> !f.hasYear() && f.getBirthDay() == 29);
+        assertThat(friendService.getFriends(2L)).hasSize(1);
     }
 }

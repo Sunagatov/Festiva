@@ -1,24 +1,30 @@
 package com.festiva.command;
 
-import com.festiva.command.handler.BulkAddCommandHandler;
 import com.festiva.abuse.BotAbuseGuard;
-import com.festiva.importing.ImportFileReader;
+import com.festiva.command.handler.BulkAddCommandHandler;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
+import com.festiva.friend.repository.FriendMongoRepository;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.i18n.MessagesTestSupport;
+import com.festiva.importing.ImportFileReader;
 import com.festiva.state.BotState;
 import com.festiva.state.UserStateService;
-import com.festiva.user.api.UserPreferenceService;
 import com.festiva.user.api.UserDateService;
+import com.festiva.user.api.UserPreferenceService;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.User;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
@@ -26,6 +32,8 @@ import org.telegram.telegrambots.meta.generics.TelegramClient;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -35,7 +43,8 @@ import static org.mockito.Mockito.*;
 @SuppressWarnings("unused")
 class BulkAddCommandHandlerTest extends MessagesTestSupport {
 
-    @Mock FriendService friendService;
+    private final FriendMongoRepository repository = mock(FriendMongoRepository.class);
+    @Spy private FriendService friendService = new FriendService(repository);
     @Mock UserStateService userStateService;
     @Mock TelegramClient telegramClient;
     @Mock UserPreferenceService userPreferenceService;
@@ -56,7 +65,6 @@ class BulkAddCommandHandlerTest extends MessagesTestSupport {
     void defaults() {
         lenient().when(abuseGuard.allowImport(anyLong())).thenReturn(true);
         lenient().when(userPreferenceService.getLanguage(anyLong())).thenReturn(Lang.EN);
-        lenient().when(friendService.getFriends(anyLong())).thenReturn(List.of());
         lenient().when(userDateService.todayFor(anyLong())).thenReturn(LocalDate.now());
     }
 
@@ -103,7 +111,7 @@ class BulkAddCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("handleState with valid entries → adds friends, clears state, returns success")
     void handleState_validEntries_addsFriendsAndClearsState() {
         var result = handler.handleState(update("Alice,15.03.1990\nBob,22.07.1985"));
-        verify(friendService, times(2)).addFriend(eq(1L), any(Friend.class));
+        verify(repository, times(2)).insert(any(Friend.class));
         verify(userStateService).clearState(1L);
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.BULK_ADD_SUCCESS, 2));
         var keyboard = (org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup) result.getReplyMarkup();
@@ -133,9 +141,9 @@ class BulkAddCommandHandlerTest extends MessagesTestSupport {
         for (int i = 0; i < FriendService.FRIEND_CAP; i++) {
             full.add(new Friend("Person", LocalDate.of(1900 + i, 1, 1)));
         }
-        when(friendService.getFriends(1L)).thenReturn(full);
+        when(repository.findByTelegramUserId(1L)).thenReturn(full);
         var result = handler.handleState(update("Alice,15.03.1990"));
-        verify(friendService, never()).addFriend(anyLong(), any());
+        verify(repository, never()).insert(any(Friend.class));
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.BULK_CAP_EXCEEDED, 0, FriendService.FRIEND_CAP));
         assertThat(result.getReplyMarkup()).isNull();
     }
@@ -173,16 +181,16 @@ class BulkAddCommandHandlerTest extends MessagesTestSupport {
         document.setFileSize((long) ImportFileReader.MAX_BYTES);
         when(importFileReader.download("fixture")).thenReturn(List.of("name,birthday", "Fixture,29.02."));
         assertThat(handler.handleState(request).getText()).contains(Messages.get(Lang.EN, Messages.BULK_ADD_SUCCESS, 1));
-        verify(friendService).addFriend(eq(1L), argThat(friend -> !friend.hasYear() && friend.getBirthDay() == 29));
+        verify(repository).insert(argThat((Friend friend) -> !friend.hasYear() && friend.getBirthDay() == 29));
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    @ParameterizedTest
+    @EnumSource(Lang.class)
     void unknownRelationshipIsReportedAsUnsaved(Lang lang) {
         when(userPreferenceService.getLanguage(1L)).thenReturn(lang);
         var result = handler.handleState(update("Fixture,01.02.,UNKNOWN_RELATIONSHIP"));
         assertThat(result.getText()).contains(lang == Lang.EN ? "row was not saved" : "Запись не сохранена");
-        verify(friendService, never()).addFriend(anyLong(), any());
+        verify(repository, never()).insert(any(Friend.class));
     }
 
     private Update update(String text) {
@@ -197,5 +205,27 @@ class BulkAddCommandHandlerTest extends MessagesTestSupport {
         Update update = mock(Update.class);
         when(update.getMessage()).thenReturn(message);
         return update;
+    }
+
+    @Test
+    void fullBatchReadsAreBoundedRegardlessOfRowCount() {
+        String rows = IntStream.range(0, 50).mapToObj(i -> "Row" + i + ",01.01.")
+                .collect(Collectors.joining("\n"));
+        var response = handler.handleState(update(rows));
+        assertThat(response.getText()).contains(Messages.get(Lang.EN, Messages.BULK_ADD_SUCCESS, 50));
+        verify(repository, times(50)).insert(any(Friend.class));
+        verify(repository, atMost(2)).findByTelegramUserId(1L);
+        verify(repository, never()).countByTelegramUserId(anyLong());
+    }
+
+    @Test
+    void partialWriteReportsOnlyConfirmedRowsAndDoesNotRetry() {
+        when(repository.insert(any(Friend.class))).thenAnswer(inv -> inv.getArgument(0))
+                .thenThrow(new DataAccessResourceFailureException("private"));
+        var result = handler.handleState(update("First,01.01.\nSecond,02.02."));
+        assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.BULK_ADD_SUCCESS, 1))
+                .contains("unconfirmed", "/list").doesNotContain("private", "Second");
+        verify(repository, times(2)).insert(any(Friend.class));
+        verify(userStateService).clearState(1L);
     }
 }

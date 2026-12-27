@@ -148,16 +148,15 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
 
         List<Friend> toAdd = limitBatch(result.valid(), current.size(), errors, lang);
 
-        List<Friend> added = new ArrayList<>();
-        int rejectedCount = 0;
-        for (Friend friend : toAdd) {
-            try {
-                friendService.addFriend(userId, friend);
-                added.add(friend);
-            } catch (IllegalArgumentException e) {
-                rejectedCount++;
-                errors.add(Messages.get(lang, Messages.NAME_EXISTS, HtmlEscaper.escape(friend.getName())));
-            }
+        var batch = friendService.importFriends(userId, toAdd);
+        for (String duplicate : batch.duplicates()) {
+            errors.add(Messages.get(lang, Messages.NAME_EXISTS, HtmlEscaper.escape(duplicate)));
+        }
+        if (batch.invalid() > 0) {
+            errors.add(Messages.get(lang, Messages.ICS_INVALID_SKIPPED, batch.invalid()));
+        }
+        if (batch.overCapacity() > 0) {
+            errors.add(Messages.get(lang, Messages.BULK_CAP_EXCEEDED, 0, FriendService.FRIEND_CAP));
         }
 
         userStateService.clearState(userId);
@@ -166,13 +165,15 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
                 .setMessage("bulk_add_completed")
                 .addKeyValue("submittedCount", lines.size())
                 .addKeyValue("parsedCount", result.valid().size())
-                .addKeyValue("addedCount", added.size())
-                .addKeyValue("rejectedCount", rejectedCount)
+                .addKeyValue("addedCount", batch.saved())
+                .addKeyValue("rejectedCount", batch.duplicates().size() + batch.invalid() + batch.overCapacity())
+                .addKeyValue("failureCount", batch.unconfirmed())
                 .addKeyValue("errorCount", errors.size())
                 .log();
 
-        String response = buildResponse(lang, new BulkAddParser.ParseResult(added, errors, false));
-        return added.isEmpty() ? MessageBuilder.html(chatId, response)
+        if (batch.unconfirmed() > 0) log.warn("bulk_import_save_failed");
+        String response = buildResponse(lang, batch, errors);
+        return batch.saved() == 0 ? MessageBuilder.html(chatId, response)
                 : MessageBuilder.html(chatId, response, MessageBuilder.coffeeMarkup(lang));
     }
 
@@ -183,26 +184,30 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
         return candidates.subList(0, available);
     }
 
-    private String buildResponse(Lang lang, BulkAddParser.ParseResult result) {
+    private String buildResponse(Lang lang, FriendService.ImportResult batch, List<String> errors) {
         StringBuilder sb = new StringBuilder();
-        if (!result.valid().isEmpty()) {
-            sb.append(Messages.get(lang, Messages.BULK_ADD_SUCCESS, result.valid().size()))
+        if (batch.saved() > 0) {
+            sb.append(Messages.get(lang, Messages.BULK_ADD_SUCCESS, batch.saved()))
                     .append("\n")
                     .append(Messages.get(lang, Messages.BULK_ADD_SUCCESS_HINT));
         }
-        if (!result.errors().isEmpty()) {
-            String errorList = result.errors().stream()
+        if (batch.unconfirmed() > 0) {
+            if (!sb.isEmpty()) sb.append("\n");
+            sb.append(Messages.get(lang, "import_unconfirmed", batch.unconfirmed()));
+        }
+        if (!errors.isEmpty()) {
+            String errorList = errors.stream()
                     .limit(DISPLAY_ERROR_LIMIT)
                     .map(e -> "• " + e)
                     .collect(Collectors.joining("\n"));
-            int hiddenErrors = result.errors().size() - Math.min(result.errors().size(), DISPLAY_ERROR_LIMIT);
+            int hiddenErrors = errors.size() - Math.min(errors.size(), DISPLAY_ERROR_LIMIT);
             if (hiddenErrors > 0) {
                 errorList += "\n" + Messages.get(lang, Messages.ITEMS_MORE, hiddenErrors);
             }
             if (!sb.isEmpty()) {
                 sb.append("\n\n");
             }
-            sb.append(Messages.get(lang, Messages.BULK_ADD_ERRORS, result.errors().size(), errorList))
+            sb.append(Messages.get(lang, Messages.BULK_ADD_ERRORS, errors.size(), errorList))
                     .append("\n")
                     .append(Messages.get(lang, Messages.BULK_ADD_RETRY_HINT));
         }

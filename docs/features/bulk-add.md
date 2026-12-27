@@ -34,7 +34,8 @@ Valid rows can be saved when other rows fail validation. Broken CSV quoting reje
 8. If relationship value is unrecognised, the row is rejected with a localized error.
 9. Duplicate names within the same batch are rejected per duplicate line.
 10. Names already existing in the user's friend list are rejected.
-11. Processing a batch clears the state. An unreadable file, rate limit or empty input leaves the upload prompt active.
+11. CSV validation loads existing names once. Saving rechecks the current list once for the whole batch. Each row still has its own insert. An unconfirmed write reserves a slot for the rest of that batch. Check /list before trying that row again.
+12. Processing a batch clears the state. An unreadable file, rate limit or empty input leaves the upload prompt active.
 
 ---
 
