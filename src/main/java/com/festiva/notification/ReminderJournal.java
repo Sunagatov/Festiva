@@ -67,12 +67,13 @@ public class ReminderJournal {
         return user + ":" + friend + ":" + birthday + ":" + leadDays;
     }
     public String decision(String scan, long user, Friend friend, LocalDate date, String zone, String reason) {
-        return decision(scan, user, friend, date, zone, reason, false);
+        LocalDate birthday = friend.nextBirthday(date);
+        long lead = java.time.temporal.ChronoUnit.DAYS.between(date, birthday);
+        String occurrence = occurrence(user, friend.getId(), birthday, lead);
+        return decision(scan, user, friend, date, zone, reason, occurrence);
     }
 
-    String decision(String scan, long user, Friend friend, LocalDate date, String zone, String reason, boolean snooze) {
-        long lead = java.time.temporal.ChronoUnit.DAYS.between(date, friend.nextBirthday(date));
-        String occurrence = occurrence(user, friend.getId(), friend.nextBirthday(date), lead) + (snooze ? ":snooze" : "");
+    String decision(String scan, long user, Friend friend, LocalDate date, String zone, String reason, String occurrence) {
         return record(scan, user, "friend", friend.getId(), occurrence, date, zone, reason);
     }
 

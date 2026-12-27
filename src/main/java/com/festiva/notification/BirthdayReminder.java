@@ -178,11 +178,48 @@ public class BirthdayReminder {
         // Quarter-hour UTC ticks cover current IANA offsets, including :30 and :45.
         // Only the local hour boundary sends; startup catch-up retains its existing hour window.
         LocalDate today = userNow.toLocalDate();
+        Lang lang = pref != null && pref.getLang() != null ? pref.getLang() : UserPreference.DEFAULT_LANG;
+        var birthdays = planBirthdays(userId, pref, friends, userNow, scheduledRun, stats, scan);
+        List<EventDelivery> events = List.of();
+        try {
+            events = eventDecisions(userId, pref, userNow, scheduledRun, lang, scan, stats);
+        } catch (RuntimeException invalidEvent) {
+            // Preserve already planned birthday deliveries and fail the scan.
+            stats.processingFailures++;
+            log.error("holiday_decision_failed");
+        }
+        if (!birthdays.dayOpen() && birthdays.deliveries().isEmpty() && events.isEmpty()) return;
+        stats.processedUsers++;
+        int due = 0;
+        int sent = 0;
+        for (Delivery delivery : birthdays.deliveries()) {
+            DeliveryResult result = checkAndNotify(userId, delivery, today, lang, stats);
+            if (result == DeliveryResult.RECIPIENT_UNAVAILABLE) {
+                reminderMetrics.recordUnavailableRecipient();
+                return;
+            }
+            if (!delivery.snooze()) {
+                due++;
+                if (result == DeliveryResult.SENT) sent++;
+            }
+        }
+        if (birthdays.valid() && due > 0 && sent == due) {
+            userPreferenceService.markLastNotifiedDate(userId, today);
+            stats.notifiedUsers++;
+        }
+        // A birthday completion marker must never suppress a holiday (or vice versa).
+        if (!events.isEmpty()) deliverEvents(userId, new HolidayViews(lang, today, pref.getHolidays()), events, friends, stats);
+    }
+
+    private record Delivery(Friend friend, ReminderInterval interval, String occurrence, boolean snooze) {}
+    private record BirthdayPlan(List<Delivery> deliveries, boolean valid, boolean dayOpen) {}
+
+    private BirthdayPlan planBirthdays(long userId, UserPreference pref, List<Friend> friends, ZonedDateTime userNow,
+                                       boolean scheduledRun, ReminderRunStats stats, String scan) {
+        LocalDate today = userNow.toLocalDate();
         int notifyHour = pref == null ? UserPreference.DEFAULT_NOTIFY_HOUR : pref.effectiveNotifyHour();
         boolean outsideWindow = !inWindow(userNow, notifyHour, scheduledRun);
         boolean alreadyNotified = pref != null && today.equals(pref.getLastNotifiedDate());
-        Lang lang = pref != null && pref.getLang() != null ? pref.getLang() : UserPreference.DEFAULT_LANG;
-        record Delivery(Friend friend, ReminderInterval interval, String occurrence, boolean snooze) {}
         var deliveries = new ArrayList<Delivery>();
         // Plan actionable reminders before sending. A snooze is independent of the regular daily marker.
         boolean birthdaysValid = true;
@@ -202,7 +239,7 @@ public class BirthdayReminder {
                 log.error("birthday_reminder_invalid_record");
                 continue;
             }
-            boolean snooze = scheduledRun && lead == 0 && journal.takeSnooze(id, utcNow.toInstant(),
+            boolean snooze = scheduledRun && lead == 0 && journal.takeSnooze(id, userNow.toInstant(),
                     friend.isNotifyEnabled() && interval == ReminderInterval.TODAY, scan);
             if (!snooze && outsideWindow) {
                 stats.coverage.outsideHour++;
@@ -212,48 +249,21 @@ public class BirthdayReminder {
                 stats.coverage.outsideDate++;
                 continue;
             }
-            String reason = snooze ? "EXPECTED" : alreadyNotified ? "DAY_SUPPRESSED"
-                    : friend.isNotifyEnabled() ? "EXPECTED" : "DISABLED";
-            if (!"EXPECTED".equals(reason)) stats.coverage.suppressed++;
-            if (snooze) journal.decision(scan, userId, friend, today, zone.getId(), reason, true);
-            else journal.decision(scan, userId, friend, today, zone.getId(), reason);
-            if ("EXPECTED".equals(reason)) {
-                stats.expected++;
-                String occurrence = snooze ? id + ":snooze" : id;
-                stats.coverage.planned.add(occurrence);
-                deliveries.add(new Delivery(friend, interval, occurrence, snooze));
+            String reason = "EXPECTED";
+            if (!snooze && alreadyNotified) reason = "DAY_SUPPRESSED";
+            else if (!snooze && !friend.isNotifyEnabled()) reason = "DISABLED";
+
+            String occurrence = snooze ? id + ":snooze" : id;
+            journal.decision(scan, userId, friend, today, userNow.getZone().getId(), reason, occurrence);
+            if (!"EXPECTED".equals(reason)) {
+                stats.coverage.suppressed++;
+                continue;
             }
+            stats.expected++;
+            stats.coverage.planned.add(occurrence);
+            deliveries.add(new Delivery(friend, interval, occurrence, snooze));
         }
-        List<EventDelivery> events = List.of();
-        try {
-            events = eventDecisions(userId, pref, userNow, scheduledRun, lang, scan, stats);
-        } catch (RuntimeException invalidEvent) {
-            // Preserve already planned birthday deliveries and fail the scan.
-            stats.processingFailures++;
-            log.error("holiday_decision_failed");
-        }
-        if ((outsideWindow || alreadyNotified) && deliveries.isEmpty() && events.isEmpty()) return;
-        stats.processedUsers++;
-        int due = 0;
-        int sent = 0;
-        for (Delivery delivery : deliveries) {
-            DeliveryResult result = checkAndNotify(userId, delivery.friend(), today, lang, stats,
-                    delivery.interval(), delivery.occurrence(), delivery.snooze());
-            if (result == DeliveryResult.RECIPIENT_UNAVAILABLE) {
-                reminderMetrics.recordUnavailableRecipient();
-                return;
-            }
-            if (!delivery.snooze()) {
-                due++;
-                if (result == DeliveryResult.SENT) sent++;
-            }
-        }
-        if (birthdaysValid && due > 0 && sent == due) {
-            userPreferenceService.markLastNotifiedDate(userId, today);
-            stats.notifiedUsers++;
-        }
-        // A birthday completion marker must never suppress a holiday (or vice versa).
-        if (!events.isEmpty()) deliverEvents(userId, new HolidayViews(lang, today, pref.getHolidays()), events, friends, stats);
+        return new BirthdayPlan(deliveries, birthdaysValid, !outsideWindow && !alreadyNotified);
     }
 
     private void deliverEvents(long user, HolidayViews view, List<EventDelivery> events,
@@ -329,8 +339,10 @@ public class BirthdayReminder {
         }
     }
 
-    private DeliveryResult checkAndNotify(long userId, Friend friend, LocalDate today, Lang lang,
-                                          ReminderRunStats stats, ReminderInterval interval, String occurrence, boolean snooze) {
+    private DeliveryResult checkAndNotify(long userId, Delivery delivery, LocalDate today, Lang lang,
+                                          ReminderRunStats stats) {
+        Friend friend = delivery.friend();
+        String occurrence = delivery.occurrence();
         if ("ACCEPTED".equals(journal.state(occurrence))) {
             stats.alreadyAccepted++;
             return DeliveryResult.SENT;
@@ -338,7 +350,7 @@ public class BirthdayReminder {
         String message;
         InlineKeyboardMarkup actions;
         try {
-            String key = switch (interval) {
+            String key = switch (delivery.interval()) {
                 case MONTH -> "notify_month";
                 case WEEK -> Messages.NOTIFY_WEEK;
                 case THREE -> "notify_three";
@@ -346,16 +358,11 @@ public class BirthdayReminder {
                 case TODAY -> Messages.NOTIFY_TODAY;
             };
             message = buildReminderMessage(friend, today, lang, friend.hasYear() ? key : key + "_no_year");
-            actions = SnoozeHandler.actions(friend, lang, today, !snooze && interval == ReminderInterval.TODAY);
+            actions = SnoozeHandler.actions(friend, lang, today, !delivery.snooze() && delivery.interval() == ReminderInterval.TODAY);
         } catch (RuntimeException renderingFailure) {
             stats.notificationFailures++;
             return DeliveryResult.FAILED;
         }
-        return deliver(userId, occurrence, message, actions, stats);
-    }
-
-    private DeliveryResult deliver(long userId, String occurrence, String message,
-                                   InlineKeyboardMarkup actions, ReminderRunStats stats) {
         if (!journal.claim(occurrence)) {
             stats.notificationFailures++;
             return DeliveryResult.FAILED;
