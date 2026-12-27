@@ -32,27 +32,22 @@ public class FriendWorkflowSessionService {
         });
     }
 
-    private void save(long userId) {
-        FriendWorkflowSession session = cache.getIfPresent(userId);
-        if (session != null) {
-            session.touch();
+    private void save(FriendWorkflowSession session) {
+        session.touch();
+        try {
             repository.save(session);
+            cache.put(session.getUserId(), session);
+        } catch (RuntimeException failure) {
+            // The database may or may not have accepted this change. Reload on the next interaction.
+            cache.invalidate(session.getUserId());
+            throw failure;
         }
     }
 
     public void clear(long userId) {
-        FriendWorkflowSession session = session(userId);
-        session.setPendingName(null);
-        session.setDraft(null);
-        session.setDraftToken(null);
-        session.setCardOrigin(null);
-        session.setPendingId(null);
-        session.setTypedDate(false);
-        session.setPendingYear(null);
-        session.setPendingMonth(null);
-        session.setPendingDay(null);
-        session.setYearPageOffset(0);
-        save(userId);
+        var empty = new FriendWorkflowSession();
+        empty.setUserId(userId);
+        save(empty);
     }
 
     public void remove(long userId) {
@@ -65,7 +60,7 @@ public class FriendWorkflowSessionService {
         var session = session(user);
         session.setDraftToken(token);
         session.setDraft(draft);
-        save(user);
+        save(session);
         return token;
     }
 
@@ -78,14 +73,15 @@ public class FriendWorkflowSessionService {
         var session = session(user);
         session.setPendingId(id);
         session.setCardOrigin(origin);
-        save(user);
+        save(session);
     }
 
     public String origin(long user) { return session(user).getCardOrigin(); }
 
     public void setPendingName(long userId, String name) {
-        session(userId).setPendingName(name);
-        save(userId);
+        var session = session(userId);
+        session.setPendingName(name);
+        save(session);
     }
 
     public String getPendingName(long userId) {
@@ -93,8 +89,9 @@ public class FriendWorkflowSessionService {
     }
 
     public void setPendingId(long userId, String id) {
-        session(userId).setPendingId(id);
-        save(userId);
+        var session = session(userId);
+        session.setPendingId(id);
+        save(session);
     }
 
     public String getPendingId(long userId) {
@@ -107,14 +104,15 @@ public class FriendWorkflowSessionService {
         session.setPendingMonth(month);
         session.setPendingDay(day);
         session.setTypedDate(typed);
-        save(user);
+        save(session);
     }
 
     public boolean typedDate(long user) { return session(user).isTypedDate(); }
 
     public void setPendingYear(long userId, Integer year) {
-        session(userId).setPendingYear(year);
-        save(userId);
+        var session = session(userId);
+        session.setPendingYear(year);
+        save(session);
     }
 
     public Integer getPendingYear(long userId) {
@@ -122,8 +120,9 @@ public class FriendWorkflowSessionService {
     }
 
     public void setPendingMonth(long userId, Integer month) {
-        session(userId).setPendingMonth(month);
-        save(userId);
+        var session = session(userId);
+        session.setPendingMonth(month);
+        save(session);
     }
 
     public Integer getPendingMonth(long userId) {
@@ -135,8 +134,9 @@ public class FriendWorkflowSessionService {
     }
 
     public void setYearPageOffset(long userId, int offset) {
-        session(userId).setYearPageOffset(offset);
-        save(userId);
+        var session = session(userId);
+        session.setYearPageOffset(offset);
+        save(session);
     }
 
     public int getYearPageOffset(long userId) {

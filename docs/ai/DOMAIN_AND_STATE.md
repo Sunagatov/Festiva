@@ -79,10 +79,13 @@ whole stale preference snapshot over the other's setting or completion marker.
 - `WAITING_FOR_ADD_FRIEND_NAME`
 - `WAITING_FOR_ADD_FRIEND_DATE`
 - `WAITING_FOR_ADD_FRIEND_RELATIONSHIP`
+- `WAITING_FOR_ADD_CUSTOM_RELATIONSHIP`
+- `WAITING_FOR_EDIT_CUSTOM_RELATIONSHIP`
 - `WAITING_FOR_REMOVE_CONFIRM`
 - `WAITING_FOR_EDIT_NAME`
 - `WAITING_FOR_EDIT_DATE`
 - `WAITING_FOR_SEARCH`
+- `WAITING_FOR_CITY`
 - `WAITING_FOR_BULK_ADD`
 - `WAITING_FOR_EDIT_RELATIONSHIP`
 - `WAITING_FOR_ICS_FILE`
@@ -90,10 +93,12 @@ whole stale preference snapshot over the other's setting or completion marker.
 
 ## UserStateService rules
 
-`UserStateService` mixes:
-- short-lived session state
-- persistent preferences
-- pending ICS import data
+`UserStateService` manages
+- short-lived conversation state
+- cleanup of friend workflows and pending ICS imports
+
+UserPreferenceService owns persistent preferences. A failed session write evicts
+the local copy. The next interaction reads the stored state before continuing.
 
 Be careful with:
 

@@ -4,14 +4,16 @@ import com.festiva.friend.workflow.FriendWorkflowSessionRepository;
 import com.festiva.friend.workflow.FriendWorkflowSessionService;
 import com.festiva.importing.PendingIcsImportRepository;
 import com.festiva.importing.PendingIcsImportService;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.Optional;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -56,7 +58,6 @@ class UserStateServiceTest {
     @DisplayName("clearState() resets to IDLE and clears friend workflow state")
     void clearState_resetsToIdle() {
         service.setState(1L, BotState.WAITING_FOR_ADD_FRIEND_DATE);
-        when(friendWorkflowSessionRepository.findById(1L)).thenReturn(Optional.of(new com.festiva.friend.workflow.FriendWorkflowSession()));
         service.getState(1L);
         service.clearState(1L);
         assertThat(service.getState(1L)).isEqualTo(BotState.IDLE);
@@ -97,5 +98,14 @@ class UserStateServiceTest {
         when(userSessionRepository.findById(12L)).thenReturn(Optional.of(restored));
         assertThat(service.getState(12L)).isEqualTo(BotState.IDLE);
         assertThat(service.consumeRemoval(12L, "friend", token)).isFalse();
+    }
+
+    @Test
+    void failedSaveDoesNotLeaveAnActivePromptInMemory() {
+        when(userSessionRepository.save(any())).thenThrow(new IllegalStateException());
+        assertThatThrownBy(() -> service.beginEvent(1L, "custom"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(service.getState(1L)).isEqualTo(BotState.IDLE);
+        assertThat(service.pendingEvent(1L)).isNull();
     }
 }

@@ -66,7 +66,7 @@ public class CommandRouter {
 
     private SendMessage routeText(Update update, long userId, BotState state) {
         String text = update.getMessage().getText().trim();
-        String command = text.split("[\\s@]")[0];
+        String command = Navigation.commandToken(text);
 
         if ("/cancel".equals(command)) {
             return handlers.getOrDefault(command, defaultHandler).handle(update);

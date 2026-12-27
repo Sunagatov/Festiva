@@ -45,11 +45,13 @@ public class UserStateService {
         });
     }
     
-    private void saveSession(long userId) {
-        UserSession session = cache.getIfPresent(userId);
-        if (session != null) {
-            session.touch();
+    private void saveSession(UserSession session) {
+        session.touch();
+        try {
             sessionRepository.save(session);
+        } catch (RuntimeException failure) {
+            cache.invalidate(session.getUserId());
+            throw failure;
         }
     }
 
@@ -58,7 +60,7 @@ public class UserStateService {
         UserSession current = session(userId);
         current.setPendingRemoval(null);
         current.setState(state);
-        saveSession(userId);
+        saveSession(current);
     }
 
     public String beginRemoval(long userId, String target) {
@@ -94,7 +96,7 @@ public class UserStateService {
         s.setPendingRemoval(null);
         friendWorkflowSessionService.clear(userId);
         pendingIcsImportService.delete(userId);
-        saveSession(userId);
+        saveSession(s);
     }
 
     public void removeSession(long userId) {
@@ -104,8 +106,9 @@ public class UserStateService {
     }
 
     public void setLastSearchQuery(long userId, String query) {
-        session(userId).setLastSearchQuery(query);
-        saveSession(userId);
+        var current = session(userId);
+        current.setLastSearchQuery(query);
+        saveSession(current);
     }
 
     public String getLastSearchQuery(long userId) {

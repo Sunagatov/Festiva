@@ -37,7 +37,7 @@ public class BotCommandsService {
 
     private void registerGlobalCommands(Lang commandsLang, String languageCode) {
         try {
-            SetMyCommands.SetMyCommandsBuilder builder = SetMyCommands.builder()
+            var builder = SetMyCommands.builder()
                     .commands(commandsProvider.getCommandsForLanguage(commandsLang));
             if (languageCode != null) {
                 builder.languageCode(languageCode);

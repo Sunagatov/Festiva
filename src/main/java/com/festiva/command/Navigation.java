@@ -16,11 +16,15 @@ import static com.festiva.command.handler.MoreCommandHandler.*;
 public final class Navigation {
     private Navigation() {}
 
+    static String commandToken(String text) {
+        return text.startsWith("/") ? text.split("[\\s@]", 2)[0] : "";
+    }
+
     public static String entry(String text) {
         if (text == null) return null;
         String input = text.strip();
         String command = MessageBuilder.LABEL_TO_COMMAND.get(input);
-        if (command == null && input.startsWith("/")) command = input.split("[\\s@]", 2)[0];
+        if (command == null && input.startsWith("/")) command = commandToken(input);
         if (command == null) return null;
         return switch (command) {
             case "/more" -> CALLBACK_BACK;

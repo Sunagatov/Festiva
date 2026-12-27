@@ -28,19 +28,20 @@ Use this map to choose the **smallest useful read-set**.
 - `src/main/java/com/festiva/state/BotState.java`
 - `src/main/java/com/festiva/state/UserStateService.java`
 - `src/main/java/com/festiva/state/UserSession*`
-- `src/main/java/com/festiva/state/PendingImport*`
+- `src/main/java/com/festiva/importing/PendingIcsImport*`
 
 ## Feature hotspots
 
 ### Add / edit / remove / search / list
-- `src/main/java/com/festiva/command/handler/*Add*`
-- `src/main/java/com/festiva/command/handler/*Edit*`
-- `src/main/java/com/festiva/command/handler/*Remove*`
+- `src/main/java/com/festiva/friend/handler/*Add*`
+- `src/main/java/com/festiva/command/handler/BulkAddCommandHandler.java`
+- `src/main/java/com/festiva/friend/handler/*Edit*`
+- `src/main/java/com/festiva/friend/handler/*Remove*`
 - `src/main/java/com/festiva/command/handler/*Search*`
-- `src/main/java/com/festiva/command/handler/*List*`
-- `src/main/java/com/festiva/bot/EditCallbackHandler.java`
-- `src/main/java/com/festiva/bot/DatePickerCallbackHandler.java`
-- `src/main/java/com/festiva/command/DatePickerKeyboard.java`
+- `src/main/java/com/festiva/friend/handler/*List*`
+- `src/main/java/com/festiva/friend/handler/EditCallbackHandler.java`
+- `src/main/java/com/festiva/friend/handler/DatePickerCallbackHandler.java`
+- `src/main/java/com/festiva/friend/handler/DatePickerKeyboard.java`
 
 ### Settings / language
 - `src/main/java/com/festiva/command/handler/SettingsCommandHandler.java`

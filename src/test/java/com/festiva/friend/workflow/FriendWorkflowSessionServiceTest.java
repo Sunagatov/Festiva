@@ -6,7 +6,12 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class FriendWorkflowSessionServiceTest {
@@ -23,5 +28,26 @@ class FriendWorkflowSessionServiceTest {
         FriendWorkflowSessionService service = new FriendWorkflowSessionService(repository);
 
         assertThat(service.getPendingName(7L)).isNull();
+    }
+
+    @Test
+    void aFailedDraftWriteReloadsThePersistedSessionInsteadOfServingLocalEdits() {
+        var repository = mock(FriendWorkflowSessionRepository.class);
+        when(repository.save(any())).thenThrow(new IllegalStateException());
+        var service = new FriendWorkflowSessionService(repository);
+        assertThatThrownBy(() -> service.setPendingName(1L, "Fixture"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(service.getPendingName(1L)).isNull();
+    }
+
+    @Test
+    void clearingAWorkflowNeedsNoPriorReadAndLeavesAnEmptySession() {
+        var repository = mock(FriendWorkflowSessionRepository.class);
+        var service = new FriendWorkflowSessionService(repository);
+        service.clear(1L);
+        assertThat(service.getPendingId(1L)).isNull();
+        verify(repository, never()).findById(1L);
+        verify(repository).save(argThat(
+                session -> session.getUserId() == 1L && session.getLastActivity() != null));
     }
 }

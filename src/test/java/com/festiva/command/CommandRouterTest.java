@@ -183,4 +183,11 @@ class CommandRouterTest extends com.festiva.i18n.MessagesTestSupport {
             verify(importer).handleState(file);
         }
     }
+
+    @Test
+    void separatorOnlyTextIsInputEvenWhileWaitingForAName() {
+        assertThat(router.route(update("@")).getText()).isEqualTo("default");
+        stateService.setState(1L, BotState.WAITING_FOR_ADD_FRIEND_NAME);
+        assertThat(router.route(update("@@")).getText()).isEqualTo("stateful");
+    }
 }
