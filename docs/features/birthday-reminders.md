@@ -47,7 +47,7 @@ the delivery. Restore the journal along with friends and user preferences.
 
 ## Delivery, retry and completion
 
-Before sending, the scan durably records private decisions for every friend of an eligible user,
+Before sending, the scan durably records due reminders and meaningful suppressions,
 including local date, timezone and fixed eligibility/suppression reason. Expected occurrences use
 `user + friend + birthday occurrence date + lead days` as their stable identity. An atomic
 EXPECTED → SENDING claim permits one external attempt. ACCEPTED is recorded only after the
@@ -56,11 +56,25 @@ The existing day marker remains an additional suppression mechanism.
 
 Transport errors, false returns and unexpected exceptions become UNKNOWN. An interruption or
 outcome-write failure leaves SENDING. Neither is automatically reclaimed or resent. Explicit
-provider rejection becomes FAILED; blocked recipients become BLOCKED and stop later sends to
-that user in the scan. All these outcomes prevent full scan success and remain unresolved in
-monitoring until privately reconciled with evidence. Remaining expected reminders are visible
-as unattempted work. Later users continue. This deliberately replaces the former blind retry.
-The hourly source may retry its read-only evaluation once; that never retries a reminder.
+provider rejection becomes FAILED. These technical failures prevent scan success.
+The hourly source may repeat a read-only check. It never retries a reminder.
+
+### Blocked private chats
+
+Only Telegram's explicit recipient-blocked 403 records a BLOCKED attempt. A
+private `my_chat_member` change can also pause or resume that user's reminders.
+The bot stores the latest access status in `user_preferences.telegramAccess`
+with Unix seconds. An earlier update cannot override a later one. A fresh private
+message or button interaction resumes future reminders. Group activity cannot.
+On polling startup the latest confirmed delivery outcome restores missing block
+state for existing accounts. A later acceptance or explicit resume takes precedence.
+
+While blocked, the scheduler skips birthdays, holidays and snoozes for that user.
+If a block is discovered during delivery, remaining unclaimed reminders for the
+same user and scan become SUPPRESSED_BLOCKED with no attempted send. Other users
+continue. Neither kind of receipt counts as Telegram acceptance. No old reminder
+is replayed on unblock. A successful scan accounts for all plans, including
+confirmed blocks and skips tied to a block in that same scan.
 
 `lastNotifiedDate` is written only when at least one reminder was due and all
 due reminders were sent. No-due scans and partial/final failures do not mark
@@ -116,9 +130,12 @@ quarter-hour scheduled coverage. Ticks are normalized to the scheduled boundary 
 jitter does not create gaps. RUNNING records survive interruption. `reminder_decisions`
 preserves private per-scan decisions. `reminder_occurrences` preserves expected identities,
 claims and outcomes, including whether a provider attempt began. No TTL discards this evidence.
-Failed scans remain unresolved until privately reconciled, including failures before the expected
-set was fully recorded; a later quiet scan cannot prove missed work was resolved.
-Scan success can be quiet; success never includes a final failure or invalid timezone.
+The endpoint counts actual blocks and unattempted skips separately. A historical
+FAILED scan is excluded from unresolved failures only when the original plan,
+decisions and terminal receipts agree and confirmed blocks explain every failure.
+The stored failure stays intact. A coverage gap, incomplete plan, invalid timezone
+or technical failure still requires investigation. A later quiet scan cannot
+resolve missed work.
 
 The private opt-in Actuator `botevidence` endpoint performs an actual birthday-data/domain read
 and exports only aggregate counts, fixed statuses and independent evidence clocks. Vault owns

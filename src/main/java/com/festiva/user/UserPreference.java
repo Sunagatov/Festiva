@@ -26,6 +26,13 @@ public class UserPreference {
     private java.time.LocalDate lastNotifiedDate;
     private Integer reminderMask;
     private HolidaySettings holidays;
+    private TelegramAccess telegramAccess;
+
+    public record TelegramAccess(long at, boolean blocked) {}
+
+    public boolean telegramBlocked() {
+        return telegramAccess != null && telegramAccess.blocked();
+    }
 
     public int effectiveNotifyHour() {
         return notifyHour >= 0 && notifyHour < 24 ? notifyHour : DEFAULT_NOTIFY_HOUR;

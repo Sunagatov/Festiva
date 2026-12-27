@@ -128,6 +128,8 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
     @Test
     void blockedRecipientIsSkippedWithoutRetryingOrMarkingAsNotified() {
         long blockedUser = 1L;
+        when(journal.start(eq("manual"), org.mockito.ArgumentMatchers.any())).thenReturn("scan");
+        when(journal.suppressAfterBlock("scan", blockedUser)).thenReturn(1);
         long otherUser = 2L;
         LocalDate today = LocalDate.of(2026, 11, 28);
         ZonedDateTime utcNow = today.atTime(9, 0).atZone(ZoneId.of("UTC"));
@@ -148,7 +150,7 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
         verify(userPreferenceService, never()).markLastNotifiedDate(blockedUser, today);
         verify(userPreferenceService).markLastNotifiedDate(otherUser, today);
         verify(reminderMetrics).recordUnavailableRecipient();
-        verify(reminderMetrics).complete(null, false, 1, 1);
+        verify(reminderMetrics).complete(null, true, 1, 0);
     }
 
     @Test

@@ -15,7 +15,8 @@ import static com.mongodb.client.model.Filters.eq;
 import static com.mongodb.client.model.Projections.include;
 
 /** The private bot endpoint and the isolated restore reader use the same integrity checks. */
-public record ReminderEvidence(long missing, long unresolved, long accepted, long occurrences, long blocked) {
+public record ReminderEvidence(long missing, long unresolved, long accepted, long occurrences, long blocked,
+                               long skipped, long unresolvedScans, long blockedScans) {
     private static final Set<String> OUTCOMES = Set.of("ACCEPTED", "BLOCKED", "FAILED", "UNKNOWN");
 
     public static ReminderEvidence inspect(MongoDatabase db) {
@@ -26,11 +27,15 @@ public record ReminderEvidence(long missing, long unresolved, long accepted, lon
         long missing = 0;
         long accepted = 0;
         long blocked = 0;
+        long skipped = 0;
+        long unresolvedScans = 0;
+        long blockedScans = 0;
         for (var receipt : db.getCollection("reminder_occurrences").find()) {
             receipts.put(receipt.getString("_id"), receipt);
             if (!validReceipt(receipt, now)) missing++;
             if ("ACCEPTED".equals(receipt.get("state"))) accepted++;
             if ("BLOCKED".equals(receipt.get("state"))) blocked++;
+            if ("SUPPRESSED_BLOCKED".equals(receipt.get("state"))) skipped++;
         }
 
         for (var decision : db.getCollection("reminder_decisions").find(eq("reason", "EXPECTED"))) {
@@ -53,26 +58,73 @@ public record ReminderEvidence(long missing, long unresolved, long accepted, lon
         }
 
         for (var scan : db.getCollection("reminder_scans").find()
-                .projection(include("state", "expected", "accepted", "startedAt", "completedAt", "failures", "planned"))) {
-            Set<String> planned = byScan.remove(scan.getString("_id"));
+                .projection(include("state", "expected", "accepted", "startedAt", "completedAt", "failures", "planned",
+                        "coverageGap", "reconciled", "unavailable"))) {
+            var planned = byScan.remove(scan.getString("_id"));
             if (!validTime(scan, "startedAt", now)) missing++;
             if ("RUNNING".equals(scan.get("state"))) continue;
-            int total = planned == null ? 0 : planned.size();
-            boolean matchesPlan = !scan.containsKey("planned") || (scan.get("planned") instanceof java.util.List<?> ids
-                    && ids.size() == total && (total == 0 || new HashSet<>(ids).equals(planned)));
-            if (planned != null && "SUCCESS".equals(scan.get("state"))) {
-                for (String id : planned) {
-                    var receipt = receipts.get(id);
-                    if (receipt != null && !"ACCEPTED".equals(receipt.get("state"))) missing++;
-                }
+            if (planned == null) planned = Set.of();
+            if (!receipts.keySet().containsAll(planned)) continue; // Missing receipt counted with the decision.
+            var delivery = tally(scan.getString("_id"), planned, receipts);
+            boolean consistent = validSummary(scan, planned, delivery, now);
+            if (!consistent) missing++;
+            if ("FAILED".equals(scan.get("state")) && !Boolean.TRUE.equals(scan.get("reconciled"))) {
+                if (consistent && delivery.explainsLegacyFailure(scan, planned.size())) blockedScans++;
+                else unresolvedScans++;
             }
-            if (!matchesPlan || !validTime(scan, "completedAt", now) || time(scan, "completedAt") < time(scan, "startedAt")
-                    || !Integer.valueOf(total).equals(scan.get("expected"))
-                    || !(scan.get("accepted") instanceof Integer count) || count < 0 || count > total
-                    || !("FAILED".equals(scan.get("state")) || ("SUCCESS".equals(scan.get("state"))
-                        && count == total && Integer.valueOf(0).equals(scan.get("failures"))))) missing++;
         }
-        return new ReminderEvidence(missing + byScan.size(), receipts.size() - accepted, accepted, receipts.size(), blocked);
+        return new ReminderEvidence(missing + byScan.size(), receipts.size() - accepted - blocked - skipped,
+                accepted, receipts.size(), blocked, skipped, unresolvedScans, blockedScans);
+    }
+
+    private record Tally(int accepted, int blocked, int skipped, boolean consistent) {
+        boolean explainsLegacyFailure(Document scan, int total) {
+            // Before access tracking, each confirmed 403 counted as a failed delivery.
+            // Never forgive a second failure, a missing receipt or a gap on its account.
+            return consistent && !scan.containsKey("unavailable") && Boolean.FALSE.equals(scan.get("coverageGap"))
+                    && blocked > 0 && skipped == 0 && accepted + blocked == total
+                    && Integer.valueOf(blocked).equals(scan.get("failures"));
+        }
+    }
+
+    private static Tally tally(String scan, Set<String> ids, Map<String, Document> receipts) {
+        int accepted = 0;
+        int skipped = 0;
+        int blocked = 0;
+        var blockedUsers = new HashSet<String>();
+        var skippedUsers = new HashSet<String>();
+        for (String id : ids) {
+            var receipt = receipts.get(id);
+            String state = receipt.getString("state");
+            if ("ACCEPTED".equals(state)) accepted++;
+            if (!"BLOCKED".equals(state) && !"SUPPRESSED_BLOCKED".equals(state)) continue;
+            int separator = id.indexOf(':');
+            if (!scan.equals(receipt.get("scan")) || separator < 1) return new Tally(0, 0, 0, false);
+            String owner = id.substring(0, separator);
+            if ("BLOCKED".equals(state)) {
+                blocked++;
+                blockedUsers.add(owner);
+            } else {
+                skipped++;
+                skippedUsers.add(owner);
+            }
+        }
+        return new Tally(accepted, blocked, skipped, blockedUsers.containsAll(skippedUsers));
+    }
+
+    private static boolean validSummary(Document scan, Set<String> planned, Tally delivery, long now) {
+        int total = planned.size();
+        if (scan.containsKey("planned") && (!(scan.get("planned") instanceof java.util.List<?> ids)
+                || ids.size() != total || !new HashSet<>(ids).equals(planned))) return false;
+        if (!delivery.consistent || !validTime(scan, "completedAt", now)
+                || time(scan, "completedAt") < time(scan, "startedAt")
+                || !Integer.valueOf(total).equals(scan.get("expected"))
+                || !(scan.get("accepted") instanceof Integer count) || count < 0 || count > total) return false;
+        if ("FAILED".equals(scan.get("state"))) return count == delivery.accepted;
+        int unavailable = delivery.blocked + delivery.skipped;
+        return "SUCCESS".equals(scan.get("state")) && count == delivery.accepted && count + unavailable == total
+                && Integer.valueOf(unavailable).equals(scan.getOrDefault("unavailable", 0))
+                && Integer.valueOf(0).equals(scan.get("failures"));
     }
 
     private static boolean validLocalTime(Document row) {
@@ -88,6 +140,9 @@ public record ReminderEvidence(long missing, long unresolved, long accepted, lon
 
     private static boolean validReceipt(Document row, long now) {
         if (!validTime(row, "expectedAt", now) || !(row.get("state") instanceof String state)) return false;
+        if ("SUPPRESSED_BLOCKED".equals(state)) return Boolean.FALSE.equals(row.get("attempted"))
+                && !row.containsKey("attemptedAt") && validTime(row, "outcomeAt", now)
+                && time(row, "outcomeAt") >= time(row, "expectedAt");
         if ("EXPECTED".equals(state)) return Boolean.FALSE.equals(row.get("attempted"))
                 && !row.containsKey("attemptedAt") && !row.containsKey("outcomeAt");
         if (!Boolean.TRUE.equals(row.get("attempted")) || !validTime(row, "attemptedAt", now)

@@ -95,6 +95,7 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
             return;
         }
         try {
+            userPreferenceService.restoreTelegramBlocks();
             botsApplication = new TelegramBotsLongPollingApplication(ObjectMapper::new,
                     new TelegramOkHttpClientFactory.DefaultOkHttpClientCreator(),
                     Executors::newSingleThreadScheduledExecutor,
@@ -130,6 +131,16 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
     }
 
     private void handleAdmitted(Update update) {
+        if (update.getMyChatMember() != null) {
+            var change = update.getMyChatMember();
+            if (change.getChat() == null || !"private".equals(change.getChat().getType())
+                    || change.getFrom() == null || !change.getFrom().getId().equals(change.getChat().getId())
+                    || change.getDate() == null || change.getNewChatMember() == null) return;
+            String status = change.getNewChatMember().getStatus();
+            if ("kicked".equals(status) || "member".equals(status))
+                recordAccess(change.getChat().getId(), change.getDate(), "kicked".equals(status));
+            return;
+        }
         if (update.hasCallbackQuery()) {
             var callback = update.getCallbackQuery();
             long user = extractUserId(update);
@@ -152,6 +163,14 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
                 .observe(() -> processUpdate(update));
     }
 
+    private void recordAccess(long user, long at, boolean blocked) {
+        try {
+            userPreferenceService.telegramAccess(user, at, blocked);
+        } catch (RuntimeException unavailable) {
+            log.error("telegram_access_update_failed");
+        }
+    }
+
     private void processUpdate(Update update) {
         long startTime = System.currentTimeMillis();
         String updateType = update.hasCallbackQuery() ? "callback" : update.hasMessage() ? "message" : "other";
@@ -168,7 +187,9 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
                 return;
             }
             if (chatId > 0 && userId > 0) {
-                commandsService.ensureCommandsForUser(chatId, userPreferenceService.getLanguage(userId));
+                long at = update.hasCallbackQuery() ? java.time.Instant.now().getEpochSecond()
+                        : update.getMessage().getDate() == null ? 0 : update.getMessage().getDate();
+                commandsService.ensureCommandsForUser(chatId, userPreferenceService.privateInteraction(userId, at));
             }
             if (update.hasCallbackQuery()) {
                 var callback = update.getCallbackQuery();
@@ -296,6 +317,8 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
     }
 
     private long extractUserId(Update update) {
+        if (update.getMyChatMember() != null && update.getMyChatMember().getFrom() != null)
+            return update.getMyChatMember().getFrom().getId();
         if (update.hasCallbackQuery() && update.getCallbackQuery().getFrom() != null) {
             return update.getCallbackQuery().getFrom().getId();
         }

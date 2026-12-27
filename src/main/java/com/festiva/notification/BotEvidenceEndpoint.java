@@ -46,16 +46,17 @@ public class BotEvidenceEndpoint {
             result.put("scanStartedAt", latest == null ? 0 : latest.get("startedAt"));
             result.put("scanCompletedAt", latest == null ? 0 : latest.getOrDefault("completedAt", 0));
             result.put("scanSuccess", latest != null && "SUCCESS".equals(latest.getString("state")));
-            result.put("unresolvedFailedScans", mongo.getCollection("reminder_scans").countDocuments(
-                    and(eq("state", "FAILED"), ne("reconciled", true))));
             result.put("scanCoverageGaps", mongo.getCollection("reminder_scans").countDocuments(
                     and(eq("coverageGap", true), ne("reconciled", true))));
             result.put("unfinishedScans", mongo.getCollection("reminder_scans").countDocuments(eq("state", "RUNNING")));
             var evidence = ReminderEvidence.inspect(mongo.getDb());
+            result.put("unresolvedFailedScans", evidence.unresolvedScans());
+            result.put("historicalBlockedScans", evidence.blockedScans());
+            result.put("skippedBlockedReminders", evidence.skipped());
             result.put("missingReminders", evidence.missing());
             result.put("unresolvedReminders", evidence.unresolved());
             result.put("blockedReminders", evidence.blocked());
-            result.put("otherUnresolvedReminders", evidence.unresolved() - evidence.blocked());
+            result.put("otherUnresolvedReminders", evidence.unresolved());
         } catch (RuntimeException unavailable) {
             // Exception/provider text may contain database addresses or private record contents.
             result.put("databaseOk", false);

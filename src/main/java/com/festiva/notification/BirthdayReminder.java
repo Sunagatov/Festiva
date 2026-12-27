@@ -138,7 +138,7 @@ public class BirthdayReminder {
         } finally {
             int accepted = stats.notificationsSent + stats.alreadyAccepted;
             int failures = stats.notificationFailures + stats.invalidTimezones + stats.processingFailures;
-            boolean success = completed && failures == 0 && accepted == stats.expected;
+            boolean success = completed && failures == 0 && accepted + stats.coverage.unavailable == stats.expected;
             try {
                 journal.complete(scan, success, stats.expected, accepted, failures, stats.coverage);
             } catch (RuntimeException unavailable) {
@@ -169,6 +169,10 @@ public class BirthdayReminder {
 
     private void processUser(long userId, UserPreference pref, List<Friend> friends, ZonedDateTime utcNow,
                              boolean scheduledRun, ReminderRunStats stats, String scan) {
+        if (pref != null && pref.telegramBlocked()) {
+            stats.coverage.suppressed++;
+            return;
+        }
         ZoneId zone = resolveZone(pref, stats);
         if (zone == null) {
             return;
@@ -195,7 +199,7 @@ public class BirthdayReminder {
         for (Delivery delivery : birthdays.deliveries()) {
             DeliveryResult result = checkAndNotify(userId, delivery, today, lang, stats);
             if (result == DeliveryResult.RECIPIENT_UNAVAILABLE) {
-                reminderMetrics.recordUnavailableRecipient();
+                stopForBlockedRecipient(userId, scan, stats);
                 return;
             }
             if (!delivery.snooze()) {
@@ -208,7 +212,7 @@ public class BirthdayReminder {
             stats.notifiedUsers++;
         }
         // A birthday completion marker must never suppress a holiday (or vice versa).
-        if (!events.isEmpty()) deliverEvents(userId, new HolidayViews(lang, today, pref.getHolidays()), events, friends, stats);
+        if (!events.isEmpty()) deliverEvents(userId, new HolidayViews(lang, today, pref.getHolidays()), events, friends, stats, scan);
     }
 
     private record Delivery(Friend friend, ReminderInterval interval, String occurrence, boolean snooze) {}
@@ -267,7 +271,7 @@ public class BirthdayReminder {
     }
 
     private void deliverEvents(long user, HolidayViews view, List<EventDelivery> events,
-                               List<Friend> friends, ReminderRunStats stats) {
+                               List<Friend> friends, ReminderRunStats stats, String scan) {
         // Only combine events with the same target date. Keep a separate claim and outcome per occurrence.
         var dates = new java.util.LinkedHashMap<LocalDate, List<EventDelivery>>();
         for (var event : events) {
@@ -287,11 +291,17 @@ public class BirthdayReminder {
                         claimed.getFirst().lead(), friends);
                 var ids = claimed.stream().map(EventDelivery::occurrence).toList();
                 if (sendClaimed(user, ids, message.text, message.markup, stats) == DeliveryResult.RECIPIENT_UNAVAILABLE) {
-                    reminderMetrics.recordUnavailableRecipient();
+                    stopForBlockedRecipient(user, scan, stats);
                     return;
                 }
             }
         }
+    }
+
+    private void stopForBlockedRecipient(long user, String scan, ReminderRunStats stats) {
+        reminderMetrics.recordUnavailableRecipient();
+        userPreferenceService.telegramAccess(user, Instant.now().getEpochSecond(), true);
+        stats.coverage.unavailable += journal.suppressAfterBlock(scan, user);
     }
 
     private record EventDelivery(HolidaySettings.Event event, int lead, String occurrence) {}
@@ -388,9 +398,13 @@ public class BirthdayReminder {
             stats.notificationsSent += occurrences.size();
             return DeliveryResult.SENT;
         }
+        if ("BLOCKED".equals(outcome)) {
+            stats.coverage.unavailable += occurrences.size();
+            return DeliveryResult.RECIPIENT_UNAVAILABLE;
+        }
         stats.notificationFailures += occurrences.size();
         log.error("birthday_reminder_delivery_unresolved outcome={}", outcome);
-        return "BLOCKED".equals(outcome) ? DeliveryResult.RECIPIENT_UNAVAILABLE : DeliveryResult.FAILED;
+        return DeliveryResult.FAILED;
     }
 
     private String buildReminderMessage(Friend friend, LocalDate today, Lang lang, String key) {

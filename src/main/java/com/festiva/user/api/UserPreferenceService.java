@@ -35,6 +35,14 @@ public class UserPreferenceService {
                 .orElse(UserPreference.DEFAULT_LANG);
     }
 
+    /** Reuse the menu language lookup. Only a previously blocked chat needs a write. */
+    public Lang privateInteraction(long userId, long at) {
+        var pref = userPreferenceRepository.findById(userId).orElse(null);
+        if (pref == null) return UserPreference.DEFAULT_LANG;
+        if (pref.telegramBlocked()) telegramAccess(userId, at, false);
+        return pref.getLang() == null ? UserPreference.DEFAULT_LANG : pref.getLang();
+    }
+
     public void setLanguage(long userId, Lang lang) {
         updatePreference(userId, LANGUAGE_FIELD, lang);
     }
@@ -113,6 +121,60 @@ public class UserPreferenceService {
         }
         query.addCriteria(Criteria.where("holidays.revision").is(settings.revision()));
         return mongo.updateFirst(query, Update.update("holidays", next), UserPreference.class).getModifiedCount() == 1;
+    }
+
+    /** Recover legacy rejections and interrupted preference writes, without editing receipts. */
+    public void restoreTelegramBlocks() {
+        record Outcome(long millis, boolean blocked) {}
+        var latest = new java.util.HashMap<Long, Outcome>();
+        var receipts = mongo.getCollection("reminder_occurrences")
+                .find(com.mongodb.client.model.Filters.in("state", "BLOCKED", "ACCEPTED"))
+                .projection(com.mongodb.client.model.Projections.include("state", "outcomeAt", "attempted"));
+        long now = System.currentTimeMillis();
+        for (var row : receipts) {
+            if (!Boolean.TRUE.equals(row.get("attempted")) || !(row.get("outcomeAt") instanceof Long at)
+                    || at <= 0 || at > now || !(row.get("_id") instanceof String key)) continue;
+            int end = key.indexOf(':');
+            if (end < 1) continue;
+            long user;
+            try { user = Long.parseLong(key, 0, end, 10); }
+            catch (NumberFormatException malformed) { continue; }
+            var next = new Outcome(at, "BLOCKED".equals(row.get("state")));
+            latest.merge(user, next, (a, b) -> a.millis() > b.millis() ? a : b);
+        }
+        latest.forEach((user, last) -> {
+            if (!last.blocked()) return;
+            long at = last.millis() / 1000;
+            var pref = userPreferenceRepository.findById(user).orElse(null);
+            if (pref == null || pref.getTelegramAccess() == null || pref.getTelegramAccess().at() < at)
+                telegramAccess(user, at, true);
+        });
+    }
+
+    /** Private Telegram membership changes and confirmed reminder rejections use the same clock. */
+    public void telegramAccess(long user, long at, boolean blocked) {
+        if (user <= 0 || at <= 0) return;
+        var owner = Criteria.where("telegramUserId").is(user);
+        var current = new Criteria().orOperator(Criteria.where("telegramAccess").is(null),
+                Criteria.where("telegramAccess.at").lte(at));
+        var query = Query.query(owner).addCriteria(current);
+        var access = new UserPreference.TelegramAccess(at, blocked);
+        if (!blocked) {
+            // A regular /start must not create preferences before holiday onboarding.
+            query.addCriteria(Criteria.where("telegramAccess.blocked").is(true));
+            mongo.updateFirst(query, Update.update("telegramAccess", access), UserPreference.class);
+            return;
+        }
+        // A historical receipt or a late membership change must not recreate a deleted account.
+        if (!userPreferenceRepository.existsById(user) && !mongo.exists(Query.query(
+                Criteria.where("telegramUserId").is(user)), com.festiva.friend.entity.Friend.class)) return;
+        try {
+            mongo.upsert(query, preferenceUpdate("telegramAccess", access), UserPreference.class);
+        } catch (org.springframework.dao.DuplicateKeyException conflict) {
+            // A newer private interaction already won the race with this older block.
+            if (!mongo.exists(Query.query(owner).addCriteria(Criteria.where("telegramAccess.at").gt(at)),
+                    UserPreference.class)) throw conflict;
+        }
     }
 
     public void markLastNotifiedDate(long userId, LocalDate date) {

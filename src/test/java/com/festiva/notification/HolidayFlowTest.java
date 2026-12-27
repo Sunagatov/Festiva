@@ -1,5 +1,7 @@
 package com.festiva.notification;
 
+import org.bson.Document;
+
 import com.festiva.bot.CallbackResult;
 import com.festiva.command.CommandHandler;
 import com.festiva.command.CommandRouter;
@@ -463,6 +465,22 @@ class HolidayFlowTest extends MessagesTestSupport {
             assertThat(row.getInteger("accepted")).isEqualTo(accepted ? 2 : 0);
             assertThat(row.getString("state")).isEqualTo(accepted ? "SUCCESS" : "FAILED");
         }
+    }
+
+    @Test void aBlockedHolidayGroupStaysSilentUntilUnblockedAndOnlyFutureRemindersResume() {
+        tap("on:newyear");
+        tap("new:custom");
+        message("01.01 Annual");
+        when(sender.send(anyLong(), anyString(), any()))
+                .thenThrow(new NotificationSender.RecipientUnavailableException()).thenReturn(true);
+        tick("2026-12-31T09:00Z");
+        assertThat(mongo.getCollection("reminder_occurrences").countDocuments(new Document("state","BLOCKED"))).isEqualTo(2);
+        tick("2027-12-31T09:00Z");
+        verify(sender).send(anyLong(), anyString(), any());
+        preferences.telegramAccess(1, java.time.Instant.now().getEpochSecond() + 1, false);
+        tick("2028-12-31T09:00Z");
+        verify(sender,times(2)).send(anyLong(), anyString(), any());
+        assertThat(mongo.getCollection("reminder_occurrences").countDocuments(new Document("state","ACCEPTED"))).isEqualTo(2);
     }
 
     @Test void separateTargetDatesUseSeparateMessagesAndNewLeadsWorkInLocalTime() {

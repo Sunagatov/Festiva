@@ -50,6 +50,7 @@ public class ReminderJournal {
         int outsideHour;
         int outsideDate;
         int suppressed;
+        int unavailable;
         final List<String> planned = new ArrayList<>();
     }
 
@@ -58,7 +59,7 @@ public class ReminderJournal {
                 combine(set("state", success ? "SUCCESS" : "FAILED"), set("completedAt", System.currentTimeMillis()),
                         set("expected", expected), set("accepted", accepted), set("failures", failures),
                         set("outsideHour", coverage.outsideHour), set("outsideDate", coverage.outsideDate),
-                        set("suppressed", coverage.suppressed), set("planned", coverage.planned))).getModifiedCount() != 1)
+                        set("suppressed", coverage.suppressed), set("unavailable", coverage.unavailable), set("planned", coverage.planned))).getModifiedCount() != 1)
             throw new IllegalStateException("REMINDER_SCAN_EVIDENCE_MISSING");
     }
     public static String occurrence(long user, String friend, LocalDate birthday, long leadDays) {
@@ -138,6 +139,15 @@ public class ReminderJournal {
         if (d == null) throw new IllegalStateException("REMINDER_EVIDENCE_MISSING");
         return d.getString("state");
     }
+    // The same scan planned these reminders before Telegram rejected its first request.
+    // Never touch a claim, an uncertain send, or another scan's pending work.
+    int suppressAfterBlock(String scan, long user) {
+        var result = collection("reminder_occurrences").updateMany(and(eq("scan", scan),
+                        regex("_id", "^" + user + ":"), eq("state", "EXPECTED"), eq("attempted", false)),
+                combine(set("state", "SUPPRESSED_BLOCKED"), set("outcomeAt", System.currentTimeMillis())));
+        return Math.toIntExact(result.getModifiedCount());
+    }
+
     public boolean claim(String id) {
         return collection("reminder_occurrences").findOneAndUpdate(and(eq("_id", id), eq("state", "EXPECTED")),
                 combine(set("state", "SENDING"), set("attempted", true), set("attemptedAt", System.currentTimeMillis())),

@@ -39,6 +39,32 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
     }
 
     @Test
+    void onlyPrivateMembershipChangesUpdateTheOwnersAvailability() {
+        var prefs = mock(UserPreferenceService.class);
+        var client = mock(TelegramClient.class);
+        var bot = new BirthdayBot(null, null, client, "unused", null, null, null, prefs,
+                new BotAbuseGuard(30, 300, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
+        var change = mock(org.telegram.telegrambots.meta.api.objects.chatmember.ChatMemberUpdated.class);
+        var member = mock(org.telegram.telegrambots.meta.api.objects.chatmember.ChatMember.class);
+        when(change.getChat()).thenReturn(new org.telegram.telegrambots.meta.api.objects.chat.Chat(42L, "private"));
+        when(change.getFrom()).thenReturn(new User(42L, "Fixture", false));
+        when(change.getDate()).thenReturn(100);
+        when(change.getNewChatMember()).thenReturn(member);
+        when(member.getStatus()).thenReturn("kicked", "member");
+        var update = new Update();
+        update.setMyChatMember(change);
+        bot.consume(update);
+        when(change.getDate()).thenReturn(200);
+        bot.consume(update);
+        verify(prefs).telegramAccess(42L, 100, true);
+        verify(prefs).telegramAccess(42L, 200, false);
+        reset(prefs);
+        when(change.getChat()).thenReturn(new org.telegram.telegrambots.meta.api.objects.chat.Chat(-42L, "group"));
+        bot.consume(update);
+        verifyNoInteractions(prefs, client);
+    }
+
+    @Test
     void explicitlyBlockedRecipientIsUnavailableButOtherForbiddenErrorsStillFail() throws Exception {
         var client = mock(TelegramClient.class);
         var bot = new BirthdayBot(null, null, client, "unused", null,

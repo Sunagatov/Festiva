@@ -158,3 +158,9 @@ history can have no decisions. Existing negative decisions remain readable.
 A missing prior receipt must block a new attempt. Keep the original claim and
 outcome, including uncertain sends. Provider acceptance cannot prove a human read.
 The bot evidence endpoint and isolated recovery reader use ReminderEvidence.
+
+A confirmed recipient block pauses future reminders across restarts without
+changing interval selections. Only fresh private activity or an unblock can
+resume them. Keep BLOCKED and same-scan SUPPRESSED_BLOCKED receipts distinct
+from acceptance, uncertain sends and technical failures. See
+[delivery rules](../features/birthday-reminders.md#blocked-private-chats).
