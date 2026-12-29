@@ -50,4 +50,24 @@ class FriendWorkflowSessionServiceTest {
         verify(repository).save(argThat(
                 session -> session.getUserId() == 1L && session.getLastActivity() != null));
     }
+
+    @Test
+    void readingCachedWorkflowCannotExtendTheLifetimeOfTheTarget() {
+        var repository = mock(FriendWorkflowSessionRepository.class);
+        var restored = new FriendWorkflowSession();
+        var lastWrite = LocalDateTime.now().minusMinutes(59);
+        restored.setUserId(7L);
+        restored.setLastActivity(lastWrite);
+        restored.setPendingId("fixture");
+        when(repository.findById(7L)).thenReturn(Optional.of(restored));
+        var service = new FriendWorkflowSessionService(repository);
+
+        assertThat(service.getPendingId(7L)).isEqualTo("fixture");
+        assertThat(restored.getLastActivity()).isEqualTo(lastWrite);
+        restored.setLastActivity(LocalDateTime.now().minusHours(1));
+        assertThat(service.getPendingId(7L)).isNull();
+        service.setPendingName(7L, "New");
+        assertThat(service.getPendingId(7L)).isNull();
+        assertThat(service.getPendingName(7L)).isEqualTo("New");
+    }
 }

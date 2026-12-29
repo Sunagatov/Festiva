@@ -1,6 +1,7 @@
 package com.festiva.friend.workflow;
 
 import com.festiva.friend.entity.Friend;
+import com.festiva.state.SessionExpiry;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
@@ -20,16 +21,13 @@ public class FriendWorkflowSessionService {
     private final FriendWorkflowSessionRepository repository;
 
     private FriendWorkflowSession session(long userId) {
-        return cache.get(userId, id -> {
-            FriendWorkflowSession session = repository.findById(id).orElse(new FriendWorkflowSession());
-            if (session.getLastActivity() != null
-                    && session.getLastActivity().isBefore(LocalDateTime.now().minusHours(1))) {
-                session = new FriendWorkflowSession();
-            }
-            session.setUserId(id);
-            session.touch();
-            return session;
-        });
+        var current = cache.get(userId, id -> repository.findById(id).orElse(null));
+        if (current != null && SessionExpiry.active(current.getLastActivity(), LocalDateTime.now())) return current;
+        var fresh = new FriendWorkflowSession();
+        fresh.setUserId(userId);
+        fresh.touch();
+        cache.put(userId, fresh);
+        return fresh;
     }
 
     private void save(FriendWorkflowSession session) {

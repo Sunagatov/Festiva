@@ -1,6 +1,7 @@
 package com.festiva.importing;
 
 import com.festiva.friend.entity.Friend;
+import com.festiva.state.SessionExpiry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -37,8 +38,7 @@ public class PendingIcsImportService {
         // MongoDB TTL cleanup is asynchronous. Check the original preview time on every click.
         LocalDateTime now = LocalDateTime.now(clock);
         return pendingIcsImportRepository.findByUserId(userId)
-                .filter(pending -> pending.getCreatedAt() != null && !pending.getCreatedAt().isAfter(now)
-                        && pending.getCreatedAt().isAfter(now.minusHours(1)))
+                .filter(pending -> SessionExpiry.active(pending.getCreatedAt(), now))
                 .orElse(null);
     }
 

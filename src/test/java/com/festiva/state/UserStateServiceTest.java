@@ -88,12 +88,15 @@ class UserStateServiceTest {
     @Test
     void expiredOrRestoredRemovalPromptsCannotAuthorizeDeletion() {
         var session = new UserSession();
+        session.setUserId(11L);
+        session.touch();
         when(userSessionRepository.findById(11L)).thenReturn(Optional.of(session));
         String token = service.beginRemoval(11L, "friend");
         session.setLastActivity(LocalDateTime.now().minusHours(1));
         assertThat(service.consumeRemoval(11L, "friend", token)).isFalse();
 
         var restored = new UserSession();
+        restored.touch();
         restored.setState(BotState.WAITING_FOR_REMOVE_CONFIRM);
         when(userSessionRepository.findById(12L)).thenReturn(Optional.of(restored));
         assertThat(service.getState(12L)).isEqualTo(BotState.IDLE);
@@ -112,6 +115,7 @@ class UserStateServiceTest {
     @Test void failedDraftCleanupCannotLeaveACachedResetThatNeverReachedStorage() {
         service.setState(1L, BotState.WAITING_FOR_ICS_CONFIRM);
         var persisted = new UserSession();
+        persisted.touch();
         persisted.setState(BotState.WAITING_FOR_ICS_CONFIRM);
         when(userSessionRepository.findById(1L)).thenReturn(Optional.of(persisted));
         org.mockito.Mockito.doThrow(new IllegalStateException("unavailable")).when(pendingIcsImportRepository).deleteByUserId(1L);
@@ -125,5 +129,33 @@ class UserStateServiceTest {
                 .when(pendingIcsImportRepository).deleteByUserId(1L);
         assertThatThrownBy(() -> service.consumeRemoval(1L, "friend", token)).isInstanceOf(IllegalStateException.class);
         assertThat(service.consumeRemoval(1L, "friend", token)).isFalse();
+    }
+
+    @Test
+    void readsDoNotGrantAnotherHourOrKeepAnExpiredPromptAlive() {
+        var restored = new UserSession();
+        var lastWrite = LocalDateTime.now().minusMinutes(58);
+        restored.setUserId(7L);
+        restored.setLastActivity(lastWrite);
+        restored.setState(BotState.WAITING_FOR_EVENT);
+        restored.setPendingEvent("custom");
+        when(userSessionRepository.findById(7L)).thenReturn(Optional.of(restored));
+
+        assertThat(service.getState(7L)).isEqualTo(BotState.WAITING_FOR_EVENT);
+        assertThat(restored.getLastActivity()).isEqualTo(lastWrite);
+        restored.setLastActivity(LocalDateTime.now().minusHours(1));
+        assertThat(service.getState(7L)).isEqualTo(BotState.IDLE);
+        assertThat(service.pendingEvent(7L)).isNull();
+    }
+
+    @Test
+    void invalidStoredTimesCannotResumeAnEdit() {
+        for (long user : new long[]{1L, 2L}) {
+            var session = new UserSession();
+            session.setState(BotState.WAITING_FOR_EDIT_DATE);
+            if (user == 2L) session.setLastActivity(LocalDateTime.now().plusMinutes(5));
+            when(userSessionRepository.findById(user)).thenReturn(Optional.of(session));
+            assertThat(service.getState(user)).isEqualTo(BotState.IDLE);
+        }
     }
 }

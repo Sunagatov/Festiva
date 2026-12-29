@@ -31,18 +31,19 @@ public class UserStateService {
     }
 
     private UserSession session(long userId) {
-        return cache.get(userId, id -> {
-            UserSession session = sessionRepository.findById(id).orElse(new UserSession());
-            if (session.getLastActivity() != null
-                    && session.getLastActivity().isBefore(LocalDateTime.now().minusHours(1))) {
-                session = new UserSession();
-            }
+        var current = cache.get(userId, id -> {
+            var saved = sessionRepository.findById(id).orElse(null);
+            if (saved == null || saved.getState() == null) return null;
             // Only the current in-memory prompt can authorize a removal.
-            if (session.getState() == BotState.WAITING_FOR_REMOVE_CONFIRM) session.setState(BotState.IDLE);
-            session.setUserId(id);
-            session.touch();
-            return session;
+            if (saved.getState() == BotState.WAITING_FOR_REMOVE_CONFIRM) saved.setState(BotState.IDLE);
+            return saved;
         });
+        if (current != null && SessionExpiry.active(current.getLastActivity(), LocalDateTime.now())) return current;
+        var fresh = new UserSession();
+        fresh.setUserId(userId);
+        fresh.touch();
+        cache.put(userId, fresh);
+        return fresh;
     }
     
     private void saveSession(UserSession session) {
@@ -74,8 +75,7 @@ public class UserStateService {
     public boolean consumeRemoval(long userId, String target, String token) {
         UserSession current = session(userId);
         if (current.getState() != BotState.WAITING_FOR_REMOVE_CONFIRM
-                || !(target + ":" + token).equals(current.getPendingRemoval())
-                || !current.getLastActivity().isAfter(LocalDateTime.now().minusHours(1))) return false;
+                || !(target + ":" + token).equals(current.getPendingRemoval())) return false;
         clearState(userId);
         return true;
     }
