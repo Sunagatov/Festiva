@@ -33,10 +33,16 @@ public final class IcsBirthdayParser {
         Event event = null;
         int count = 0;
         int depth = 0;
+        boolean cancelledCalendar = false;
         for (String line : unfold(lines)) {
-            if (line.equalsIgnoreCase("BEGIN:VEVENT")) {
+            if (line.equalsIgnoreCase("BEGIN:VCALENDAR") || line.equalsIgnoreCase("END:VCALENDAR")) {
+                cancelledCalendar = false;
+                event = null;
+            } else if (event == null && line.equalsIgnoreCase("METHOD:CANCEL")) {
+                cancelledCalendar = true;
+            } else if (line.equalsIgnoreCase("BEGIN:VEVENT")) {
                 if (++count > 1000) throw new IllegalArgumentException("Too many calendar events");
-                event = new Event();
+                event = cancelledCalendar ? null : new Event();
                 depth = 0;
             } else if (event != null) {
                 if (line.equalsIgnoreCase("END:VEVENT")) {
@@ -68,7 +74,7 @@ public final class IcsBirthdayParser {
         private boolean cancelled;
 
         void read(String line) {
-            int colon = line.indexOf(':');
+            int colon = valueSeparator(line);
             if (colon < 1) return;
             int parameter = line.indexOf(';');
             String key = line.substring(0, parameter >= 0 && parameter < colon ? parameter : colon);
@@ -79,12 +85,7 @@ public final class IcsBirthdayParser {
                 case "BDAY" -> birthDate = value;
                 case "STATUS" -> cancelled |= value.equalsIgnoreCase("CANCELLED");
                 case "X-GOOGLE-CALENDAR-CONTENT-TYPE" -> googleBirthday = value.equalsIgnoreCase("birthday");
-                case "CATEGORIES" -> {
-                    for (String category : value.split(",")) {
-                        birthdayCategory |= category.trim().equalsIgnoreCase("birthday")
-                                || category.trim().equalsIgnoreCase("birthdays");
-                    }
-                }
+                case "CATEGORIES" -> birthdayCategory |= hasBirthdayCategory(value);
                 case "RRULE" -> {
                     for (String part : value.split(";")) yearly |= part.equalsIgnoreCase("FREQ=YEARLY");
                 }
@@ -106,6 +107,31 @@ public final class IcsBirthdayParser {
                 return null;
             }
         }
+    }
+
+    // RFC 5545 allows colons in quoted parameters such as ALTREP="cid:...".
+    private static int valueSeparator(String line) {
+        boolean quoted = false;
+        for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (ch == '"') quoted = !quoted;
+            if (ch == ':' && !quoted) return i;
+        }
+        return -1;
+    }
+
+    private static boolean hasBirthdayCategory(String value) {
+        int start = 0;
+        for (int i = 0; i <= value.length(); i++) {
+            if (i == value.length() || value.charAt(i) == ',') {
+                String category = value.substring(start, i).trim();
+                if (category.equalsIgnoreCase("birthday") || category.equalsIgnoreCase("birthdays")) return true;
+                start = i + 1;
+            } else if (value.charAt(i) == '\\') {
+                i++; // An escaped comma belongs to this category.
+            }
+        }
+        return false;
     }
 
     private static List<String> unfold(List<String> lines) {

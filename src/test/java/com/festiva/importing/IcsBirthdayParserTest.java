@@ -337,4 +337,32 @@ class IcsBirthdayParserTest {
             assertThat(extract("BEGIN:VEVENT", "SUMMARY:Fixture", "BDAY:" + value, "END:VEVENT")).isEmpty();
         }
     }
+
+    @Test
+    void quotedParametersAreNeverPartOfTheNameOrDate() {
+        var entries = IcsBirthdayParser.parse(List.of("BEGIN:VEVENT",
+                "SUMMARY;ALTREP=\"cid:private", " -note\";LANGUAGE=en:Birthday: Alex\\, Jr.",
+                "DTSTART;TZID=\"GMT+01:00\":20000229T150000", "RRULE:FREQ=YEARLY", "END:VEVENT"),
+                LocalDate.of(2026, 1, 1));
+        assertThat(entries).containsExactly(new IcsBirthdayParser.IcsEntry(
+                "Birthday: Alex, Jr.", LocalDate.of(2000, 2, 29), false));
+    }
+
+    @Test
+    void aCancellationDoesNotImportAnInvitationOrHideTheNextCalendar() {
+        var entries = IcsBirthdayParser.parse(List.of("BEGIN:VCALENDAR", "METHOD:CANCEL",
+                "BEGIN:VEVENT", "SUMMARY:Cancelled", "BDAY:19990101", "END:VEVENT", "END:VCALENDAR",
+                "BEGIN:VCALENDAR", "BEGIN:VEVENT", "SUMMARY:Kept", "BDAY:20000202", "END:VEVENT", "END:VCALENDAR"),
+                LocalDate.of(2026, 1, 1));
+        assertThat(entries).extracting(IcsBirthdayParser.IcsEntry::summary).containsExactly("Kept");
+    }
+
+    @Test
+    void escapedCommasArePartOfACategory() {
+        var entries = IcsBirthdayParser.parse(List.of(
+                "BEGIN:VEVENT", "SUMMARY:Meeting", "DTSTART:20000202", "CATEGORIES:Team\\,Birthday", "END:VEVENT",
+                "BEGIN:VEVENT", "SUMMARY:Alex", "DTSTART:20000202", "CATEGORIES:Team\\,Other,Birthdays", "END:VEVENT"),
+                LocalDate.of(2026, 1, 1));
+        assertThat(entries).extracting(IcsBirthdayParser.IcsEntry::summary).containsExactly("Alex");
+    }
 }

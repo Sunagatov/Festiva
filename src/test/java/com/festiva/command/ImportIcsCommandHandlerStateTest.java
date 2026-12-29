@@ -152,4 +152,17 @@ class ImportIcsCommandHandlerStateTest extends MessagesTestSupport {
         when(update.getMessage()).thenReturn(message);
         return update;
     }
+
+    @Test
+    void invalidEnrichmentKeepsTheOriginalValidBirthday() throws Exception {
+        when(importFileReader.download("file-id")).thenReturn(java.util.List.of(
+                "BEGIN:VEVENT", "SUMMARY:Original", "BDAY:20000101", "END:VEVENT"));
+        when(extractor.extractName("Original")).thenReturn("x".repeat(101));
+        when(pendingIcsImportService.save(anyLong(), org.mockito.ArgumentMatchers.anyList())).thenReturn("current");
+
+        assertThat(handler.handleState(documentUpdate(100L)).getText()).contains("Original");
+        verify(pendingIcsImportService).save(org.mockito.ArgumentMatchers.eq(1L),
+                org.mockito.ArgumentMatchers.argThat(batch -> batch.size() == 1
+                        && batch.getFirst().getName().equals("Original")));
+    }
 }

@@ -262,4 +262,12 @@ class BulkAddParserTest extends MessagesTestSupport {
         assertThat(result.valid()).extracting(f -> f.getName()).containsExactly("Third");
         assertThat(result.errors()).hasSize(2);
     }
+
+    @Test
+    void emptyLinesInsideQuotedNamesAreDataAndOutsideAreIgnored() {
+        var result = parse(List.of("  ", "name,date", "  ", "\"Alex", "", "  ", "Jr.\",29.02.2000", ""), Set.of());
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.valid()).singleElement().satisfies(friend ->
+                assertThat(friend.getName()).isEqualTo("Alex\n\n  \nJr."));
+    }
 }

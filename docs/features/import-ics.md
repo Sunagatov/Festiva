@@ -16,7 +16,9 @@ a filename extension. `ImportFileReader` downloads UTF-8 data in memory with a
 Unfolded logical lines also have a 4,096-character limit. Imports are rate limited.
 
 IcsBirthdayParser unfolds space/tab continuations and examines at most 1,000 events.
-Cancelled events and metadata inside nested alarms are ignored. The file reader
+The parser skips cancelled events, calendars marked `METHOD:CANCEL` and metadata
+inside nested alarms. Colons inside quoted parameters stay out of property values.
+An escaped comma within a category does not start another category. The file reader
 strips a leading UTF-8 byte order mark and rejects malformed UTF-8.
 It accepts explicit birthday markers (`BDAY`, Google's birthday content type,
 or birthday categories), or yearly events with a birthday-like summary. It does
@@ -65,8 +67,9 @@ When enabled, `IcsNameExtractorService` may extract a person's name. The handler
 starts at most ten attempts and stops starting attempts after five seconds.
 `AiIcsNameExtractorConfig` limits each request to a ten-second timeout, no retries
 and 64 completion tokens; the Mongo-backed `AiUsageBudget` also enforces the
-configured usage budget. Blank results and provider failures fall back to the
-summary. Production settings and credentials belong to Vault.
+configured daily limit across users and restarts. A late request cannot reset a
+newer UTC day's counter. An invalid extracted name or provider failure falls back
+to the original summary, which still has to pass normal name validation. Production settings and credentials belong to Vault.
 
 ## Verification
 

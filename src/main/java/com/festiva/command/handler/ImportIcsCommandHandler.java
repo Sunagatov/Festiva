@@ -181,7 +181,7 @@ public class ImportIcsCommandHandler implements StatefulCommandHandler {
     private String resolveName(String summary) {
         try {
             return icsNameExtractorService.map(service -> service.extractName(summary))
-                    .filter(name -> !name.isBlank()).map(String::trim).orElse(summary);
+                    .filter(name -> !name.isBlank()).map(Friend::sanitizeName).orElse(summary);
         } catch (RuntimeException failure) {
             log.warn("ics_ai_name_extraction_failed");
             return summary;

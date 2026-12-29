@@ -11,7 +11,6 @@ import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 
 import java.io.IOException;
-import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.time.DateTimeException;
 import java.time.MonthDay;
@@ -22,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public final class BulkAddParser {
 
@@ -41,38 +41,26 @@ public final class BulkAddParser {
         List<String> errors = new ArrayList<>();
         Set<String> seenInBatch = new HashSet<>();
 
-        List<String> nonBlankLines = lines.stream()
-                .filter(line -> line != null && !line.trim().isEmpty())
-                .toList();
-
-        if (nonBlankLines.isEmpty()) {
-            errors.add(Messages.get(lang, Messages.BULK_ERROR_NO_DATA));
-            return new ParseResult(valid, errors, true);
-        }
-
-        boolean hasHeader = looksLikeHeader(nonBlankLines.getFirst());
-
-        String csvContent = String.join("\n", nonBlankLines);
-
-        CSVFormat.Builder formatBuilder = CSVFormat.DEFAULT.builder()
-                .setIgnoreHeaderCase(true)
-                .setTrim(true)
-                .setAllowMissingColumnNames(true);
-
-        if (hasHeader) {
-            formatBuilder.setHeader().setSkipHeaderRecord(true);
-        }
-
-        try (CSVParser parser = CSVParser.parse(new StringReader(csvContent), formatBuilder.build())) {
-            List<CSVRecord> records = parser.getRecords();
-            if (records.isEmpty()) {
+        // Only the CSV reader knows whether a blank line belongs to a quoted field.
+        String csvContent = lines.stream().filter(java.util.Objects::nonNull).collect(Collectors.joining("\n"));
+        CSVFormat format = CSVFormat.DEFAULT.builder().setTrim(true).build();
+        try (CSVParser parser = CSVParser.parse(csvContent, format)) {
+            var records = new ArrayList<CSVRecord>();
+            int count = 0;
+            boolean first = true;
+            for (CSVRecord record : parser) {
+                if (record.size() == 1 && record.get(0).isBlank()) continue;
+                boolean header = first && looksLikeHeader(record);
+                first = false;
+                if (header) continue;
+                if (++count <= MAX_ENTRIES) records.add(record);
+            }
+            if (count == 0) {
                 errors.add(Messages.get(lang, Messages.BULK_ERROR_NO_DATA));
                 return new ParseResult(valid, errors, true);
             }
-
-            if (records.size() > MAX_ENTRIES) {
-                errors.add(Messages.get(lang, Messages.BULK_ERROR_TOO_MANY, records.size(), MAX_ENTRIES, MAX_ENTRIES));
-                records = records.subList(0, MAX_ENTRIES);
+            if (count > MAX_ENTRIES) {
+                errors.add(Messages.get(lang, Messages.BULK_ERROR_TOO_MANY, count, MAX_ENTRIES, MAX_ENTRIES));
             }
 
             for (int i = 0; i < records.size(); i++) {
@@ -93,9 +81,9 @@ public final class BulkAddParser {
             return;
         }
 
-        String name = record.get(0) != null ? record.get(0).trim() : "";
-        String dateStr = record.get(1) != null ? record.get(1).trim() : "";
-        String relStr = record.size() > 2 && record.get(2) != null ? record.get(2).trim() : "";
+        String name = record.get(0);
+        String dateStr = record.get(1);
+        String relStr = record.size() > 2 ? record.get(2) : "";
 
         String nameError = validateName(name, lineNum, existingNames, seenInBatch, lang);
         if (nameError != null) {
@@ -121,9 +109,10 @@ public final class BulkAddParser {
         valid.add(friend);
     }
 
-    private static boolean looksLikeHeader(String line) {
-        return line != null && line.matches(
-                "(?i)^\\s*\"?name\"?\\s*,\\s*\"?(birthday|date)\"?\\s*(,\\s*\"?relationship\"?\\s*)?$");
+    private static boolean looksLikeHeader(CSVRecord row) {
+        return (row.size() == 2 || row.size() == 3 && row.get(2).equalsIgnoreCase("relationship"))
+                && row.get(0).equalsIgnoreCase("name")
+                && (row.get(1).equalsIgnoreCase("birthday") || row.get(1).equalsIgnoreCase("date"));
     }
 
     private static String validateName(String name, int lineNum, Set<String> existingNames,
