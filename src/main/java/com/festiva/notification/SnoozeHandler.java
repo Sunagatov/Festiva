@@ -62,6 +62,8 @@ public class SnoozeHandler {
             String name = HtmlEscaper.escape(friend.getName());
             if ("done".equals(p[1]))
                 return journal.congratulated(parent) ? new CallbackResult(get(lang, "done", name), card) : expired(lang);
+            if (("pick".equals(p[1]) || "back".equals(p[1])) && !journal.canSnooze(user, friend.getId(), today))
+                return expired(lang);
             if ("pick".equals(p[1])) {
                 var rows = new ArrayList<InlineKeyboardRow>();
                 // Offer exact local times on the existing UTC quarter-hour ticks. Never wake up early.

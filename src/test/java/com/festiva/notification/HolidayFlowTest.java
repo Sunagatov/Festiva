@@ -298,7 +298,7 @@ class HolidayFlowTest extends MessagesTestSupport {
         var journal = new ReminderJournal(mongo);
         var today = LocalDate.of(2027, 3, 7);
         String scan = journal.start("scheduled", Instant.now());
-        String occurrence = journal.eventDecision(scan, 1, id, today.plusDays(1), 1, today, "UTC", "EXPECTED");
+        String occurrence = journal.eventDecision(scan, 1, id, today.plusDays(1), 1, today, "UTC", "EXPECTED").occurrence();
         assertThat(journal.claim(occurrence)).isTrue();
         journal.outcome(occurrence, "UNKNOWN");
         journal.complete(scan, false, 1, 0, 1, new ReminderJournal.Coverage());
@@ -528,5 +528,16 @@ class HolidayFlowTest extends MessagesTestSupport {
         verify(sender).send(eq(1L), contains(lang == Lang.EN ? "Boxing Day substitute" : "Перенос Дня подарков"), isNull());
         verifyNoMoreInteractions(sender);
         assertThat(new ReminderJournal(mongo).state("1:event:boxingsub:2026-12-28:1")).isEqualTo("ACCEPTED");
+    }
+
+    @Test void sameHolidayAfterUnblockIsNotANewFailure() {
+        tap("on:newyear");
+        when(sender.send(anyLong(), anyString(), any())).thenThrow(new NotificationSender.RecipientUnavailableException());
+        tick("2026-12-31T09:00Z");
+        preferences.telegramAccess(1, Instant.now().getEpochSecond() + 1, false);
+        tick("2026-12-31T09:00Z");
+        verify(sender).send(anyLong(), anyString(), any());
+        assertThat(mongo.getCollection("reminder_scans").countDocuments(new Document("state", "SUCCESS"))).isEqualTo(2);
+        assertThat(ReminderEvidence.inspect(mongo.getDb()).missing()).isZero();
     }
 }

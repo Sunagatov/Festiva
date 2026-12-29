@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Projections.include;
 import static com.mongodb.client.model.Updates.*;
 
 /** Private durable evidence. Never export these documents as logs or metric labels. */
@@ -71,21 +72,31 @@ public class ReminderJournal {
         LocalDate birthday = friend.nextBirthday(date);
         long lead = java.time.temporal.ChronoUnit.DAYS.between(date, birthday);
         String occurrence = occurrence(user, friend.getId(), birthday, lead);
-        return decision(scan, user, friend, date, zone, reason, occurrence);
+        return decision(scan, user, friend, date, zone, reason, occurrence).occurrence();
     }
 
-    String decision(String scan, long user, Friend friend, LocalDate date, String zone, String reason, String occurrence) {
+    record Decision(String occurrence, String reason, boolean alreadyAccepted) {
+        boolean expected() { return "EXPECTED".equals(reason); }
+        boolean previouslyBlocked() { return "PREVIOUSLY_BLOCKED".equals(reason); }
+    }
+
+    Decision decision(String scan, long user, Friend friend, LocalDate date, String zone, String reason, String occurrence) {
         return record(scan, user, "friend", friend.getId(), occurrence, date, zone, reason);
     }
 
-    String eventDecision(String scan, long user, String event, LocalDate target, long lead, LocalDate date, String zone, String reason) {
+    Decision eventDecision(String scan, long user, String event, LocalDate target, long lead, LocalDate date, String zone, String reason) {
         return record(scan, user, "event", event, occurrence(user, "event:" + event, target, lead), date, zone, reason);
     }
 
-    private String record(String scan, long user, String kind, String id, String occurrence, LocalDate date, String zone, String reason) {
+    private Decision record(String scan, long user, String kind, String id, String occurrence, LocalDate date, String zone, String reason) {
         var decisions = collection("reminder_decisions");
         var receipts = collection("reminder_occurrences");
-        boolean first = "EXPECTED".equals(reason) && receipts.find(eq("_id", occurrence)).first() == null;
+        var prior = "EXPECTED".equals(reason) ? receipts.find(eq("_id", occurrence))
+                .projection(include("state")).first() : null;
+        String state = prior == null ? null : prior.getString("state");
+        // Unblocking cannot reopen a terminal occurrence, even during the same local hour.
+        if ("BLOCKED".equals(state) || "SUPPRESSED_BLOCKED".equals(state)) reason = "PREVIOUSLY_BLOCKED";
+        boolean first = "EXPECTED".equals(reason) && prior == null;
         // Never recreate a lost receipt for a previously planned send, including legacy scan-keyed rows.
         if (first && (decisions.find(and(eq("reason", "EXPECTED"), eq("occurrence", occurrence))).first() != null
                 || collection("reminder_scans").find(eq("planned", occurrence)).first() != null))
@@ -99,7 +110,7 @@ public class ReminderJournal {
             receipts.insertOne(new Document("_id", occurrence).append("state", "EXPECTED").append("scan", scan).append("localDate", date.toString())
                             .append("zone", zone).append("expectedAt", System.currentTimeMillis()).append("attempted", false));
         }
-        return occurrence;
+        return new Decision(occurrence, reason, "ACCEPTED".equals(state));
     }
     // A single explicit follow-up on an accepted birthday notification. Never mutate its receipt.
     public boolean canSnooze(long user, String friend, LocalDate date) {

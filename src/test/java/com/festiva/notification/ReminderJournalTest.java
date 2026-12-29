@@ -298,4 +298,17 @@ class ReminderJournalTest extends ReminderTestSupport {
         verifyNoMoreInteractions(sender);
         verify(prefs).markLastNotifiedDate(1L, tick.toLocalDate());
     }
+
+    @Test void staleSnoozeMenusCannotOfferAnUnavailableFollowUp() {
+        var handler = withBirthday(true);
+        var tap = date.atTime(9, 4).toInstant(ZoneOffset.UTC);
+        var parent = ReminderJournal.occurrence(1, "test", date, 0);
+        assertThat(journal.congratulated(parent)).isTrue();
+        for (Lang lang : Lang.values()) {
+            for (String action : List.of("pick", "back")) {
+                assertThat(handler.handle("SZ:" + action + ":test:" + date.toEpochDay(), 1, lang, tap).markup).isNull();
+            }
+        }
+        verify(sender).send(anyLong(), anyString(), any());
+    }
 }

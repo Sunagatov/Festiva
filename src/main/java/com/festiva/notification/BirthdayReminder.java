@@ -89,39 +89,7 @@ public class BirthdayReminder {
         }
         try {
             Instant startedAt = Instant.now();
-            var recipients = new LinkedHashSet<>(friendService.getAllUserIds());
-            recipients.addAll(userPreferenceService.holidaySubscribers());
-            List<Long> userIds = List.copyOf(recipients);
-            stats.scannedUsers = userIds.size();
-
-            var prefByUser = preferences(userIds);
-            Map<Long, List<Friend>> friendsByUser = friendService.getFriendsByUserIds(userIds);
-
-            int loaded = friendsByUser.values().stream().mapToInt(List::size).sum();
-            if (friendService.incompleteReminderRead(loaded)) {
-                stats.processingFailures++;
-                log.error("birthday_reminder_incomplete_read");
-            }
-            boolean scheduled = "scheduled".equals(trigger);
-            var slot = scheduled ? ReminderJournal.slot(utcNow.toInstant()).atZone(utcNow.getZone()) : utcNow;
-            userIds.forEach(userId -> {
-                try {
-                    processUser(userId, prefByUser.apply(userId), friendsByUser.getOrDefault(userId, List.of()),
-                            slot, scheduled, stats, scan);
-                } catch (RuntimeException failure) {
-                    // A malformed retained record or one user's persistence
-                    // failure must not suppress reminders for every later user.
-                    stats.processingFailures++;
-                    log.atError()
-                            .setMessage("birthday_reminder_user_processing_failed")
-                            .addKeyValue("reason", "processing_failure")
-                            .log();
-                }
-            });
-
-            if (scheduled && stats.processingFailures == 0 && stats.invalidTimezones == 0) {
-                journal.closeObsoleteSnoozes(scan, slot.toInstant());
-            }
+            scanRecipients(utcNow, "scheduled".equals(trigger), scan, stats);
             log.atInfo()
                     .setMessage("birthday_reminder_check_completed")
                     .addKeyValue("trigger", trigger)
@@ -138,9 +106,10 @@ public class BirthdayReminder {
         } finally {
             int accepted = stats.notificationsSent + stats.alreadyAccepted;
             int failures = stats.notificationFailures + stats.invalidTimezones + stats.processingFailures;
-            boolean success = completed && failures == 0 && accepted + stats.coverage.unavailable == stats.expected;
+            int expected = stats.coverage.planned.size();
+            boolean success = completed && failures == 0 && accepted + stats.coverage.unavailable == expected;
             try {
-                journal.complete(scan, success, stats.expected, accepted, failures, stats.coverage);
+                journal.complete(scan, success, expected, accepted, failures, stats.coverage);
             } catch (RuntimeException unavailable) {
                 success = false;
                 log.error("birthday_reminder_journal_completion_failed");
@@ -148,6 +117,41 @@ public class BirthdayReminder {
             } finally {
                 reminderMetrics.complete(sample, success, stats.notificationsSent, stats.notificationFailures);
             }
+        }
+    }
+
+    private void scanRecipients(ZonedDateTime utcNow, boolean scheduled, String scan, ReminderRunStats stats) {
+        var recipients = new LinkedHashSet<>(friendService.getAllUserIds());
+        recipients.addAll(userPreferenceService.holidaySubscribers());
+        List<Long> userIds = List.copyOf(recipients);
+        stats.scannedUsers = userIds.size();
+
+        var prefByUser = preferences(userIds);
+        Map<Long, List<Friend>> friendsByUser = friendService.getFriendsByUserIds(userIds);
+
+        int loaded = friendsByUser.values().stream().mapToInt(List::size).sum();
+        if (friendService.incompleteReminderRead(loaded)) {
+            stats.processingFailures++;
+            log.error("birthday_reminder_incomplete_read");
+        }
+        var slot = scheduled ? ReminderJournal.slot(utcNow.toInstant()).atZone(utcNow.getZone()) : utcNow;
+        for (long userId : userIds) {
+            try {
+                processUser(userId, prefByUser.apply(userId), friendsByUser.getOrDefault(userId, List.of()),
+                        slot, scheduled, stats, scan);
+            } catch (RuntimeException failure) {
+                // A malformed retained record or one user's persistence
+                // failure must not suppress reminders for every later user.
+                stats.processingFailures++;
+                log.atError()
+                        .setMessage("birthday_reminder_user_processing_failed")
+                        .addKeyValue("reason", "processing_failure")
+                        .log();
+            }
+        }
+
+        if (scheduled && stats.processingFailures == 0 && stats.invalidTimezones == 0) {
+            journal.closeObsoleteSnoozes(scan, slot.toInstant());
         }
     }
 
@@ -194,20 +198,16 @@ public class BirthdayReminder {
         }
         if (!birthdays.dayOpen() && birthdays.deliveries().isEmpty() && events.isEmpty()) return;
         stats.processedUsers++;
-        int due = 0;
-        int sent = 0;
+        boolean markDay = birthdays.canMarkDay();
         for (Delivery delivery : birthdays.deliveries()) {
             DeliveryResult result = checkAndNotify(userId, delivery, today, lang, stats);
             if (result == DeliveryResult.RECIPIENT_UNAVAILABLE) {
                 stopForBlockedRecipient(userId, scan, stats);
                 return;
             }
-            if (!delivery.snooze()) {
-                due++;
-                if (result == DeliveryResult.SENT) sent++;
-            }
+            if (!delivery.snooze() && result != DeliveryResult.SENT) markDay = false;
         }
-        if (birthdays.valid() && due > 0 && sent == due) {
+        if (markDay) {
             userPreferenceService.markLastNotifiedDate(userId, today);
             stats.notifiedUsers++;
         }
@@ -216,7 +216,7 @@ public class BirthdayReminder {
     }
 
     private record Delivery(Friend friend, ReminderInterval interval, String occurrence, boolean snooze) {}
-    private record BirthdayPlan(List<Delivery> deliveries, boolean valid, boolean dayOpen) {}
+    private record BirthdayPlan(List<Delivery> deliveries, boolean dayOpen, boolean canMarkDay) {}
 
     private BirthdayPlan planBirthdays(long userId, UserPreference pref, List<Friend> friends, ZonedDateTime userNow,
                                        boolean scheduledRun, ReminderRunStats stats, String scan) {
@@ -227,6 +227,7 @@ public class BirthdayReminder {
         var deliveries = new ArrayList<Delivery>();
         // Plan actionable reminders before sending. A snooze is independent of the regular daily marker.
         boolean birthdaysValid = true;
+        boolean regularDue = false;
         for (Friend friend : friends) {
             long lead;
             String id;
@@ -258,16 +259,12 @@ public class BirthdayReminder {
             else if (!snooze && !friend.isNotifyEnabled()) reason = "DISABLED";
 
             String occurrence = snooze ? id + ":snooze" : id;
-            journal.decision(scan, userId, friend, today, userNow.getZone().getId(), reason, occurrence);
-            if (!"EXPECTED".equals(reason)) {
-                stats.coverage.suppressed++;
-                continue;
-            }
-            stats.expected++;
-            stats.coverage.planned.add(occurrence);
-            deliveries.add(new Delivery(friend, interval, occurrence, snooze));
+            var decision = journal.decision(scan, userId, friend, today, userNow.getZone().getId(), reason, occurrence);
+            if (!snooze && decision.previouslyBlocked()) birthdaysValid = false;
+            if (!snooze && decision.expected()) regularDue = true;
+            if (stats.needsDelivery(decision)) deliveries.add(new Delivery(friend, interval, occurrence, snooze));
         }
-        return new BirthdayPlan(deliveries, birthdaysValid, !outsideWindow && !alreadyNotified);
+        return new BirthdayPlan(deliveries, !outsideWindow && !alreadyNotified, birthdaysValid && regularDue);
     }
 
     private void deliverEvents(long user, HolidayViews view, List<EventDelivery> events,
@@ -275,8 +272,7 @@ public class BirthdayReminder {
         // Only combine events with the same target date. Keep a separate claim and outcome per occurrence.
         var dates = new java.util.LinkedHashMap<LocalDate, List<EventDelivery>>();
         for (var event : events) {
-            if ("ACCEPTED".equals(journal.state(event.occurrence()))) stats.alreadyAccepted++;
-            else dates.computeIfAbsent(event.event().date(), ignored -> new ArrayList<>()).add(event);
+            dates.computeIfAbsent(event.event().date(), ignored -> new ArrayList<>()).add(event);
         }
         // Eight bounded titles and buttons fit inside Telegram's message limits.
         for (var group : dates.values()) {
@@ -324,14 +320,9 @@ public class BirthdayReminder {
                 stats.coverage.outsideDate++;
                 continue;
             }
-            String occurrence = journal.eventDecision(scan, user, event.id(), event.date(), lead, today,
+            var decision = journal.eventDecision(scan, user, event.id(), event.date(), lead, today,
                     now.getZone().getId(), settings.isPaused() ? "DISABLED" : "EXPECTED");
-            if (settings.isPaused()) stats.coverage.suppressed++;
-            else {
-                stats.expected++;
-                stats.coverage.planned.add(occurrence);
-                due.add(new EventDelivery(event, lead, occurrence));
-            }
+            if (stats.needsDelivery(decision)) due.add(new EventDelivery(event, lead, decision.occurrence()));
         }
         return due;
     }
@@ -353,10 +344,6 @@ public class BirthdayReminder {
                                           ReminderRunStats stats) {
         Friend friend = delivery.friend();
         String occurrence = delivery.occurrence();
-        if ("ACCEPTED".equals(journal.state(occurrence))) {
-            stats.alreadyAccepted++;
-            return DeliveryResult.SENT;
-        }
         String message;
         InlineKeyboardMarkup actions;
         try {
@@ -433,7 +420,6 @@ public class BirthdayReminder {
 
     private static final class ReminderRunStats {
         private final ReminderJournal.Coverage coverage = new ReminderJournal.Coverage();
-        private int expected;
         private int scannedUsers;
         private int processedUsers;
         private int notifiedUsers;
@@ -442,6 +428,16 @@ public class BirthdayReminder {
         private int notificationFailures;
         private int processingFailures;
         private int invalidTimezones;
+
+        private boolean needsDelivery(ReminderJournal.Decision decision) {
+            if (!decision.expected()) {
+                coverage.suppressed++;
+                return false;
+            }
+            coverage.planned.add(decision.occurrence());
+            if (decision.alreadyAccepted()) alreadyAccepted++;
+            return !decision.alreadyAccepted();
+        }
     }
 
     private enum DeliveryResult {

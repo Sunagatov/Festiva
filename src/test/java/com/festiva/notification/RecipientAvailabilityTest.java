@@ -128,4 +128,53 @@ class RecipientAvailabilityTest extends ReminderTestSupport {
         assertThat(prefs.findByUserIds(List.of(1L)).get(1L).telegramBlocked()).isFalse();
         assertThat(mongo.getCollection("friends").countDocuments()).isOne();
     }
+
+    @Test void sameWindowAfterUnblockDoesNotReplanOldAttemptsOrCloseTheDay() {
+        restart();
+        prefs.setNotifyHour(1L, 9);
+        var first = friend("first");
+        var skipped = friend("skipped");
+        when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(first, skipped)));
+        when(sender.send(anyLong(), anyString(), any()))
+                .thenThrow(new NotificationSender.RecipientUnavailableException()).thenReturn(true);
+        scan();
+        var access = prefs.findByUserIds(List.of(1L)).get(1L).getTelegramAccess();
+        prefs.privateInteraction(1, access.at() + 1);
+        restart();
+        when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(first, skipped, friend("new"))));
+        scan();
+        verify(sender, times(2)).send(anyLong(), anyString(), any());
+        assertThat(evidence()).containsEntry("missingReminders", 0L).containsEntry("unresolvedFailedScans", 0L)
+                .containsEntry("blockedReminders", 1L).containsEntry("skippedBlockedReminders", 1L);
+        assertThat(prefs.findByUserIds(List.of(1L)).get(1L).getLastNotifiedDate()).isNull();
+    }
+
+    @Test void explicitUnblockProtectsAgainstOutOfOrderBlocksEvenIfThePauseWasMissed() {
+        restart();
+        prefs.setNotifyHour(1L, 10);
+        prefs.telegramAccess(1, 200, false);
+        prefs.telegramAccess(1, 100, true);
+        assertThat(prefs.findByUserIds(List.of(1L)).get(1L).telegramBlocked()).isFalse();
+        prefs.telegramAccess(1, 201, true);
+        assertThat(prefs.findByUserIds(List.of(1L)).get(1L).telegramBlocked()).isTrue();
+    }
+
+    @Test void anAlreadyAcceptedReminderStillCountsWhenANewBlockStopsDelivery() {
+        restart();
+        prefs.setNotifyHour(1L, 9);
+        var accepted = friend("accepted");
+        when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(accepted)));
+        when(sender.send(anyLong(), anyString(), any())).thenReturn(true)
+                .thenThrow(new NotificationSender.RecipientUnavailableException());
+        scan();
+        // Simulate a restart before the daily marker was persisted.
+        mongo.getCollection("user_preferences").updateOne(new Document("_id", 1L),
+                new Document("$unset", new Document("lastNotifiedDate", "")));
+        restart();
+        when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(friend("new"), accepted)));
+        scan();
+        verify(sender, times(2)).send(anyLong(), anyString(), any());
+        assertThat(evidence()).containsEntry("blockedReminders", 1L).containsEntry("missingReminders", 0L)
+                .containsEntry("unresolvedFailedScans", 0L);
+    }
 }

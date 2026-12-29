@@ -30,7 +30,7 @@ clamp to the last valid day, so a 31 March birthday has its month reminder on
 28 February in a non-leap year. Leap-day
 birthdays are observed on 28 February in non-leap years. Unknown-year birthdays
 do not acquire an invented age. Message templates support English and Russian;
-friend names are HTML-escaped and the bot link uses its public username.
+friend names are HTML-escaped. The card button opens the matching record.
 
 ## One same-day follow-up
 
@@ -73,7 +73,10 @@ While blocked, the scheduler skips birthdays, holidays and snoozes for that user
 If a block is discovered during delivery, remaining unclaimed reminders for the
 same user and scan become SUPPRESSED_BLOCKED with no attempted send. Other users
 continue. Neither kind of receipt counts as Telegram acceptance. No old reminder
-is replayed on unblock. A successful scan accounts for all plans, including
+is replayed on unblock. If a later scan encounters the same blocked occurrence,
+it records PREVIOUSLY_BLOCKED without making a new claim or marking the
+local day complete. New occurrences are still eligible. A successful scan
+accounts for all plans, including
 confirmed blocks and skips tied to a block in that same scan.
 
 `lastNotifiedDate` is written only when at least one reminder was due and all
@@ -147,8 +150,8 @@ UNKNOWN/SENDING therefore require private manual reconciliation; they cannot be 
 fresh poll, a new identity or an automatic retry. Exactly-once human delivery is not claimed.
 The new journal cannot reconstruct deliveries before its deployment. Preserve day markers and
 activate without startup catch-up. A missed local hour is flagged as a coverage gap rather than
-replayed. DST nonexistent local hours retain existing no-send semantics; repeated local hours
-share an occurrence. Missed ticks before the first journal baseline cannot be reconstructed.
+replayed. A nonexistent local hour moves forward by the daylight-saving gap.
+An overlapping hour uses the earlier offset and one occurrence. Missed ticks before the first journal baseline cannot be reconstructed.
 
 ## Existing verification
 

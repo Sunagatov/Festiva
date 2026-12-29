@@ -160,8 +160,8 @@ public class UserPreferenceService {
         var query = Query.query(owner).addCriteria(current);
         var access = new UserPreference.TelegramAccess(at, blocked);
         if (!blocked) {
-            // A regular /start must not create preferences before holiday onboarding.
-            query.addCriteria(Criteria.where("telegramAccess.blocked").is(true));
+            // Remember an explicit unblock even when its earlier block was missed.
+            // Never create a preference before onboarding or after account deletion.
             mongo.updateFirst(query, Update.update("telegramAccess", access), UserPreference.class);
             return;
         }

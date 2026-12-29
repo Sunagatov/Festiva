@@ -20,6 +20,8 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -43,7 +45,8 @@ class BirthdayReminderUnitTest extends MessagesTestSupport {
 
     @BeforeEach
     void setUp() {
-        org.mockito.Mockito.lenient().when(journal.state(org.mockito.ArgumentMatchers.anyString())).thenReturn("EXPECTED");
+        org.mockito.Mockito.lenient().when(journal.decision(any(), anyLong(), any(), any(), any(), any(), any()))
+                .thenAnswer(call -> new ReminderJournal.Decision(call.getArgument(6), call.getArgument(5), false));
         org.mockito.Mockito.lenient().when(journal.claim(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
     }
 
