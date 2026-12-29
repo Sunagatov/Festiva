@@ -1,5 +1,6 @@
 package com.festiva.notification;
 
+import com.festiva.MongoFixture;
 import com.festiva.friend.entity.Friend;
 import com.festiva.user.UserPreference;
 import com.festiva.i18n.Lang;
@@ -128,8 +129,8 @@ class ReminderJournalTest extends ReminderTestSupport {
         String occurrence = journal.decision(scan,1,f,date,"UTC","EXPECTED");
         assertThat(journal.claim(occurrence)).isTrue(); journal.outcome(occurrence,"ACCEPTED");
         assertThat(journal.snooze(occurrence, date.atTime(12, 0).toInstant(ZoneOffset.UTC))).isTrue();
-        assertThat(db.execInContainer("mongodump", "--db=journal_test", "--archive=/tmp/fixture.archive").getExitCode()).isZero();
-        assertThat(db.execInContainer("mongorestore", "--archive=/tmp/fixture.archive", "--nsFrom=journal_test.*", "--nsTo=restored_test.*", "--drop").getExitCode()).isZero();
+        assertThat(MongoFixture.MONGO.execInContainer("mongodump", "--db=" + mongo.getDb().getName(), "--archive=/tmp/fixture.archive").getExitCode()).isZero();
+        assertThat(MongoFixture.MONGO.execInContainer("mongorestore", "--archive=/tmp/fixture.archive", "--nsFrom=" + mongo.getDb().getName() + ".*", "--nsTo=restored_test.*", "--drop").getExitCode()).isZero();
         MongoTemplate restored = new MongoTemplate(client, "restored_test");
         for (String name : List.of("friends", "user_preferences", "user_sessions", "friend_workflow_sessions",
                 "pending_imports", "festiva_ai_usage", "reminder_scans", "reminder_decisions", "reminder_occurrences"))
@@ -144,7 +145,7 @@ class ReminderJournalTest extends ReminderTestSupport {
         assertThat(new ReminderJournal(restored).state(occurrence)).isEqualTo("ACCEPTED");
         assertThat(new ReminderJournal(restored).claim(occurrence)).isFalse();
         verifyNoInteractions(sender);
-        restored.getDb().drop(); db.execInContainer("rm", "/tmp/fixture.archive");
+        restored.getDb().drop(); MongoFixture.MONGO.execInContainer("rm", "/tmp/fixture.archive");
     }
 
     @Test void monthEndAndLeapObservationUseCalendarMonthsWithPersonalReplacement() {

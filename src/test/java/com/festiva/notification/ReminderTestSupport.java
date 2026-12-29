@@ -1,5 +1,6 @@
 package com.festiva.notification;
 
+import com.festiva.MongoFixture;
 import com.festiva.friend.entity.Friend;
 import com.festiva.friend.api.FriendService;
 import com.festiva.metrics.TelegramPollingMetrics;
@@ -8,16 +9,11 @@ import com.mongodb.client.MongoClients;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.*;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.testcontainers.containers.MongoDBContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.*;
 import java.util.*;
 import static org.mockito.Mockito.*;
 
-@Testcontainers
 abstract class ReminderTestSupport extends com.festiva.i18n.MessagesTestSupport {
-    @Container static MongoDBContainer db = new MongoDBContainer("mongo:7.0");
     com.mongodb.client.MongoClient client;
     MongoTemplate mongo;
     ReminderJournal journal;
@@ -31,8 +27,8 @@ abstract class ReminderTestSupport extends com.festiva.i18n.MessagesTestSupport 
     @AfterEach void close() { client.close(); }
 
     @BeforeEach void setup() {
-        client = MongoClients.create(db.getReplicaSetUrl());
-        mongo = new MongoTemplate(client, "journal_test");
+        client = MongoClients.create(MongoFixture.MONGO.getReplicaSetUrl());
+        mongo = new MongoTemplate(client, getClass().getSimpleName());
         mongo.getDb().drop();
         journal = new ReminderJournal(mongo);
         friends = mock(FriendService.class); prefs = mock(UserPreferenceService.class); sender = mock(NotificationSender.class);

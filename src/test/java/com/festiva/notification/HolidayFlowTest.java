@@ -1,5 +1,6 @@
 package com.festiva.notification;
 
+import com.festiva.MongoFixture;
 import org.bson.Document;
 
 import com.festiva.bot.CallbackResult;
@@ -32,9 +33,6 @@ import org.telegram.telegrambots.meta.api.objects.User;
 import org.telegram.telegrambots.meta.api.objects.chat.Chat;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
-import org.testcontainers.containers.MongoDBContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.nio.charset.StandardCharsets;
 import java.time.*;
@@ -44,9 +42,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@Testcontainers
 class HolidayFlowTest extends MessagesTestSupport {
-    @Container static MongoDBContainer db = new MongoDBContainer("mongo:7.0");
     private com.mongodb.client.MongoClient client;
     private MongoTemplate mongo;
     private UserPreferenceService preferences;
@@ -56,7 +52,7 @@ class HolidayFlowTest extends MessagesTestSupport {
     private NotificationSender sender;
 
     @BeforeEach void setup() {
-        client = MongoClients.create(db.getReplicaSetUrl());
+        client = MongoClients.create(MongoFixture.MONGO.getReplicaSetUrl());
         mongo = new MongoTemplate(client, "holiday_flow");
         mongo.getDb().drop();
         var factory = new MongoRepositoryFactory(mongo);
@@ -306,8 +302,8 @@ class HolidayFlowTest extends MessagesTestSupport {
         assertThat(journal.claim(occurrence)).isTrue();
         journal.outcome(occurrence, "UNKNOWN");
         journal.complete(scan, false, 1, 0, 1, new ReminderJournal.Coverage());
-        assertThat(db.execInContainer("mongodump", "--db=holiday_flow", "--archive=/tmp/holiday.archive").getExitCode()).isZero();
-        assertThat(db.execInContainer("mongorestore", "--archive=/tmp/holiday.archive", "--nsFrom=holiday_flow.*",
+        assertThat(MongoFixture.MONGO.execInContainer("mongodump", "--db=holiday_flow", "--archive=/tmp/holiday.archive").getExitCode()).isZero();
+        assertThat(MongoFixture.MONGO.execInContainer("mongorestore", "--archive=/tmp/holiday.archive", "--nsFrom=holiday_flow.*",
                 "--nsTo=restored_holidays.*", "--drop").getExitCode()).isZero();
         var restored = new MongoTemplate(client, "restored_holidays");
         var settings = restored.findById(1L, UserPreference.class).getHolidays();
@@ -322,7 +318,7 @@ class HolidayFlowTest extends MessagesTestSupport {
         assertThat(recovered.claim(occurrence)).isFalse();
         verifyNoInteractions(sender);
         restored.getDb().drop();
-        db.execInContainer("rm", "/tmp/holiday.archive");
+        MongoFixture.MONGO.execInContainer("rm", "/tmp/holiday.archive");
     }
 
     @Test void backKeepsTheOriginalCategoryForSharedHolidaysAndTheUpcomingScreen() {
