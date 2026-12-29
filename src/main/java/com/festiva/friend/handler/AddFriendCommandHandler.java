@@ -114,7 +114,7 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
             }
         }
 
-        if (name.isBlank()) {
+        if (name.isBlank() || name.indexOf('\0') >= 0) {
             return MessageBuilder.html(chatId, Messages.get(lang, Messages.NAME_EMPTY));
         }
         if (name.length() > 100) {

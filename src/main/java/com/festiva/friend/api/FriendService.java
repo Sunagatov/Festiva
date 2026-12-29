@@ -7,6 +7,11 @@ import com.festiva.notification.ReminderInterval;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -14,6 +19,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +30,7 @@ public class FriendService {
     public static final int JUBILEE_INTERVAL = 5;
 
     private final FriendMongoRepository friendRepository;
+    private final MongoTemplate mongo;
 
     public void addFriend(long telegramUserId, Friend friend) {
         insert(telegramUserId, friend, false);
@@ -136,40 +143,42 @@ public class FriendService {
         f.setNormalizedName(Friend.normalizeName(f.getName()) + '\0' + f.getBirthMonthDay() + ":" + f.getBirthYear());
     }
 
-    public void updateNote(long user, String id, String note) {
+    // Match ownership at write time. Never upsert an expired target or replace unrelated fields.
+    private Optional<Friend> edit(String id, long user, Update changes) {
+        var target = Query.query(Criteria.where("id").is(id).and("telegramUserId").is(user));
+        return Optional.ofNullable(mongo.findAndModify(target, changes,
+                FindAndModifyOptions.options().returnNew(true), Friend.class));
+    }
+
+    private static Update field(String name, Object value) {
+        return value == null ? new Update().unset(name) : Update.update(name, value);
+    }
+
+    public Optional<Friend> updateNote(long user, String id, String note) {
         if (note != null && (note.isBlank() || note.codePointCount(0, note.length()) > 500))
             throw new IllegalArgumentException("Invalid note");
-        findOwnedFriend(id, user).ifPresent(f -> {
-            f.setNote(note);
-            friendRepository.save(f);
-        });
+        return edit(id, user, field("note", note));
     }
 
     public static boolean validUsername(String value) {
         return value != null && value.matches("[A-Za-z][A-Za-z0-9_]{3,30}[A-Za-z0-9]");
     }
 
-    public void updateUsername(long user, String id, String username) {
+    public Optional<Friend> updateUsername(long user, String id, String username) {
         if (username != null && !validUsername(username)) throw new IllegalArgumentException("Invalid username");
-        findOwnedFriend(id, user).ifPresent(f -> {
-            f.setTelegramUsername(username);
-            friendRepository.save(f);
-        });
+        return edit(id, user, field("telegramUsername", username));
     }
 
-    public void updateIntervals(long user, String id, Integer mask) {
+    public Optional<Friend> updateIntervals(long user, String id, Integer mask) {
         if (mask != null) ReminderInterval.checked(mask);
-        findOwnedFriend(id, user).ifPresent(f -> {
-            f.setReminderMask(mask);
-            friendRepository.save(f);
-        });
+        return edit(id, user, field("reminderMask", mask));
     }
 
     public void deleteFriendById(String id, long telegramUserId) {
         friendRepository.deleteByIdAndTelegramUserId(id, telegramUserId);
     }
 
-    public java.util.Optional<Friend> findOwnedFriend(String id, long telegramUserId) {
+    public Optional<Friend> findOwnedFriend(String id, long telegramUserId) {
         return friendRepository.findByIdAndTelegramUserId(id, telegramUserId);
     }
 
@@ -177,61 +186,59 @@ public class FriendService {
         friendRepository.deleteByTelegramUserId(telegramUserId);
     }
 
-    public void updateFriendNameById(String id, long telegramUserId, String newName) {
-        String sanitizedName = Friend.sanitizeName(newName);
-        findOwnedFriend(id, telegramUserId).ifPresent(friend -> {
-            String newNormalized = Friend.normalizeName(sanitizedName);
-            String currentNormalized = Friend.normalizeName(friend.getName());
+    public boolean updateFriendNameById(String id, long user, String newName) {
+        String name = Friend.sanitizeName(newName);
+        Friend friend = findOwnedFriend(id, user).orElse(null);
+        if (friend == null) return false;
 
-            if (!newNormalized.equals(currentNormalized)
-                    && friendExists(telegramUserId, sanitizedName)) {
-                throw new IllegalArgumentException("Friend with this name already exists");
-            }
-
-            boolean keepKey = newNormalized.equals(currentNormalized);
-            String originalKey = friend.getNormalizedName();
-            friend.setName(sanitizedName);
-            if (keepKey) friend.setNormalizedName(originalKey);
-            try {
-                friendRepository.save(friend);
-            } catch (DuplicateKeyException e) {
-                throw new IllegalArgumentException("Friend with this name already exists", e);
-            }
-        });
+        var change = Update.update("name", name);
+        String normalized = Friend.normalizeName(name);
+        // Case-only edits must keep the unique birthday suffix of a namesake.
+        if (!normalized.equals(Friend.normalizeName(friend.getName()))) {
+            if (friendExists(user, name)) throw new IllegalArgumentException("Duplicate name");
+            change.set("normalizedName", normalized);
+        }
+        try {
+            return edit(id, user, change).isPresent();
+        } catch (DuplicateKeyException conflict) {
+            throw new IllegalArgumentException("Duplicate name", conflict);
+        }
     }
 
-    public void updateFriendDateById(String id, long telegramUserId, Integer year, int month, int day) {
-        var existing = findOwnedFriend(id, telegramUserId);
-        if (existing.isEmpty()) {
-            return;
-        }
+    public boolean updateFriendDateById(String id, long user, Integer year, int month, int day) {
+        Friend friend = findOwnedFriend(id, user).orElse(null);
+        if (friend == null) return false;
 
         Friend.validateBirthday(year, month, day);
-
-        Friend friend = existing.get();
         friend.setBirthYear(year);
         friend.setBirthMonth(month);
         friend.setBirthDay(day);
-        checkDistinctBirthday(namesakes(telegramUserId, friend.getName()), friend);
-        if (friend.getNormalizedName() != null && friend.getNormalizedName().contains("\0")) distinguish(friend);
-        friendRepository.save(friend);
+        checkDistinctBirthday(namesakes(user, friend.getName()), friend);
+        var change = field("birthYear", year).set("birthMonth", month).set("birthDay", day);
+        if (friend.getNormalizedName() != null && friend.getNormalizedName().contains("\0")) {
+            distinguish(friend);
+            change.set("normalizedName", friend.getNormalizedName());
+        }
+        try {
+            return edit(id, user, change).isPresent();
+        } catch (DuplicateKeyException conflict) {
+            throw new IllegalArgumentException("Duplicate birthday", conflict);
+        }
     }
 
-    public boolean updateFriendRelationshipById(String id, long telegramUserId, Relationship relationship, String custom) {
-        var friend = findOwnedFriend(id, telegramUserId).orElse(null);
+    public boolean updateFriendRelationshipById(String id, long user, Relationship relationship, String custom) {
+        var friend = findOwnedFriend(id, user).orElse(null);
         if (friend == null) return false;
         if (custom == null) friend.setRelationship(relationship);
         else friend.setCustomRelationship(custom);
-        friendRepository.save(friend);
-        return true;
+        var change = field("relationship", friend.getRelationship());
+        if (custom == null) change.unset("customRelationship");
+        else change.set("customRelationship", friend.getCustomRelationship());
+        return edit(id, user, change).isPresent();
     }
 
-    public java.util.Optional<Friend> setNotifications(String id, long user, boolean enabled) {
-        return findOwnedFriend(id, user).map(friend -> {
-            if (friend.isNotifyEnabled() == enabled) return friend;
-            friend.setNotifyEnabled(enabled);
-            return friendRepository.save(friend);
-        });
+    public Optional<Friend> setNotifications(String id, long user, boolean enabled) {
+        return edit(id, user, Update.update("notifyEnabled", enabled));
     }
 
     public List<Friend> getFriends(long telegramUserId) {

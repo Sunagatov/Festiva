@@ -46,6 +46,11 @@ year is unknown or both years match. Use the owner and friend ID for edits and
 deletion. Compare normalized display names for imports, which count every
 existing record toward capacity even when names match.
 
+Friend edits match both the stored ID and the Telegram owner in the MongoDB
+write. Use field updates without upsert. Keep each display name and its unique
+key consistent, including the birthday suffix on namesakes. A missing target
+expires the action. A database failure must never produce a success message.
+
 When changing name-related behavior, preserve:
 - trimming
 - normalization
@@ -99,6 +104,11 @@ whole stale preference snapshot over the other's setting or completion marker.
 
 UserPreferenceService owns persistent preferences. A failed session write evicts
 the local copy. The next interaction reads the stored state before continuing.
+
+Conversation and friend workflow documents expire one hour after their last
+saved change. Check the timestamp on every access, including cache hits.
+Reading a prompt must not renew it. Missing or future timestamps cannot
+authorize a pending edit. MongoDB TTL cleanup may lag behind these checks.
 
 Be careful with:
 

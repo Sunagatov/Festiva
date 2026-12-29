@@ -91,10 +91,10 @@ public class FriendCardHandler {
                 return result(get(lang, note ? "note_prompt" : "username_prompt", HtmlEscaper.escape(f.getName())), controls);
             }
             if ("erase".equals(action) || "unlink".equals(action)) {
-                if ("erase".equals(action)) friends.updateNote(user, id, null);
-                else friends.updateUsername(user, id, null);
+                var saved = "erase".equals(action) ? friends.updateNote(user, id, null)
+                        : friends.updateUsername(user, id, null);
                 states.clearState(user);
-                return card(user, friends.findOwnedFriend(id, user).orElseThrow(), lang, origin);
+                return saved.map(updated -> card(user, updated, lang, origin)).orElseGet(() -> expired(lang));
             }
             return expired(lang);
         } catch (DateTimeException | IllegalArgumentException invalid) {
@@ -105,20 +105,22 @@ public class FriendCardHandler {
     public SendMessage input(long user, Lang lang, String text, BotState state) {
         String id = workflow.getPendingId(user);
         String origin = workflow.origin(user);
-        if (origin == null || id == null || friends.findOwnedFriend(id, user).isEmpty()) {
+        if (origin == null || id == null) {
             states.clearState(user);
             return MessageBuilder.html(user, get(lang, Messages.SESSION_EXPIRED));
         }
         boolean note = state == BotState.WAITING_FOR_NOTE;
+        Friend saved;
         try {
             if (text == null) throw new IllegalArgumentException();
-            if (note) friends.updateNote(user, id, text.strip());
-            else friends.updateUsername(user, id, text.strip().replaceFirst("^@", ""));
+            saved = (note ? friends.updateNote(user, id, text.strip())
+                    : friends.updateUsername(user, id, text.strip().replaceFirst("^@", ""))).orElse(null);
         } catch (IllegalArgumentException invalid) {
             return MessageBuilder.html(user, get(lang, note ? "note_invalid" : "username_invalid"));
         }
         states.clearState(user);
-        var result = card(user, friends.findOwnedFriend(id, user).orElseThrow(), lang, origin);
+        if (saved == null) return MessageBuilder.html(user, get(lang, Messages.SESSION_EXPIRED));
+        var result = card(user, saved, lang, origin);
         return MessageBuilder.html(user, get(lang, "saved") + "\n" + result.text, result.markup);
     }
 
@@ -161,7 +163,10 @@ public class FriendCardHandler {
         if (action.startsWith("s") || action.equals("reset")) {
             Integer mask = action.equals("reset") ? null : ReminderInterval.checked(Integer.parseInt(action.substring(1)));
             if (global) prefs.setReminderMask(user, mask);
-            else friends.updateIntervals(user, f.getId(), mask);
+            else {
+                f = friends.updateIntervals(user, f.getId(), mask).orElse(null);
+                if (f == null) return expired(lang);
+            }
             return result(get(lang, "saved") + (global || f.isNotifyEnabled() ? "" : "\n" + get(lang, "muted")),
                     back(lang, back));
         }

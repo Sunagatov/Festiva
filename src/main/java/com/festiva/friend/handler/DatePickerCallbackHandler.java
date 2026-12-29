@@ -47,7 +47,10 @@ public class DatePickerCallbackHandler {
     CallbackResult typedDate(long user, Lang lang, String text) {
         var session = friendWorkflowSessionService;
         String name = session.getPendingName(user);
-        if (name == null) return sessionExpired(lang);
+        if (name == null) {
+            userStateService.clearState(user);
+            return sessionExpired(lang);
+        }
         var match = TYPED_DATE.matcher(text.strip());
         if (match.matches()) {
             int day = Integer.parseInt(match.group(1));
@@ -157,12 +160,11 @@ public class DatePickerCallbackHandler {
         }
 
         if (userStateService.getState(userId) == BotState.WAITING_FOR_EDIT_DATE) {
-            if (id == null) {
-                return sessionExpired(lang);
-            }
-
             try {
-                friendService.updateFriendDateById(id, userId, year, month, day);
+                if (id == null || !friendService.updateFriendDateById(id, userId, year, month, day)) {
+                    userStateService.clearState(userId);
+                    return sessionExpired(lang);
+                }
             } catch (IllegalArgumentException e) {
                 log.atDebug()
                         .setMessage("callback_date_edit_rejected")

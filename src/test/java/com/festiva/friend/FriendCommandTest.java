@@ -706,4 +706,46 @@ class FriendCommandTest extends IntegrationTestBase {
         click(user, disable);
         assertThat(friendService.getFriends(user).getFirst().isNotifyEnabled()).isFalse();
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void missingEditTargetExpiresWithoutSuccessOrRecreation(Lang lang) {
+        long user = 55;
+        userPreferenceService.setLanguage(user, lang);
+        for (String field : java.util.List.of(EditCallbackHandler.EDIT_FIELD_DATE, EditCallbackHandler.EDIT_FIELD_NAME)) {
+            var friend = new Friend("Fixture", null, 1, 1);
+            friendService.addFriend(user, friend);
+            click(user, field + friend.getId());
+            friendService.deleteFriendById(friend.getId(), user);
+
+            String input = field.equals(EditCallbackHandler.EDIT_FIELD_DATE) ? "12.03" : "Changed";
+            var result = commandRouter.route(update(user, input));
+            assertThat(result.getText()).contains(Messages.get(lang, Messages.SESSION_EXPIRED));
+            assertThat(userStateService.getState(user)).isEqualTo(com.festiva.state.BotState.IDLE);
+            assertThat(friendService.getFriends(user)).isEmpty();
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Lang.class)
+    void rejectedNamesDoNotAdvanceAnAddOrOverwriteAnEdit(Lang lang) {
+        long user = 56;
+        userPreferenceService.setLanguage(user, lang);
+        send(user, "/add");
+        String invalid = "Fixture\0hidden";
+        assertThat(commandRouter.route(update(user, invalid)).getText())
+                .contains(Messages.get(lang, Messages.NAME_EMPTY));
+        assertThat(friendService.getFriends(user)).isEmpty();
+        commandRouter.route(update(user, "/cancel"));
+        assertThat(userStateService.getState(user)).isEqualTo(com.festiva.state.BotState.IDLE);
+
+        var friend = new Friend("Original", null, 1, 1);
+        friendService.addFriend(user, friend);
+        click(user, EditCallbackHandler.EDIT_FIELD_NAME + friend.getId());
+        assertThat(commandRouter.route(update(user, invalid)).getText())
+                .contains(Messages.get(lang, Messages.NAME_EMPTY));
+        assertThat(friendService.getFriends(user)).singleElement().extracting(Friend::getName).isEqualTo("Original");
+        assertThat(commandRouter.route(update(user, "Corrected")).getText())
+                .contains(Messages.get(lang, Messages.EDIT_NAME_DONE, "Corrected"));
+    }
 }

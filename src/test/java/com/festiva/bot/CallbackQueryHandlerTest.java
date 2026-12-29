@@ -56,7 +56,7 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     @Mock private com.festiva.holiday.HolidayHandler holidays;
     @Mock private UserStateService userStateService;
     private final FriendMongoRepository repository = mock(FriendMongoRepository.class);
-    @Spy private FriendService friendService = new FriendService(repository);
+    @Spy private FriendService friendService = new FriendService(repository, mock(org.springframework.data.mongodb.core.MongoTemplate.class));
     @Mock private UpcomingBirthdaysCommandHandler upcomingHandler;
     @Mock private SearchCommandHandler searchHandler;
     @Mock private TodayCommandHandler todayHandler;

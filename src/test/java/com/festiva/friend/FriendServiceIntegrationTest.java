@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.bson.Document;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -22,6 +24,7 @@ class FriendServiceIntegrationTest extends IntegrationTestBase {
 
     @Autowired FriendService friendService;
     @Autowired FriendMongoRepository repo;
+    @Autowired MongoTemplate mongo;
 
     @BeforeEach
     void clean() { repo.deleteAll(); }
@@ -99,5 +102,72 @@ class FriendServiceIntegrationTest extends IntegrationTestBase {
         assertThat(result.overCapacity()).isOne();
         assertThat(friendService.getFriends(1L)).hasSize(FriendService.FRIEND_CAP).anyMatch(f -> !f.hasYear() && f.getBirthDay() == 29);
         assertThat(friendService.getFriends(2L)).hasSize(1);
+    }
+
+    @Test
+    void editingOneFieldPreservesDataWrittenByOtherVersions() {
+        var friend = new Friend("Fixture", null, 2, 29);
+        friendService.addFriend(1L, friend);
+        var raw = mongo.getCollection(mongo.getCollectionName(Friend.class));
+        var owner = new Document("telegramUserId", 1L);
+        raw.updateOne(owner, new Document("$set", new Document("extraField", "retained")));
+
+        String id = friend.getId();
+        friendService.updateNote(1L, id, "Example");
+        friendService.updateFriendNameById(id, 1L, "Renamed");
+        friendService.updateFriendDateById(id, 1L, 2000, 2, 29);
+        friendService.updateUsername(1L, id, "fixture_user");
+        friendService.updateIntervals(1L, id, 1);
+        friendService.setNotifications(id, 1L, false);
+        friendService.updateFriendRelationshipById(id, 1L, null, "Example label");
+
+        assertThat(raw.find(owner).first()).containsEntry("extraField", "retained")
+                .containsEntry("name", "Renamed").containsEntry("normalizedName", "renamed")
+                .containsEntry("birthYear", 2000).containsEntry("note", "Example")
+                .containsEntry("telegramUsername", "fixture_user").containsEntry("reminderMask", 1)
+                .containsEntry("notifyEnabled", false).containsEntry("customRelationship", "Example label");
+    }
+
+    @Test
+    void editsCannotCrossOwnersOrRecreateADeletedFriend() {
+        var friend = new Friend("Fixture", 2000, 2, 29);
+        friendService.addFriend(1L, friend);
+        String id = friend.getId();
+
+        assertThat(friendService.updateNote(2L, id, "Hidden")).isEmpty();
+        assertThat(friendService.updateUsername(2L, id, "fixture_user")).isEmpty();
+        assertThat(friendService.updateIntervals(2L, id, 1)).isEmpty();
+        assertThat(friendService.setNotifications(id, 2L, false)).isEmpty();
+        assertThat(friendService.updateFriendDateById(id, 2L, null, 1, 2)).isFalse();
+        assertThat(friendService.updateFriendNameById(id, 2L, "Changed")).isFalse();
+        assertThat(friendService.updateFriendRelationshipById(id, 2L, null, "Changed")).isFalse();
+        assertThat(repo.findById(id)).contains(friend);
+
+        friendService.deleteFriendById(id, 1L);
+        assertThat(friendService.updateNote(1L, id, "Late")).isEmpty();
+        assertThat(repo.findById(id)).isEmpty();
+    }
+
+    @Test
+    void repeatedEditsCanClearOptionalValuesWithoutChangingAnotherNamesake() {
+        var original = new Friend("Fixture", 1990, 1, 1);
+        var second = new Friend("Fixture", 2000, 2, 29);
+        friendService.addBirthday(1L, original);
+        friendService.addBirthday(1L, second);
+        String id = second.getId();
+        friendService.updateNote(1L, id, "Temporary");
+        friendService.updateIntervals(1L, id, 1);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThat(friendService.updateFriendDateById(id, 1L, null, 2, 29)).isTrue();
+            assertThat(friendService.updateNote(1L, id, null)).isPresent();
+            assertThat(friendService.updateIntervals(1L, id, null)).isPresent();
+        }
+
+        var saved = repo.findById(id).orElseThrow();
+        assertThat(saved.getBirthYear()).isNull();
+        assertThat(saved.getReminderMask()).isNull();
+        assertThat(saved.getNote()).isNull();
+        assertThat(saved.getNormalizedName()).isNotEqualTo(original.getNormalizedName());
+        assertThat(repo.findById(original.getId())).contains(original);
     }
 }

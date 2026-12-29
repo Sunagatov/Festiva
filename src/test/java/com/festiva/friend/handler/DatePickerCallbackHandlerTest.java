@@ -243,6 +243,7 @@ class DatePickerCallbackHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("handleDayPick in edit flow → updates date and clears state")
     void handleDayPick_editFlow_updatesDate() {
+        when(friendService.updateFriendDateById("id-alice", 1L, 1990, 3, 15)).thenReturn(true);
         when(userStateService.getState(1L)).thenReturn(BotState.WAITING_FOR_EDIT_DATE);
         when(friendWorkflowSessionService.getPendingId(1L)).thenReturn("id-alice");
 

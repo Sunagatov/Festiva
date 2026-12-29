@@ -27,13 +27,13 @@ Name editing is text-based; date editing reuses the date picker; relationship ed
 
 1. `/edit` shows a paginated list of friends (10 per page) sorted by day/month.
 2. If the friend list is empty, bot shows an empty state message.
-3. User selects a friend → bot shows a field picker with 4 options: Name, Date, Relationship, Notifications toggle.
-4. **Name edit:** user types a new name; same validation rules as `add-friend` apply, except the same name (case-insensitive) is allowed (renaming to same name is a no-op save).
-5. **Date edit:** reuses the date picker (year → month → day); same future-date validation applies.
+3. User selects a friend → bot shows a field picker with Name, Date, Relationship, Notifications, Telegram username, Note and a separate removal action.
+4. **Name edit:** user types a new name; same validation rules as `add-friend` apply, except the same name (case-insensitive) is allowed (case changes preserve the unique name key).
+5. **Date edit:** accepts typed dates and the date picker. The year may be unknown. Future dates are rejected.
 6. **Relationship edit:** reuses the relationship picker; user can change or clear the relationship.
-7. **Notifications toggle:** immediately toggles `notifyEnabled` on the friend; no confirmation step.
+7. **Notifications toggle:** sets the requested on/off value immediately. Replaying the same action keeps that value.
 8. All edits are identified by friend `id` (MongoDB `_id`), not by name — safe against concurrent renames.
-9. After each edit, state is cleared and bot shows a success message with a `/edit` hint.
+9. After a successful name, date or relationship change, the bot clears the input state and offers navigation buttons.
 
 ---
 
@@ -110,6 +110,7 @@ User taps a relationship or Skip
 |---|---|---|
 | No friends | `/edit` with empty list | `friends_empty` |
 | Friend deleted between list and tap | Friend ID not found in DB | `session_expired` |
+| Friend removed before an edit is saved | Owner and ID no longer match a record | `session_expired`, no replacement record |
 | Session expired during name edit | `pendingName` is null | `session_expired` |
 | Blank new name | User sends empty/whitespace | `name_empty` |
 | New name too long | Name > 100 chars | `name_too_long` |
@@ -151,10 +152,10 @@ User taps a relationship or Skip
 | Name too long | `name_too_long` | "⚠️ Name is too long (max 100 characters). Please enter a shorter name, or tap /cancel to stop." |
 | Duplicate name | `name_exists` | "⚠️ A friend named "%s" already exists. Please enter a different name, or tap /cancel to stop." |
 | Future date | `date_future_error` | "⚠️ Birth date can't be in the future. Please pick a past date, or tap /cancel to stop." |
-| Name updated | `edit_name_done` | "✅ Name updated to **%s**! Use /edit to make more changes." |
-| Date updated | `edit_date_done` | "✅ Birth date for **%s** updated! Use /edit to make more changes." |
-| Relationship updated | `edit_rel_done` | "✅ Relationship updated for **%s**! Use /edit to make more changes." |
-| Notification toggled | `edit_notify_toggled` | "🔔 Notifications for **%s**: **%s**. Use /edit to make more changes." |
+| Name updated | `edit_name_done` | "✅ Name updated to **%s**!" |
+| Date updated | `edit_date_done` | "✅ Birth date for **%s** updated!" |
+| Relationship updated | `edit_rel_done` | "✅ Relationship updated for **%s**!" |
+| Notification toggled | `edit_notify_toggled` | "🔔 Notifications for **%s**: **%s**." |
 
 ---
 
@@ -183,39 +184,35 @@ Edits the `friends` collection. No new documents created.
 
 | Field Modified | Type | Notes |
 |---|---|---|
-| `name` | `String` | Max 100 chars, unique per user (case-insensitive) |
-| `birthDate` | `LocalDate` | Must not be in the future |
-| `relationship` | `Relationship` | Enum, nullable — can be cleared via Skip |
-| `notifyEnabled` | `boolean` | Toggled in-place |
+| `name`, `normalizedName` | String | Limit 100 characters for the display name. Preserve keys for namesakes on case-only edits. |
+| `birthMonth`, `birthDay`, `birthYear` | Integer | Year optional. Update the namesake key if the birthday changes. |
+| `relationship`, `customRelationship` | Enum and text | A preset or Skip clears the custom label. |
+| `notifyEnabled`, `reminderMask` | Boolean and integer | Muting keeps the selected intervals. A missing mask inherits account defaults. |
+| `telegramUsername`, `note` | Optional text | A valid username enables Write. Notes stay private to the owner. |
 
-> Lookup is always by `id` (`_id` in MongoDB), never by name.
+## 11. Security and privacy
 
----
+The bot handles friend edits in private chat. Existing selection checks use
+the caller's Telegram ID and the friend ID. The database write also matches
+both IDs. MongoDB updates only the selected fields and returns the resulting
+friend. An expired target receives the same response as an inaccessible one.
+A failed write must never trigger an automatic resubmission.
 
-## 11. Security & Privacy
+The one-hour window runs from the last saved change in each session.
+Reading the cached state or reopening the database connection cannot extend it.
+See [Domain and state](../ai/DOMAIN_AND_STATE.md).
 
-- **Ownership:** `findFriendById` returns the friend regardless of owner — ownership is implicitly trusted via the Telegram session. A malicious user crafting a callback with another user's friend ID could theoretically edit it.
-- **Deletion:** Friend data is removed on `/deleteaccount`.
-- **Exposure:** `telegramUserId` and MongoDB `id` must not appear in user-facing messages.
+## 12. Metrics and observability
 
----
+Keep names, notes, usernames, dates and identifiers out of diagnostics.
+For example, a rejected date edit logs `callback_date_edit_rejected` at
+debug level with only the `hasYear` flag.
 
-## 12. Metrics & Observability
+## 13. Known limitations
 
-| Event | Log Level | Key Fields |
-|---|---|---|
-| `friend.date.updated` | `DEBUG` | `userId`, `name` |
-| `friend.relationship.updated` | `DEBUG` | `userId`, `name` / `id`, `rel` |
-
-> Name update and notify toggle have no structured log events currently.
-
----
-
-## 13. Known Limitations
-
-- **Ownership not enforced on edit:** `findFriendById` does not verify `telegramUserId` matches the caller. A crafted callback with another user's friend ID would succeed. (Compare: `handleRemove` in `CallbackQueryHandler` does check ownership.)
-- **No log event for name update or notify toggle** — gaps in observability.
-- **Pagination page size (10) is hardcoded** in `FriendPicker.PAGE_SIZE`.
+A single Telegram update worker serializes interactive changes. The duplicate
+birthday check spans multiple friends and relies on this deployment model.
+An atomic update protects one document and does not serialize the full list.
 
 ---
 
@@ -238,7 +235,6 @@ Edits the `friends` collection. No new documents created.
 
 ## 16. Open Questions
 
-- [ ] Should ownership be enforced in `findFriendById` calls within edit callbacks? (see Known Limitations)
 - [ ] Should a successful edit return the user to the field picker (to allow multiple edits in one session) rather than clearing state entirely?
 
 ---
@@ -250,11 +246,10 @@ Edits the `friends` collection. No new documents created.
 | `EditFriendCommandHandlerTest.java` | Empty list, session expired, blank/long/duplicate name, same-name case-insensitive, valid rename, state cleared, RU language |
 | `EditCallbackHandlerTest.java` | Friend selection, field picker buttons, name/date/notify callbacks, not-found → session expired, notify toggle, RU language |
 
-**Not covered by tests:**
-- Date edit flow end-to-end (date picker → `WAITING_FOR_EDIT_DATE` → save)
-- Relationship edit flow end-to-end
-- Pagination (> 10 friends, ◀ / ▶ buttons)
-- Ownership vulnerability (cross-user edit via crafted callback)
+Integration coverage includes ownership and repeated updates in
+`FriendServiceIntegrationTest`, plus relationship selection and expired
+name/date edits in `FriendCommandTest`. Actual mobile rendering and
+Telegram delivery require separate evidence.
 
 ---
 
@@ -263,3 +258,4 @@ Edits the `friends` collection. No new documents created.
 | Date | Change |
 |---|---|
 | 2025-07-14 | Initial spec created |
+| 2026-12-29 | Corrected ownership, field updates, session expiry and edit responses. |

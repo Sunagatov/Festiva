@@ -40,11 +40,6 @@ class EditFriendCommandHandlerTest extends MessagesTestSupport {
         lenient().when(userPreferenceService.getLanguage(anyLong())).thenReturn(Lang.EN);
         lenient().when(friendWorkflowSessionService.getPendingName(anyLong())).thenReturn("Alice");
         lenient().when(friendWorkflowSessionService.getPendingId(anyLong())).thenReturn("id-alice");
-
-        com.festiva.friend.entity.Friend alice = new com.festiva.friend.entity.Friend("Alice", java.time.LocalDate.of(1990, 1, 1));
-        alice.setId("id-alice");
-        alice.setTelegramUserId(1L);
-        lenient().when(friendService.findOwnedFriend("id-alice", 1L)).thenReturn(java.util.Optional.of(alice));
     }
 
     @Test
@@ -102,7 +97,7 @@ class EditFriendCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("handleState with duplicate name (different friend) → name_exists error")
     void handleState_duplicateName_returnsNameExists() {
-        when(friendService.friendExists(1L, "Bob")).thenReturn(true);
+        when(friendService.updateFriendNameById("id-alice", 1L, "Bob")).thenThrow(new IllegalArgumentException());
 
         assertThat(handler.handleState(update("Bob")).getText())
                 .contains(Messages.get(Lang.EN, Messages.NAME_EXISTS, "Bob"));
@@ -111,7 +106,7 @@ class EditFriendCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("handleState same name (case-insensitive) → skips duplicate check and succeeds")
     void handleState_sameNameCaseInsensitive_succeeds() {
-        when(friendService.friendExists(1L, "alice")).thenReturn(true);
+        when(friendService.updateFriendNameById("id-alice", 1L, "alice")).thenReturn(true);
 
         assertThat(handler.handleState(update("alice")).getText())
                 .contains(Messages.get(Lang.EN, Messages.EDIT_NAME_DONE, "alice"));
@@ -121,7 +116,7 @@ class EditFriendCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("handleState valid new name → updates name, clears state, returns edit_name_done")
     void handleState_validName_updatesAndClearsState() {
         when(friendWorkflowSessionService.getPendingId(1L)).thenReturn("id-alice");
-        when(friendService.friendExists(1L, "Bob")).thenReturn(false);
+        when(friendService.updateFriendNameById("id-alice", 1L, "Bob")).thenReturn(true);
 
         assertThat(handler.handleState(update("Bob")).getText())
                 .contains(Messages.get(Lang.EN, Messages.EDIT_NAME_DONE, "Bob"));
@@ -132,7 +127,7 @@ class EditFriendCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("handleState success → returns quick action buttons")
     void handleState_success_returnsQuickActions() {
-        when(friendService.friendExists(1L, "Bob")).thenReturn(false);
+        when(friendService.updateFriendNameById("id-alice", 1L, "Bob")).thenReturn(true);
 
         var result = handler.handleState(update("Bob"));
         assertThat(result.getText()).doesNotContain("/edit");
