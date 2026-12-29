@@ -239,4 +239,28 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         return new com.festiva.metrics.TelegramPollingMetrics(
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
+
+    @Test void aFailingMeterCannotTriggerAFallbackAfterASuccessfulReply() throws Exception {
+        var client = mock(TelegramClient.class);
+        var router = mock(CommandRouter.class);
+        var metrics = mock(MetricsSender.class);
+        var update = new Update();
+        var message = new Message();
+        message.setFrom(new User(42L, "Fixture", false));
+        message.setChat(new org.telegram.telegrambots.meta.api.objects.chat.Chat(42L, "private"));
+        message.setText("/help");
+        update.setMessage(message);
+        var reply = SendMessage.builder().chatId(42L).text("Help").build();
+        when(router.route(update)).thenReturn(reply);
+        org.mockito.Mockito.doThrow(new IllegalStateException("unavailable")).when(metrics)
+                .sendMetrics(org.mockito.ArgumentMatchers.eq(update), org.mockito.ArgumentMatchers.eq("SUCCESS"),
+                        org.mockito.ArgumentMatchers.anyLong());
+        var bot = new BirthdayBot(router, mock(CallbackQueryHandler.class), client,
+                "unused", metrics, mock(BotCommandsService.class), mock(com.festiva.state.UserStateService.class),
+                mock(UserPreferenceService.class), new BotAbuseGuard(30, 300, 3, 20),
+                io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
+        bot.consume(update);
+        verify(client).execute(reply);
+        org.mockito.Mockito.verifyNoMoreInteractions(client);
+    }
 }

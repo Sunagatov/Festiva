@@ -158,9 +158,10 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
             if (expired) return;
         }
 
+        String type = update.hasCallbackQuery() ? "callback" : update.hasMessage() ? "message" : "other";
         Observation.createNotStarted("festiva.telegram.update", observationRegistry)
-                .lowCardinalityKeyValue("update.type", update.hasCallbackQuery() ? "callback" : update.hasMessage() ? "message" : "other")
-                .observe(() -> processUpdate(update));
+                .lowCardinalityKeyValue("update.type", type)
+                .observe(() -> processUpdate(update, type));
     }
 
     private void recordAccess(long user, long at, boolean blocked) {
@@ -171,74 +172,17 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
         }
     }
 
-    private void processUpdate(Update update) {
-        long startTime = System.currentTimeMillis();
-        String updateType = update.hasCallbackQuery() ? "callback" : update.hasMessage() ? "message" : "other";
+    private void processUpdate(Update update, String updateType) {
+        long startTime = System.nanoTime();
         long userId = extractUserId(update);
         long chatId = extractChatId(update);
+        String status = "SUCCESS";
         try {
-            if (chatId != 0 && userId != 0 && chatId != userId) {
-                Lang lang = userPreferenceService.getLanguage(userId);
-                telegramClient.execute(SendMessage.builder()
-                        .chatId(chatId)
-                        .text(Messages.get(lang, Messages.PRIVATE_CHAT_ONLY))
-                        .build());
-                metricsSender.sendMetrics(update, "SUCCESS", System.currentTimeMillis() - startTime);
-                return;
-            }
-            if (chatId > 0 && userId > 0) {
-                long at = update.hasCallbackQuery() ? java.time.Instant.now().getEpochSecond()
-                        : update.getMessage().getDate() == null ? 0 : update.getMessage().getDate();
-                commandsService.ensureCommandsForUser(chatId, userPreferenceService.privateInteraction(userId, at));
-            }
-            if (update.hasCallbackQuery()) {
-                var callback = update.getCallbackQuery();
-                if (callback.getMessage() == null || callback.getData() == null) return;
-                int message = callback.getMessage().getMessageId();
-                String action = callback.getData();
-                // A different message must never inherit an outstanding note, date or name input.
-                if (!BirthdayView.IGNORE.equals(action) && history.differentPrompt(userId, message)
-                        && sessions.getState(userId) != BotState.IDLE) {
-                    sessions.clearState(userId);
-                }
-                String search = history.search(userId, message);
-                EditMessageText edit = callbackQueryHandler.handle(callback, search);
-                if (edit != null) {
-                    var path = history.callback(userId, message, action, edit.getReplyMarkup(), userPreferenceService.getLanguage(userId));
-                    try {
-                        telegramClient.execute(edit);
-                        history.remember(userId, message, new MenuHistory.Reply(path, search), edit.getReplyMarkup(), sessions.getState(userId));
-                    } catch (TelegramApiException e) {
-                        if (e.getMessage() == null || !e.getMessage().contains("message is not modified")) {
-                            throw e;
-                        }
-                    }
-                }
-            } else if (update.hasMessage()) {
-                var before = sessions.getState(userId);
-                SendMessage response = commandRouter.route(update);
-                if (response != null) {
-                    String text = update.getMessage().getText();
-                    var after = sessions.getState(userId);
-                    if (response.getReplyMarkup() == null && (before == BotState.WAITING_FOR_BULK_ADD
-                            || before == BotState.WAITING_FOR_EVENT || before == BotState.WAITING_FOR_ICS_FILE))
-                        response.setReplyMarkup(Navigation.backMarkup(userPreferenceService.getLanguage(userId), "NAV:add"));
-                    var markup = response.getReplyMarkup() instanceof InlineKeyboardMarkup inline ? inline : null;
-                    var reply = history.reply(userId, Navigation.entry(text), text, before, after,
-                            markup, userPreferenceService.getLanguage(userId));
-                    var sent = telegramClient.execute(response);
-                    if (sent != null && sent.getMessageId() != null)
-                        history.remember(userId, sent.getMessageId(), reply, markup, after);
-                    if (text != null && text.matches("/start(?:@\\w+)?(?:\\s.*)?") && chatId == userId && userId > 0) {
-                        offerHolidaySetup(userId);
-                    }
-                }
-            }
-            metricsSender.sendMetrics(update, "SUCCESS", System.currentTimeMillis() - startTime);
-        } catch (TelegramApiException | RuntimeException e) {
+            routeUpdate(update, userId, chatId);
+        } catch (TelegramApiException | RuntimeException failure) {
+            status = "ERROR";
             Observation current = observationRegistry.getCurrentObservation();
             if (current != null) current.error(new IllegalStateException("UPDATE_FAILED"));
-            metricsSender.sendMetrics(update, "ERROR", System.currentTimeMillis() - startTime);
             log.atError()
                     .setMessage("telegram_update_processing_failed")
                     .addKeyValue("updateType", updateType)
@@ -257,6 +201,75 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
                         .setMessage("telegram_update_fallback_message_failed")
                         .log();
             }
+        }
+        // Telemetry must never turn a completed command into a second, misleading reply.
+        try {
+            metricsSender.sendMetrics(update, status, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startTime));
+        } catch (RuntimeException unavailable) {
+            log.warn("telegram_update_metrics_failed");
+        }
+    }
+
+    private void routeUpdate(Update update, long userId, long chatId) throws TelegramApiException {
+        if (chatId != 0 && userId != 0 && chatId != userId) {
+            Lang lang = userPreferenceService.getLanguage(userId);
+            telegramClient.execute(SendMessage.builder()
+                    .chatId(chatId)
+                    .text(Messages.get(lang, Messages.PRIVATE_CHAT_ONLY))
+                    .build());
+            return;
+        }
+        if (chatId > 0 && userId > 0) {
+            long at = update.hasCallbackQuery() ? java.time.Instant.now().getEpochSecond()
+                    : update.getMessage().getDate() == null ? 0 : update.getMessage().getDate();
+            commandsService.ensureCommandsForUser(chatId, userPreferenceService.privateInteraction(userId, at));
+        }
+        if (update.hasCallbackQuery()) handleCallback(update, userId);
+        else if (update.hasMessage()) handleMessage(update, userId, chatId);
+    }
+
+    private void handleCallback(Update update, long userId) throws TelegramApiException {
+        var callback = update.getCallbackQuery();
+        if (callback.getMessage() == null || callback.getData() == null) return;
+        int message = callback.getMessage().getMessageId();
+        String action = callback.getData();
+        // A different message must never inherit an outstanding note, date or name input.
+        if (!BirthdayView.IGNORE.equals(action) && history.differentPrompt(userId, message)
+                && sessions.getState(userId) != BotState.IDLE) {
+            sessions.clearState(userId);
+        }
+        String search = history.search(userId, message);
+        EditMessageText edit = callbackQueryHandler.handle(callback, search);
+        if (edit == null) return;
+        var path = history.callback(userId, message, action, edit.getReplyMarkup(), userPreferenceService.getLanguage(userId));
+        try {
+            telegramClient.execute(edit);
+            history.remember(userId, message, new MenuHistory.Reply(path, search), edit.getReplyMarkup(), sessions.getState(userId));
+        } catch (TelegramApiException e) {
+            if (e.getMessage() == null || !e.getMessage().contains("message is not modified")) {
+                throw e;
+            }
+        }
+    }
+
+    private void handleMessage(Update update, long userId, long chatId) throws TelegramApiException {
+        var before = sessions.getState(userId);
+        SendMessage response = commandRouter.route(update);
+        if (response == null) return;
+        String text = update.getMessage().getText();
+        var after = sessions.getState(userId);
+        Lang language = userPreferenceService.getLanguage(userId);
+        if (response.getReplyMarkup() == null && (before == BotState.WAITING_FOR_BULK_ADD
+                || before == BotState.WAITING_FOR_EVENT || before == BotState.WAITING_FOR_ICS_FILE))
+            response.setReplyMarkup(Navigation.backMarkup(language, "NAV:add"));
+        var markup = response.getReplyMarkup() instanceof InlineKeyboardMarkup inline ? inline : null;
+        var reply = history.reply(userId, Navigation.entry(text), text, before, after,
+                markup, language);
+        var sent = telegramClient.execute(response);
+        if (sent != null && sent.getMessageId() != null)
+            history.remember(userId, sent.getMessageId(), reply, markup, after);
+        if (userId > 0 && chatId == userId && text != null && text.matches("/start(?:@\\w+)?(?:\\s.*)?")) {
+            offerHolidaySetup(userId);
         }
     }
 

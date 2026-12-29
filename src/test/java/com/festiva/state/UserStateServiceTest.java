@@ -108,4 +108,22 @@ class UserStateServiceTest {
         assertThat(service.getState(1L)).isEqualTo(BotState.IDLE);
         assertThat(service.pendingEvent(1L)).isNull();
     }
+
+    @Test void failedDraftCleanupCannotLeaveACachedResetThatNeverReachedStorage() {
+        service.setState(1L, BotState.WAITING_FOR_ICS_CONFIRM);
+        var persisted = new UserSession();
+        persisted.setState(BotState.WAITING_FOR_ICS_CONFIRM);
+        when(userSessionRepository.findById(1L)).thenReturn(Optional.of(persisted));
+        org.mockito.Mockito.doThrow(new IllegalStateException("unavailable")).when(pendingIcsImportRepository).deleteByUserId(1L);
+        assertThatThrownBy(() -> service.clearState(1L)).isInstanceOf(IllegalStateException.class);
+        assertThat(service.getState(1L)).isEqualTo(BotState.WAITING_FOR_ICS_CONFIRM);
+    }
+
+    @Test void interruptedRemovalCannotReuseTheSameConfirmation() {
+        var token = service.beginRemoval(1L, "friend");
+        org.mockito.Mockito.doThrow(new IllegalStateException("unavailable")).doNothing()
+                .when(pendingIcsImportRepository).deleteByUserId(1L);
+        assertThatThrownBy(() -> service.consumeRemoval(1L, "friend", token)).isInstanceOf(IllegalStateException.class);
+        assertThat(service.consumeRemoval(1L, "friend", token)).isFalse();
+    }
 }

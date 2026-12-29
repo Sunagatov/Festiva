@@ -90,13 +90,19 @@ public class UserStateService {
     }
 
     public void clearState(long userId) {
-        UserSession s = session(userId);
-        s.setState(BotState.IDLE);
-        s.setPendingEvent(null);
-        s.setPendingRemoval(null);
-        friendWorkflowSessionService.clear(userId);
-        pendingIcsImportService.delete(userId);
-        saveSession(s);
+        try {
+            friendWorkflowSessionService.clear(userId);
+            pendingIcsImportService.delete(userId);
+        } catch (RuntimeException failure) {
+            // Discard single-use confirmations and reload the stored state on the next update.
+            cache.invalidate(userId);
+            throw failure;
+        }
+        UserSession current = session(userId);
+        current.setPendingEvent(null);
+        current.setPendingRemoval(null);
+        current.setState(BotState.IDLE);
+        saveSession(current);
     }
 
     public void removeSession(long userId) {
