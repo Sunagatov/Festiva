@@ -60,8 +60,11 @@ public class AddFriendCommandHandler implements StatefulCommandHandler {
 
         userStateService.setState(userId, BotState.WAITING_FOR_ADD_FRIEND_NAME);
         String input = update.getMessage().getText();
-        if (input != null && input.startsWith("/add ") && !input.substring(5).isBlank())
-            return accept(chatId, userId, lang, input.substring(5).trim());
+        if (input != null && input.stripLeading().startsWith("/")) {
+            // The router has already matched /add, including Telegram's @bot suffix.
+            String[] parts = input.strip().split("\\s+", 2);
+            if (parts.length == 2) return accept(chatId, userId, lang, parts[1]);
+        }
         return MessageBuilder.html(chatId, Messages.get(lang, Messages.ENTER_NAME), com.festiva.command.Navigation.backMarkup(lang, "NAV:add"));
     }
 

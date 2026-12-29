@@ -55,6 +55,20 @@ class FriendCommandTest extends IntegrationTestBase {
         userPreferenceRepository.deleteAll();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"/add@fixture_bot ", "  /add\t", "/add\n"})
+    void routedQuickAddPreservesArgumentsAndStillRequiresConfirmation(String command) {
+        long user = 1L;
+        var preview = send(user, command + "Alex 29.02.2000");
+        assertThat(friendService.getFriends(user)).isEmpty();
+
+        click(user, action(preview, "QA:save:"));
+        assertThat(friendService.getFriends(user)).singleElement().satisfies(friend -> {
+            assertThat(friend.getName()).isEqualTo("Alex");
+            assertThat(friend.getBirthDay()).isEqualTo(29);
+        });
+    }
+
     @Test
     @DisplayName("/add → name → year/month/day callbacks → persists friend and confirms")
     void addFriend_persistsAndConfirms() {
