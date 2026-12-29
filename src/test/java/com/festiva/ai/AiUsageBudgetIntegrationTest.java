@@ -41,4 +41,27 @@ class AiUsageBudgetIntegrationTest extends IntegrationTestBase {
         assertThat(new AiUsageBudget(mongo, 0, today).reserve()).isFalse();
         assertThat(mongo.getCollection(AiUsageBudget.COLLECTION).countDocuments()).isZero();
     }
+
+    @Test
+    void aLateReservationCannotRewindTheDayOrRefillTheNewAllowance() {
+        Clock tomorrow = Clock.offset(today, java.time.Duration.ofDays(1));
+        var current = new AiUsageBudget(mongo, 2, tomorrow);
+        var late = new AiUsageBudget(mongo, 2, today);
+
+        assertThat(current.reserve()).isTrue();
+        assertThat(late.reserve()).isFalse();
+        assertThat(current.reserve()).isTrue();
+        assertThat(late.reserve()).isFalse();
+        assertThat(current.reserve()).isFalse();
+    }
+
+    @Test
+    void aDamagedCounterCannotAuthorizePaidWork() {
+        var record = new org.bson.Document("_id", "ics-name-extraction")
+                .append("day", "2026-11-05").append("used", -1);
+        var collection = mongo.getCollection(AiUsageBudget.COLLECTION);
+        collection.insertOne(record);
+        assertThat(new AiUsageBudget(mongo, 2, today).reserve()).isFalse();
+        assertThat(collection.find().first()).isEqualTo(record);
+    }
 }

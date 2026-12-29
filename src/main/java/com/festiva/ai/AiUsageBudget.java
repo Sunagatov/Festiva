@@ -50,19 +50,22 @@ public class AiUsageBudget {
     public boolean reserve() {
         if (limit == 0) return decision(false, "blocked");
         String day = LocalDate.now(clock).toString();
+        // ISO dates sort chronologically. A late request must never rewind a newer day's counter.
+        var available = new Document("$type", List.of("int", "long")).append("$gte", 0).append("$lt", limit);
         var query = new BasicQuery(new Document("_id", "ics-name-extraction").append("$or", List.of(
-                new Document("day", new Document("$ne", day)), new Document("used", new Document("$lt", limit)))));
+                new Document("day", new Document("$lt", day)),
+                new Document("day", day).append("used", available))));
         var used = new Document("$cond", List.of(new Document("$eq", List.of("$day", day)),
                 new Document("$add", List.of("$used", 1)), 1));
         var update = AggregationUpdate.from(List.of((AggregationOperation) context ->
                 new Document("$set", new Document("day", day).append("used", used))));
         try {
-            if (mongo.findAndModify(query, update, FindAndModifyOptions.options().returnNew(true),
-                    Document.class, COLLECTION) != null) return decision(true, "allowed");
-            try {
-                mongo.insert(new Document("_id", "ics-name-extraction").append("day", day).append("used", 1), COLLECTION);
-                return decision(true, "allowed");
-            } catch (DuplicateKeyException ignored) { return decision(false, "blocked"); }
+            var options = FindAndModifyOptions.options().upsert(true).returnNew(true);
+            boolean reserved = mongo.findAndModify(query, update, options, Document.class, COLLECTION) != null;
+            return decision(reserved, reserved ? "allowed" : "unavailable");
+        } catch (DuplicateKeyException ignored) {
+            // An existing document failed the reservation predicate. Its unique _id prevents a refill.
+            return decision(false, "blocked");
         } catch (DataAccessException ignored) {
             return decision(false, "unavailable"); // Skip optional paid work when the allowance cannot be checked.
         }
