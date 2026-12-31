@@ -83,7 +83,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         if (group.equals("british")) return britain(true);
         var selection = inGroup(group);
         var events = selection.events();
-        page = Math.min(page, Math.max(0, (events.size() - 1) / PAGE));
+        page = currentPage(events.size(), page);
         var rows = new ArrayList<InlineKeyboardRow>();
         long selected = events.stream().filter(e -> settings.enabled().contains(e.id())).count();
         String title = "<b>" + label("title_" + group) + "</b>\n"
@@ -150,7 +150,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         if (selection.invalidCount() > 0) text += "\n" + label("incomplete");
         else if (events.isEmpty()) text += "\n" + label("empty");
         // Disabling the last item on a page can shrink the upcoming list before Back.
-        page = Math.min(page, Math.max(0, (events.size() - 1) / PAGE));
+        page = currentPage(events.size(), page);
         String origin = ":H:cat:" + group + ":" + page;
         for (var e : slice(events, page)) {
             String status = group.equals("soon") ? "" : check(settings.enabled().contains(e.id()));
@@ -254,6 +254,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
                 .sorted(Comparator.comparing((Friend f) -> !suggested(e, f))
                         .thenComparing(Friend::getName, String.CASE_INSENSITIVE_ORDER).thenComparing(Friend::getId))
                 .toList() : linked(e, friends);
+        page = currentPage(people.size(), page);
         var rows = new ArrayList<InlineKeyboardRow>();
         for (Friend f : slice(people, page)) {
             if (select) {
@@ -318,8 +319,12 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
                 InlineKeyboardMarkup.builder().keyboard(rows).build());
     }
 
+    static int currentPage(int size, int page) {
+        if (page < 0) throw new IllegalArgumentException();
+        return Math.min(page, Math.max(0, (size - 1) / PAGE));
+    }
+
     private static <T> List<T> slice(List<T> values, int page) {
-        if (page < 0 || page > Math.max(0, (values.size() - 1) / PAGE)) throw new IllegalArgumentException();
         return values.subList(page * PAGE, Math.min((page + 1) * PAGE, values.size()));
     }
 

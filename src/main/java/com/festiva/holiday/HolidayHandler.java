@@ -4,6 +4,7 @@ import com.festiva.bot.CallbackResult;
 import com.festiva.command.MessageBuilder;
 import com.festiva.command.StatefulCommandHandler;
 import com.festiva.friend.api.FriendService;
+import com.festiva.friend.entity.Friend;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.state.BotState;
@@ -19,6 +20,7 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import java.time.DateTimeException;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.festiva.holiday.HolidayCalendar.*;
 
@@ -88,12 +90,13 @@ public class HolidayHandler implements StatefulCommandHandler {
             };
             if (parts.length != count) throw new IllegalArgumentException();
             var view = views(user, lang);
-            // A stale deletion button must never discard a newer text input.
-            if (!Set.of("new", "edit", "delete", "keep").contains(action)
+            // Rejected actions must leave the current input prompt intact.
+            var result = navigate(view, user, action, parts);
+            if (!action.equals("new") && !action.equals("edit")
                     && sessions.getState(user) == BotState.WAITING_FOR_EVENT) {
                 sessions.clearState(user);
             }
-            return navigate(view, user, action, parts);
+            return result;
         } catch (IllegalArgumentException | IndexOutOfBoundsException | DateTimeException invalid) {
             return new CallbackResult(Messages.get(lang, "holiday_stale"), null);
         }
@@ -190,10 +193,16 @@ public class HolidayHandler implements StatefulCommandHandler {
             }
             case "+", "-" -> {
                 var available = friends.getFriends(user);
-                if (available.stream().noneMatch(f -> parts[3].equals(f.getId()))) throw new IllegalArgumentException();
+                var owned = available.stream().map(Friend::getId).collect(Collectors.toSet());
+                int page = Integer.parseInt(parts[4]);
+                // Browsing may move back a page. Never apply a write from a vanished page.
+                if (!owned.contains(parts[3]) || HolidayViews.currentPage(owned.size(), page) != page)
+                    throw new IllegalArgumentException();
                 var ids = settings.contacts().computeIfAbsent(id, ignored -> new LinkedHashSet<>());
+                ids.retainAll(owned);
                 select(ids, parts[3], action.equals("+"));
-                var screen = view.people(e, available, Integer.parseInt(parts[4]), true);
+                if (ids.isEmpty()) settings.contacts().remove(id);
+                var screen = view.people(e, available, page, true);
                 save(user, settings);
                 return screen;
             }

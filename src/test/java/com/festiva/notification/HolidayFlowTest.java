@@ -14,6 +14,7 @@ import com.festiva.holiday.HolidayHandler;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.MessagesTestSupport;
 import com.festiva.importing.PendingIcsImportService;
+import com.festiva.state.BotState;
 import com.festiva.state.UserSessionRepository;
 import com.festiva.state.UserStateService;
 import com.festiva.user.UserPreference;
@@ -48,6 +49,7 @@ class HolidayFlowTest extends MessagesTestSupport {
     private UserPreferenceService preferences;
     private HolidayHandler handler;
     private CommandRouter router;
+    private UserStateService sessions;
     private FriendService friends;
     private NotificationSender sender;
 
@@ -57,7 +59,7 @@ class HolidayFlowTest extends MessagesTestSupport {
         mongo.getDb().drop();
         var factory = new MongoRepositoryFactory(mongo);
         preferences = new UserPreferenceService(factory.getRepository(UserPreferenceRepository.class), mongo);
-        var sessions = new UserStateService(factory.getRepository(UserSessionRepository.class),
+        sessions = new UserStateService(factory.getRepository(UserSessionRepository.class),
                 mock(FriendWorkflowSessionService.class), mock(PendingIcsImportService.class));
         friends = mock(FriendService.class);
         sender = mock(NotificationSender.class);
@@ -338,7 +340,19 @@ class HolidayFlowTest extends MessagesTestSupport {
         }
     }
 
-    @Test void matchesAreSuggestedButContactSelectionIsAlwaysExplicit() {
+    @Test void invalidHolidayActionsPreserveTheCurrentPersonalDatePrompt() {
+        tap("new:custom");
+        for (String data : List.of("H:cat:main:-1", "H:view:missing", "H:set:main:0:missing"))
+            assertThat(handler.handle(data, 1, Lang.EN).markup).isNull();
+        assertThat(sessions.getState(1)).isEqualTo(BotState.WAITING_FOR_EVENT);
+        assertThat(message("04.05 Fixture")).contains("Fixture");
+        assertThat(preferences.holidays(1).personal()).hasSize(1);
+        tap("new:custom");
+        tap("home");
+        assertThat(sessions.getState(1)).isEqualTo(BotState.IDLE);
+    }
+
+    private List<Friend> arrangeContacts() {
         var contacts = new java.util.ArrayList<Friend>();
         for (int index = 0; index < 9; index++) {
             var f = new Friend("Fixture " + index, LocalDate.of(2000, 12, 1), index == 8 ? Relationship.MUM : Relationship.FRIEND);
@@ -346,6 +360,28 @@ class HolidayFlowTest extends MessagesTestSupport {
             contacts.add(f);
         }
         when(friends.getFriends(1L)).thenReturn(contacts);
+        return contacts;
+    }
+
+    @Test void removedContactsCannotStrandHolidayPagesOrBeRelinkedFromOldButtons() {
+        var contacts = arrangeContacts();
+        var settings = preferences.holidays(1);
+        settings.contacts().put("mother", contacts.stream().map(Friend::getId).collect(java.util.stream.Collectors.toSet()));
+        assertThat(preferences.saveHolidays(1, settings)).isTrue();
+        tap("show:mother:1");
+        contacts.removeLast();
+        assertThat(tap("show:mother:1").markup.getKeyboard()).hasSize(9);
+        assertThat(tap("people:mother:1").markup.getKeyboard().getFirst().getFirst().getCallbackData())
+                .isEqualTo("H:-:mother:user0:0");
+        assertThat(handler.handle("H:+:mother:user8:0", 1, Lang.EN).markup).isNull();
+        assertThat(handler.handle("H:-:mother:user0:1", 1, Lang.RU).markup).isNull();
+        assertThat(preferences.holidays(1).contacts().get("mother")).hasSize(9);
+        tap("-:mother:user0:0");
+        assertThat(preferences.holidays(1).contacts().get("mother")).hasSize(7).doesNotContain("user8", "user0");
+    }
+
+    @Test void matchesAreSuggestedButContactSelectionIsAlwaysExplicit() {
+        arrangeContacts();
         var first = tap("people:mother:0").markup.getKeyboard().getFirst().getFirst();
         assertThat(first.getCallbackData()).isEqualTo("H:+:mother:user8:0");
         assertThat(preferences.holidays(1).contacts()).isEmpty();
@@ -354,6 +390,8 @@ class HolidayFlowTest extends MessagesTestSupport {
         assertThat(tap("show:mother:0").markup.getKeyboard()).hasSize(3);
         tap("-:mother:user6:1");
         assertThat(preferences.holidays(1).contacts().get("mother")).containsExactly("user8");
+        tap("-:mother:user8:0");
+        assertThat(preferences.holidays(1).contacts()).isEmpty();
         assertThat(preferences.holidaySubscribers()).isEmpty();
     }
 

@@ -107,6 +107,11 @@ an enabled calendar fails the scan. Valid selected leads can still run. A broken
 message template or contact link leaves that batch unattempted and does not
 prevent delivery for another target date.
 
+Holiday contact lists show only current friends. If the last page disappears,
+browsing returns to the last available page. A selection from a vanished page
+expires. On the next valid contact edit, the bot removes links to deleted
+friends for that event in the same version-checked preference write.
+
 At a single check, events for the same target date share a Telegram request in
 groups of up to eight. Each occurrence keeps its own claim and outcome, and a
 previously accepted or unresolved occurrence is never added to another request.
