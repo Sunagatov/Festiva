@@ -246,6 +246,55 @@ class HolidayFlowTest extends MessagesTestSupport {
         }
     }
 
+    @Test void unsupportedHolidayLeadNeverSendsAnUntranslatedReminder() {
+        tap("on:newyear");
+        var settings = preferences.holidays(1);
+        settings.leads().add(2);
+        assertThat(preferences.saveHolidays(1, settings)).isTrue();
+        when(sender.send(anyLong(), anyString(), any())).thenReturn(true);
+
+        tick("2026-12-30T09:00Z");
+        verifyNoInteractions(sender);
+        tick("2026-12-31T09:00Z");
+        verify(sender).send(eq(1L), contains("New Year"), isNull());
+        verifyNoMoreInteractions(sender);
+        assertThat(mongo.getCollection("reminder_scans").countDocuments(new Document("state", "FAILED"))).isEqualTo(2);
+    }
+
+    @Test void unusableHolidayTimingCannotLookLikeAQuietSuccessfulScan() {
+        tap("on:newyear");
+        var settings = preferences.holidays(1);
+        settings.leads().clear();
+        assertThat(preferences.saveHolidays(1, settings)).isTrue();
+        tick("2026-12-31T09:00Z");
+        verifyNoInteractions(sender);
+        assertThat(mongo.getCollection("reminder_scans").find().first()).containsEntry("state", "FAILED");
+    }
+
+    @Test void brokenHolidayRenderingNeverClaimsASendOrSuppressesAnotherTargetDate() {
+        tap("on:newyear");
+        tap("on:eve");
+        tap("lead:0");
+        var settings = preferences.holidays(1);
+        settings.contacts().put("eve", null);
+        assertThat(preferences.saveHolidays(1, settings)).isTrue();
+        var f = new Friend("Contact", LocalDate.of(2000, 5, 1));
+        f.setId("fixture");
+        when(friends.getFriendsByUserIds(List.of(1L))).thenReturn(Map.of(1L, List.of(f)));
+        when(sender.send(anyLong(), anyString(), any())).thenReturn(true);
+
+        tick("2026-12-31T09:00Z");
+
+        var receipt = mongo.getCollection("reminder_occurrences")
+                .find(new Document("_id", "1:event:eve:2026-12-31:0")).first();
+        assertThat(receipt).containsEntry("attempted", false).containsEntry("state", "EXPECTED")
+                .doesNotContainKey("attemptedAt");
+        verify(sender).send(eq(1L), contains("New Year"), isNull());
+        verifyNoMoreInteractions(sender);
+        assertThat(mongo.getCollection("reminder_scans").find().first())
+                .containsEntry("state", "FAILED").containsEntry("accepted", 1).containsEntry("expected", 2);
+    }
+
     @Test void corruptEventFailsTheScanWithoutSuppressingValidReminders() {
         var settings = preferences.holidays(1);
         settings.enabled().add("nonexistent");
@@ -461,6 +510,24 @@ class HolidayFlowTest extends MessagesTestSupport {
             assertThat(row.getInteger("accepted")).isEqualTo(accepted ? 2 : 0);
             assertThat(row.getString("state")).isEqualTo(accepted ? "SUCCESS" : "FAILED");
         }
+    }
+
+    @Test void aNewEventDoesNotReplayAnUncertainOneOnTheSameDate() {
+        tap("on:newyear");
+        when(sender.send(anyLong(), anyString(), any())).thenReturn(false, true);
+        tick("2026-12-31T09:00Z");
+        tap("new:custom");
+        message("01.01 New fixture");
+        tick("2026-12-31T09:00Z");
+
+        var messages = ArgumentCaptor.forClass(String.class);
+        verify(sender, times(2)).send(eq(1L), messages.capture(), any());
+        assertThat(messages.getAllValues().getFirst()).contains("New Year");
+        assertThat(messages.getAllValues().getLast()).contains("New fixture").doesNotContain("New Year");
+        var evidence = ReminderEvidence.inspect(mongo.getDb());
+        assertThat(evidence.unresolved()).isOne();
+        assertThat(evidence.accepted()).isOne();
+        assertThat(evidence.missing()).isZero();
     }
 
     @Test void aBlockedHolidayGroupStaysSilentUntilUnblockedAndOnlyFutureRemindersResume() {

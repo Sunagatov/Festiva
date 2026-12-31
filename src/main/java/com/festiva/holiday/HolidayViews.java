@@ -225,7 +225,7 @@ public record HolidayViews(Lang lang, LocalDate today, HolidaySettings settings)
         }
         if (e.group().equals("islam")) title += "\n" + label("estimate");
         if (settings.isPaused()) title += "\n" + label("paused");
-        if (enabled) title += "\n" + settings.leads().stream().sorted(Comparator.reverseOrder())
+        if (enabled) title += "\n" + settings.selectedLeads().reversed().stream()
                 .map(day -> label("lead_" + day)).collect(java.util.stream.Collectors.joining(" · "));
         rows.add(origin == null ? back("cat:" + e.group() + ":" + inGroup(e.group()).events().indexOf(e) / PAGE)
                 : Navigation.back(lang, origin));

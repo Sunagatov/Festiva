@@ -89,6 +89,10 @@ Event reminders use the owner's time zone and an optional separate local hour.
 Existing documents with no hour or pause flag inherit the birthday hour and remain
 unpaused. Paused events are recorded as disabled during the notification window.
 The selected event IDs remain available for browsing. Birthday decisions are independent.
+The supported leads are 0, 1, 3, 7 and 14 days. Missing or unsupported timing for
+an enabled calendar fails the scan. Valid selected leads can still run. A broken
+message template or contact link leaves that batch unattempted and does not
+prevent delivery for another target date.
 
 At a single check, events for the same target date share a Telegram request in
 groups of up to eight. Each occurrence keeps its own claim and outcome, and a
@@ -130,7 +134,11 @@ start a second production poller to populate evidence.
 
 `reminder_scans` preserves actual starts/completions, scheduled ticks, failures and gaps in
 quarter-hour scheduled coverage. Ticks are normalized to the scheduled boundary so scheduler
-jitter does not create gaps. RUNNING records survive interruption. `reminder_decisions`
+jitter does not create gaps. The bot and isolated reader check the sequence
+of retained scheduled ticks. An unexplained interior hole is missing evidence,
+even when the lost scan had no deliveries. A recorded gap retains its separate
+reconciliation state. The sequence alone cannot detect loss at either edge.
+RUNNING records survive interruption. `reminder_decisions`
 preserves private per-scan decisions. `reminder_occurrences` preserves expected identities,
 claims and outcomes, including whether a provider attempt began. No TTL discards this evidence.
 The endpoint counts actual blocks and unattempted skips separately. A historical

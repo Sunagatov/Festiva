@@ -43,6 +43,28 @@ class CompactJournalTest extends ReminderTestSupport {
         verifyNoInteractions(sender);
     }
 
+    @Test void deletingAQuietScanIsVisibleEvenAfterLaterSuccess() {
+        tick(0);
+        tick(15);
+        tick(30);
+        var middle = date.atTime(0, 15).toInstant(ZoneOffset.UTC).toEpochMilli();
+        rows("scans").deleteOne(new Document("tickAt", middle));
+
+        assertThat(evidence()).containsEntry("scanSuccess", true).containsEntry("scanCoverageGaps", 0L)
+                .containsEntry("missingReminders", 1L);
+        assertThat(ReminderEvidence.inspect(mongo.getDb()).missing()).isOne();
+        verifyNoInteractions(sender);
+    }
+
+    @Test void recordedGapIsDifferentFromLostEvidenceAndSurvivesALaterScan() {
+        tick(0);
+        tick(30);
+        tick(30);
+        tick(45);
+        assertThat(evidence()).containsEntry("scanCoverageGaps", 1L).containsEntry("missingReminders", 0L);
+        verifyNoInteractions(sender);
+    }
+
     @Test void delayedTickProcessesDueAndSuppressedSubjectsOnlyOnce() {
         var muted = friend("muted");
         muted.setNotifyEnabled(false);

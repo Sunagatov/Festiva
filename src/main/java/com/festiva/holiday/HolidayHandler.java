@@ -160,7 +160,7 @@ public class HolidayHandler implements StatefulCommandHandler {
             case "lead", "drop", "alerts":
                 if (!action.equals("alerts")) {
                     if (!HolidaySettings.INTERVALS.contains(Integer.valueOf(id))) throw new IllegalArgumentException();
-                    if (action.equals("drop") && settings.leads().size() == 1) return alerts(user, view);
+                    if (action.equals("drop") && settings.selectedLeads().size() <= 1) return alerts(user, view);
                     select(settings.leads(), Integer.parseInt(id), action.equals("lead"));
                     save(user, settings);
                 }

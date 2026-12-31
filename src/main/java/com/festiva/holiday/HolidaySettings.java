@@ -14,9 +14,18 @@ public record HolidaySettings(Set<String> enabled, Map<String, Personal> persona
                               Boolean paused, Integer hour, String setupId) {
     static final List<Integer> INTERVALS = List.of(0, 1, 3, 7, 14);
 
+    public HolidaySettings {
+        if (leads == null) leads = new TreeSet<>();
+    }
+
     public boolean isPaused() { return Boolean.TRUE.equals(paused); }
 
     public int effectiveHour(int fallback) { return hour == null ? fallback : hour; }
+
+    /** Use only intervals supported by both the picker and the reminder translations. */
+    public List<Integer> selectedLeads() {
+        return INTERVALS.stream().filter(leads::contains).toList();
+    }
 
     HolidaySettings withTiming(boolean mute, Integer atHour) {
         return new HolidaySettings(enabled, personal, contacts, leads, revision, mute, atHour, null);

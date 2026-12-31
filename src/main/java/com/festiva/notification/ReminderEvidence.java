@@ -57,9 +57,18 @@ public record ReminderEvidence(long missing, long unresolved, long accepted, lon
                     && !receipts.containsKey(entry.getKey() + ":snooze")) missing++;
         }
 
+        // A quiet scan has no per-reminder rows. Check its neighbours as well as its summary.
+        Map<Long, Boolean> scheduled = new HashMap<>();
+        long firstTick = Long.MAX_VALUE;
         for (var scan : db.getCollection("reminder_scans").find()
                 .projection(include("state", "expected", "accepted", "startedAt", "completedAt", "failures", "planned",
-                        "coverageGap", "reconciled", "unavailable"))) {
+                        "trigger", "tickAt", "coverageGap", "reconciled", "unavailable"))) {
+            if ("scheduled".equals(scan.get("trigger"))) {
+                long tick = time(scan, "tickAt");
+                if (tick <= 0 || tick % ReminderJournal.SLOT_MILLIS != 0 || tick > time(scan, "startedAt")) missing++;
+                firstTick = Math.min(firstTick, tick);
+                scheduled.merge(tick, Boolean.TRUE.equals(scan.get("coverageGap")), Boolean::logicalOr);
+            }
             var planned = byScan.remove(scan.getString("_id"));
             if (!validTime(scan, "startedAt", now)) missing++;
             if ("RUNNING".equals(scan.get("state"))) continue;
@@ -72,6 +81,12 @@ public record ReminderEvidence(long missing, long unresolved, long accepted, lon
                 if (consistent && delivery.explainsLegacyFailure(scan, planned.size())) blockedScans++;
                 else unresolvedScans++;
             }
+        }
+        for (var slot : scheduled.entrySet()) {
+            long tick = slot.getKey();
+            // A recorded gap has its own reconciliation status. A lost summary has none.
+            if (tick != firstTick && !slot.getValue() && !scheduled.containsKey(tick - ReminderJournal.SLOT_MILLIS))
+                missing++;
         }
         return new ReminderEvidence(missing + byScan.size(), receipts.size() - accepted - blocked - skipped,
                 accepted, receipts.size(), blocked, skipped, unresolvedScans, blockedScans);

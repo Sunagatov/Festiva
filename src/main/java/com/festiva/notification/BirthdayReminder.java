@@ -1,5 +1,6 @@
 package com.festiva.notification;
 
+import com.festiva.bot.CallbackResult;
 import com.festiva.command.MessageBuilder;
 import com.festiva.friend.api.FriendService;
 import com.festiva.friend.entity.Friend;
@@ -277,21 +278,40 @@ public class BirthdayReminder {
         // Eight bounded titles and buttons fit inside Telegram's message limits.
         for (var group : dates.values()) {
             for (int start = 0; start < group.size(); start += 8) {
-                var claimed = new ArrayList<EventDelivery>();
-                for (var event : group.subList(start, Math.min(start + 8, group.size()))) {
-                    if (journal.claim(event.occurrence())) claimed.add(event);
-                    else stats.notificationFailures++;
-                }
-                if (claimed.isEmpty()) continue;
-                var message = view.reminders(claimed.stream().map(EventDelivery::event).toList(),
-                        claimed.getFirst().lead(), friends);
-                var ids = claimed.stream().map(EventDelivery::occurrence).toList();
-                if (sendClaimed(user, ids, message.text, message.markup, stats) == DeliveryResult.RECIPIENT_UNAVAILABLE) {
+                var batch = group.subList(start, Math.min(start + 8, group.size()));
+                if (deliverGroup(user, view, batch, friends, stats) == DeliveryResult.RECIPIENT_UNAVAILABLE) {
                     stopForBlockedRecipient(user, scan, stats);
                     return;
                 }
             }
         }
+    }
+
+    private DeliveryResult deliverGroup(long user, HolidayViews view, List<EventDelivery> batch,
+                                        List<Friend> friends, ReminderRunStats stats) {
+        // Rendering is local. A broken contact link must not leave a false Telegram attempt.
+        CallbackResult message;
+        try {
+            message = renderGroup(view, batch, friends);
+        } catch (RuntimeException renderingFailure) {
+            stats.notificationFailures += batch.size();
+            log.error("holiday_reminder_render_failed");
+            return DeliveryResult.FAILED;
+        }
+        var claimed = new ArrayList<EventDelivery>();
+        for (var event : batch) {
+            if (journal.claim(event.occurrence())) claimed.add(event);
+            else stats.notificationFailures++;
+        }
+        if (claimed.isEmpty()) return DeliveryResult.FAILED;
+        // An earlier or concurrent attempt can own part of this group. Never include it in the text.
+        if (claimed.size() != batch.size()) message = renderGroup(view, claimed, friends);
+        var ids = claimed.stream().map(EventDelivery::occurrence).toList();
+        return sendClaimed(user, ids, message.text, message.markup, stats);
+    }
+
+    private static CallbackResult renderGroup(HolidayViews view, List<EventDelivery> group, List<Friend> friends) {
+        return view.reminders(group.stream().map(EventDelivery::event).toList(), group.getFirst().lead(), friends);
     }
 
     private void stopForBlockedRecipient(long user, String scan, ReminderRunStats stats) {
@@ -307,7 +327,14 @@ public class BirthdayReminder {
         var settings = pref == null ? null : pref.getHolidays();
         if (settings == null || settings.enabled().isEmpty()) return List.of();
         var today = now.toLocalDate();
-        if (!inWindow(now, settings.effectiveHour(pref.effectiveNotifyHour()), scheduled)) return List.of();
+        int hour = settings.effectiveHour(pref.effectiveNotifyHour());
+        var leads = settings.selectedLeads();
+        boolean invalidHour = hour < 0 || hour > 23;
+        if (invalidHour || leads.isEmpty() || leads.size() != settings.leads().size()) {
+            stats.processingFailures++;
+            log.error("holiday_timing_invalid");
+        }
+        if (invalidHour || leads.isEmpty() || !inWindow(now, hour, scheduled)) return List.of();
         var due = new ArrayList<EventDelivery>();
         var selection = settings.upcoming(today, lang);
         if (selection.invalidCount() > 0) {
@@ -316,7 +343,7 @@ public class BirthdayReminder {
         }
         for (var event : selection.events()) {
             int lead = (int) ChronoUnit.DAYS.between(today, event.date());
-            if (!settings.leads().contains(lead)) {
+            if (!leads.contains(lead)) {
                 stats.coverage.outsideDate++;
                 continue;
             }
