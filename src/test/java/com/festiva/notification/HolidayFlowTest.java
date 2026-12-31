@@ -396,9 +396,9 @@ class HolidayFlowTest extends MessagesTestSupport {
 
     @ParameterizedTest @EnumSource(Lang.class)
     void quickSetupIsOptionalPrivateAndCanBeAppliedOnlyOnce(Lang lang) {
-        String token = preferences.beginHolidaySetup(1);
+        String token = preferences.beginHolidaySetup(1, 1234);
         assertThat(token).isNotNull();
-        assertThat(preferences.beginHolidaySetup(1)).isNull();
+        assertThat(preferences.beginHolidaySetup(1, 1234)).isNull();
         preferences.setLanguage(1, lang);
         var draft = com.festiva.holiday.HolidaySetup.first(token, lang);
         var buttons = draft.markup.getKeyboard();
@@ -412,19 +412,19 @@ class HolidayFlowTest extends MessagesTestSupport {
         tap("disable:international");
         assertThat(handler.handle(apply, 1, lang).markup).isNull();
         assertThat(preferences.holidays(1).enabled()).isEmpty();
-        String skip = preferences.beginHolidaySetup(2);
+        String skip = preferences.beginHolidaySetup(2, 1234);
         handler.handle("H:apply:" + skip + ":0", 2, lang);
         assertThat(preferences.holidays(2).enabled()).isEmpty();
-        assertThat(preferences.beginHolidaySetup(2)).isNull();
+        assertThat(preferences.beginHolidaySetup(2, 1234)).isNull();
     }
 
     @Test void existingUsersKeepSelectionsAndOldDocumentsFollowTheirBirthdayHour() {
         preferences.setNotifyHour(1, 15);
-        assertThat(preferences.beginHolidaySetup(1)).isNull();
+        assertThat(preferences.beginHolidaySetup(1, 1234)).isNull();
         var legacy = new Friend("Fixture", 2000, 1, 1);
         legacy.setTelegramUserId(2);
         mongo.insert(legacy);
-        assertThat(preferences.beginHolidaySetup(2)).isNull();
+        assertThat(preferences.beginHolidaySetup(2, 1234)).isNull();
         tap("on:teacher");
         mongo.getCollection("user_preferences").updateOne(new org.bson.Document("_id", 1L),
                 new org.bson.Document("$unset", new org.bson.Document("holidays.paused", "")

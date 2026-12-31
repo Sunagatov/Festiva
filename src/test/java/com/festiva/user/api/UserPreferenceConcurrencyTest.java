@@ -26,6 +26,12 @@ class UserPreferenceConcurrencyTest {
         var service = new UserPreferenceService(repository, mongo);
         var completed = LocalDate.of(2026, 12, 10);
         var interleaved = new AtomicBoolean();
+        when(mongo.updateFirst(any(Query.class), any(UpdateDefinition.class), eq(UserPreference.class)))
+                .thenAnswer(invocation -> {
+                    var set = invocation.<UpdateDefinition>getArgument(1).getUpdateObject().get("$set", org.bson.Document.class);
+                    stored.setLastNotifiedDate((LocalDate) set.get("lastNotifiedDate"));
+                    return UpdateResult.acknowledged(1L, 1L, null);
+                });
         when(mongo.upsert(any(Query.class), any(UpdateDefinition.class), eq(UserPreference.class)))
                 .thenAnswer(invocation -> {
                     // Both actors reach the persistence boundary independently.
@@ -48,7 +54,7 @@ class UserPreferenceConcurrencyTest {
         var mongo = mock(MongoTemplate.class);
         var service = new UserPreferenceService(repository, mongo);
         var captured = new AtomicReference<UpdateDefinition>();
-        when(mongo.upsert(any(Query.class), any(UpdateDefinition.class), eq(UserPreference.class)))
+        when(mongo.updateFirst(any(Query.class), any(UpdateDefinition.class), eq(UserPreference.class)))
                 .thenAnswer(invocation -> { captured.set(invocation.getArgument(1)); return UpdateResult.acknowledged(1L, 1L, null); });
         service.markLastNotifiedDate(1L, LocalDate.of(2026, 12, 10));
         assertThat(captured.get().getUpdateObject().get("$set", org.bson.Document.class))

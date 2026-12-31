@@ -215,13 +215,14 @@ class BirthdayBotPollingTest extends com.festiva.i18n.MessagesTestSupport {
         var router = mock(CommandRouter.class);
         var preferences = mock(UserPreferenceService.class);
         when(preferences.getLanguage(42L)).thenReturn(Lang.EN);
-        when(preferences.beginHolidaySetup(42L)).thenReturn("fixture", (String) null);
+        when(preferences.beginHolidaySetup(42L, 1234)).thenReturn("fixture", (String) null);
         var bot = new BirthdayBot(router, mock(CallbackQueryHandler.class), client,
                 "unused", mock(MetricsSender.class), mock(BotCommandsService.class), mock(com.festiva.state.UserStateService.class), preferences,
                 new BotAbuseGuard(30, 300, 3, 20), io.micrometer.observation.ObservationRegistry.NOOP, pollingMetrics());
         var message = new Message();
         message.setFrom(new User(42L, "Fixture", false));
         message.setChat(new org.telegram.telegrambots.meta.api.objects.chat.Chat(42L, "private"));
+        message.setDate(1234);
         message.setText("/start");
         var update = new Update();
         update.setMessage(message);

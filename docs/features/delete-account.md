@@ -19,7 +19,15 @@ return the localized session-expired response.
 The service removes the owner's friends, preferences (including holidays and
 personal dates), pending imports, user session and friend workflow session.
 The reminder journal and prior backups remain subject to their own retention.
+The bot discards this owner's cached menu paths and search text when the
+current confirmation is pressed, before attempting the database changes.
 The command offers no undo. After deletion, `/start` starts a fresh account.
+A new setup records the private message time so a restart can distinguish
+earlier block receipts from a newer rejection.
+
+A Telegram request already in flight can still complete. Its outcome remains
+in the journal. Saving the daily marker cannot recreate preferences once the
+friends and preferences are gone. This coordination assumes one Festiva process.
 
 The operations run sequentially. A database failure can leave only some
 records deleted. The bot reports success only after all operations return.

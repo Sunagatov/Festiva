@@ -1,9 +1,12 @@
 package com.festiva.user.api;
 
 import com.festiva.IntegrationTestBase;
+import com.festiva.friend.entity.Friend;
+import com.festiva.friend.repository.FriendMongoRepository;
 import com.festiva.i18n.Lang;
 import com.festiva.user.UserPreference;
 import com.festiva.user.UserPreferenceRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,14 +21,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 class UserPreferenceServiceIntegrationTest extends IntegrationTestBase {
     @Autowired UserPreferenceService service;
     @Autowired UserPreferenceRepository repository;
+    @Autowired FriendMongoRepository friends;
 
-    @BeforeEach void clean() { repository.deleteAll(); }
+    @BeforeEach @AfterEach void clean() {
+        repository.deleteAll();
+        friends.deleteAll();
+    }
+
+    private void legacyOwner(long user) {
+        var contact = new Friend("Fixture", null, 12, 10);
+        contact.setTelegramUserId(user);
+        friends.insert(contact);
+    }
 
     @Test void everyFirstWriteUpsertsTheRequestedValueAndDefaults() {
         var date = LocalDate.of(2026, 12, 10);
         service.setLanguage(1L, Lang.RU);
         service.setNotifyHour(2L, 18);
         service.setTimezone(3L, "Europe/London");
+        legacyOwner(4L);
         service.markLastNotifiedDate(4L, date);
         assertThat(repository.findById(1L)).get().extracting(UserPreference::getLang,
                 UserPreference::getNotifyHour, UserPreference::getTimezone).containsExactly(Lang.RU, 9, "UTC");
@@ -43,6 +57,7 @@ class UserPreferenceServiceIntegrationTest extends IntegrationTestBase {
         var date = LocalDate.of(2026, 12, 10);
         for (long id = 100; id < 120; id++) {
             long userId = id;
+            legacyOwner(userId);
             var start = new CountDownLatch(1);
             try (var pool = Executors.newFixedThreadPool(4)) {
                 var language = pool.submit(() -> { await(start); service.setLanguage(userId, Lang.RU); });

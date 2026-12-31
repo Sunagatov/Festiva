@@ -35,16 +35,29 @@ final class MenuHistory {
             + "|BV:[A-Z_]+:[^:]+:[0-9]+:[0-9]+");
 
     private static final Pattern FORM = Pattern.compile("DATE_.*|RELATIONSHIP_.*|EDIT_REL_.*|ADD_DATE_BACK|CUSTOM_BACK");
+    private static final Pattern REMOVAL = Pattern.compile("(CONFIRM|CANCEL)_(DELETE_ACCOUNT|REMOVE).*|H:(delete|keep):.*");
+    private static final Pattern PREVIEW = Pattern.compile("ICS_(CONFIRM|CANCEL).*|QA:.*");
     private static final Pattern EDIT = Pattern.compile("FC:edit:.*|EDIT_[a-f0-9]{24}");
     private static final Pattern LIST = Pattern.compile("LIST_.*|NAV:list|BV:LIST:[^:]+:[0-9]+:[0-9]+");
 
     boolean stale(long user, int message, String action) {
         var key = new Key(user, message);
         Screen screen = screens.getIfPresent(key);
-        if (screen == null) return FORM.matcher(action).matches() || action.startsWith("FC:erase:")
-                || action.startsWith("FC:unlink:") || action.contains("SEARCH_PAGE_");
+        if (screen == null) {
+            // Preview tokens can survive a restart. Never let an unknown older button
+            // abandon a newer prompt before its handler can validate the token.
+            if (PREVIEW.matcher(action).matches()) return differentPrompt(user, message);
+            return FORM.matcher(action).matches() || REMOVAL.matcher(action).matches()
+                    || action.startsWith("FC:erase:") || action.startsWith("FC:unlink:")
+                    || action.contains("SEARCH_PAGE_");
+        }
         if (screen.exclusive && !key.equals(prompts.getIfPresent(user))) return true;
         return !screen.buttons.contains(action);
+    }
+
+    void forget(long user) {
+        prompts.invalidate(user);
+        screens.asMap().keySet().removeIf(key -> key.owner == user);
     }
 
     boolean differentPrompt(long user, int message) {
@@ -191,7 +204,8 @@ final class MenuHistory {
         var key = new Key(user, message);
         boolean prompt = state != null && state != BotState.IDLE;
         if (!prompt) prompts.invalidate(user);
-        if (markup == null && !prompt) {
+        if (markup == null && (!prompt || state == BotState.WAITING_FOR_ICS_CONFIRM
+                || state == BotState.WAITING_FOR_QUICK_CONFIRM)) {
             screens.invalidate(key);
             return;
         }

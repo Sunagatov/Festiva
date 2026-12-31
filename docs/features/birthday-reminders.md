@@ -68,6 +68,9 @@ with Unix seconds. An earlier update cannot override a later one. A fresh privat
 message or button interaction resumes future reminders. Group activity cannot.
 On polling startup the latest confirmed delivery outcome restores missing block
 state for existing accounts. A later acceptance or explicit resume takes precedence.
+A new private `/start` that creates an account records Telegram's message
+timestamp. A block from before that interaction stays in the journal and
+does not pause the new account.
 
 While blocked, the scheduler skips birthdays, holidays and snoozes for that user.
 If a block is discovered during delivery, remaining unclaimed reminders for the
@@ -84,6 +87,10 @@ due reminders were sent. No-due scans and partial/final failures do not mark
 the user's day complete. A per-user processing or preference-write failure is
 isolated, increments `processingFailures` and makes the run unsuccessful.
 A top-level database-read failure also leaves the run unsuccessful.
+
+A completed birthday send updates the existing preference. For a legacy owner
+without preferences, the bot creates the first marker only if the owner still
+has a friend. This protects deletion during an in-flight send.
 
 Event reminders use the owner's time zone and an optional separate local hour.
 Existing documents with no hour or pause flag inherit the birthday hour and remain

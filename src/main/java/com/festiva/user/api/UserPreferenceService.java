@@ -1,5 +1,6 @@
 package com.festiva.user.api;
 
+import com.festiva.friend.entity.Friend;
 import com.festiva.holiday.HolidaySettings;
 import com.festiva.i18n.Lang;
 import com.festiva.notification.ReminderInterval;
@@ -90,12 +91,17 @@ public class UserPreferenceService {
                 .orElseGet(HolidaySettings::new);
     }
 
-    public String beginHolidaySetup(long userId) {
-        if (userPreferenceRepository.existsById(userId) || mongo.exists(
-                Query.query(Criteria.where("telegramUserId").is(userId)), com.festiva.friend.entity.Friend.class)) return null;
+    private boolean hasFriends(long userId) {
+        return mongo.exists(Query.query(Criteria.where("telegramUserId").is(userId)), Friend.class);
+    }
+
+    public String beginHolidaySetup(long userId, long startedAt) {
+        if (userPreferenceRepository.existsById(userId) || hasFriends(userId)) return null;
         var token = new org.bson.types.ObjectId().toHexString();
         var pref = new UserPreference();
         pref.setTelegramUserId(userId);
+        // A new private /start supersedes older blocks retained in the delivery journal.
+        if (startedAt > 0) pref.setTelegramAccess(new UserPreference.TelegramAccess(startedAt, false));
         var empty = new HolidaySettings();
         pref.setHolidays(new HolidaySettings(empty.enabled(), empty.personal(), empty.contacts(),
                 empty.leads(), 1, false, null, token));
@@ -152,7 +158,7 @@ public class UserPreferenceService {
     }
 
     /** Private Telegram membership changes and confirmed reminder rejections use the same clock. */
-    public void telegramAccess(long user, long at, boolean blocked) {
+    public synchronized void telegramAccess(long user, long at, boolean blocked) {
         if (user <= 0 || at <= 0) return;
         var owner = Criteria.where("telegramUserId").is(user);
         var current = new Criteria().orOperator(Criteria.where("telegramAccess").is(null),
@@ -166,8 +172,7 @@ public class UserPreferenceService {
             return;
         }
         // A historical receipt or a late membership change must not recreate a deleted account.
-        if (!userPreferenceRepository.existsById(user) && !mongo.exists(Query.query(
-                Criteria.where("telegramUserId").is(user)), com.festiva.friend.entity.Friend.class)) return;
+        if (!userPreferenceRepository.existsById(user) && !hasFriends(user)) return;
         try {
             mongo.upsert(query, preferenceUpdate("telegramAccess", access), UserPreference.class);
         } catch (org.springframework.dao.DuplicateKeyException conflict) {
@@ -178,10 +183,20 @@ public class UserPreferenceService {
     }
 
     public void markLastNotifiedDate(long userId, LocalDate date) {
-        updatePreference(userId, "lastNotifiedDate", date);
+        var owner = Query.query(Criteria.where("telegramUserId").is(userId));
+        if (mongo.updateFirst(owner, Update.update("lastNotifiedDate", date), UserPreference.class)
+                .getMatchedCount() == 0) {
+            markLegacyRecipient(userId, date);
+        }
     }
 
-    public void deletePreferences(long userId) {
+    // Only owners with friends can need a first preference after a send. Account deletion
+    // removes friends first. Serialize the check and insert with the final preference removal.
+    private synchronized void markLegacyRecipient(long userId, LocalDate date) {
+        if (hasFriends(userId)) updatePreference(userId, "lastNotifiedDate", date);
+    }
+
+    public synchronized void deletePreferences(long userId) {
         userPreferenceRepository.deleteById(userId);
     }
 

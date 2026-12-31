@@ -15,6 +15,38 @@ class MenuHistoryTest extends MessagesTestSupport {
     private final MenuHistory history = new MenuHistory();
 
     @ParameterizedTest @EnumSource(Lang.class)
+    void unknownOldDecisionsCannotCancelTheActivePrompt(Lang lang) {
+        var prompt = Navigation.backMarkup(lang, "ICS_CONFIRM:current");
+        history.remember(1, 8, new MenuHistory.Reply(List.of(), null), prompt, BotState.WAITING_FOR_ICS_CONFIRM);
+        for (var old : List.of("ICS_CONFIRM:old", "ICS_CANCEL:old", "QA:save:old", "QA:cancel:old",
+                "CONFIRM_DELETE_ACCOUNT:old", "CANCEL_DELETE_ACCOUNT:old", "CONFIRM_REMOVE_id:old",
+                "CANCEL_REMOVE_id:old", "H:delete:id:old", "H:keep:id:old")) {
+            assertThat(history.stale(1, 7, old)).as(old).isTrue();
+        }
+        assertThat(history.stale(1, 8, "ICS_CONFIRM:current")).isFalse();
+        assertThat(history.stale(1, 7, "NAV:home")).isFalse();
+        // On restart, the database still owns the preview token.
+        var restarted = new MenuHistory();
+        restarted.remember(1, 9, new MenuHistory.Reply(List.of(), null), null, BotState.WAITING_FOR_ICS_CONFIRM);
+        assertThat(restarted.stale(1, 8, "ICS_CONFIRM:current")).isFalse();
+    }
+
+    @ParameterizedTest @EnumSource(Lang.class)
+    void deletionForgetsOnlyTheOwnersSearchAndPrompt(Lang lang) {
+        var reply = new MenuHistory.Reply(List.of("MORE_SEARCH"), "fixture");
+        for (long user : List.of(1L, 2L)) {
+            history.remember(user, 7, reply, Navigation.backMarkup(lang, "SEARCH_PAGE_1"), BotState.IDLE);
+            history.remember(user, 8, reply, Navigation.backMarkup(lang, "NAV:list"), BotState.WAITING_FOR_SEARCH);
+        }
+        history.forget(1L);
+        assertThat(history.search(1, 7)).isNull();
+        assertThat(history.stale(1, 7, "SEARCH_PAGE_1")).isTrue();
+        assertThat(history.differentPrompt(1, 7)).isFalse();
+        assertThat(history.search(2, 7)).isEqualTo("fixture");
+        assertThat(history.differentPrompt(2, 7)).isTrue();
+    }
+
+    @ParameterizedTest @EnumSource(Lang.class)
     void backSkipsWritesAndRestoresTheSelectedGroupPage(Lang lang) {
         var path = List.of("NAV:events", "H:settings", "H:manage", "H:group:ru:0");
         var markup = Navigation.backMarkup(lang, "NAV:home");

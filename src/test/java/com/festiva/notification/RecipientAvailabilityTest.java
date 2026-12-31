@@ -104,6 +104,43 @@ class RecipientAvailabilityTest extends ReminderTestSupport {
         assertThat(prefs.findByUserIds(List.of(2L))).isEmpty();
     }
 
+    @Test void aLateAcceptedSendCannotRecreateDeletedPreferences() {
+        restart();
+        prefs.setNotifyHour(1L, 9);
+        when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(friend("inflight"))));
+        when(sender.send(anyLong(), anyString(), any())).thenAnswer(call -> {
+            // Account removal completed while the Telegram request was in flight.
+            prefs.deletePreferences(1L);
+            return true;
+        });
+        scan();
+        assertThat(journal.state(ReminderJournal.occurrence(1L, "inflight", date, 0))).isEqualTo("ACCEPTED");
+        assertThat(prefs.findByUserIds(List.of(1L))).isEmpty();
+        assertThat(prefs.beginHolidaySetup(1L, 1234)).isNotNull();
+    }
+
+    @Test void freshOnboardingAfterDeletionOutranksAnOldBlockOnRestart() {
+        restart();
+        var rows = mongo.getCollection("reminder_occurrences");
+        rows.insertOne(new Document("_id", "1:prior").append("attempted", true)
+                .append("outcomeAt", 1000L).append("state", "BLOCKED"));
+        prefs.setLanguage(1L, com.festiva.i18n.Lang.EN);
+        prefs.restoreTelegramBlocks();
+        assertThat(prefs.findByUserIds(List.of(1L)).get(1L).telegramBlocked()).isTrue();
+        prefs.deletePreferences(1L);
+        assertThat(prefs.beginHolidaySetup(1L, 1234)).isNotNull();
+        restart();
+        prefs.restoreTelegramBlocks();
+        assertThat(prefs.findByUserIds(List.of(1L)).get(1L).telegramBlocked()).isFalse();
+        assertThat(journal.state("1:prior")).isEqualTo("BLOCKED");
+
+        // A delayed /start from before a confirmed rejection cannot override it.
+        rows.insertOne(new Document("_id", "1:later").append("attempted", true)
+                .append("outcomeAt", 1235000L).append("state", "BLOCKED"));
+        prefs.restoreTelegramBlocks();
+        assertThat(prefs.findByUserIds(List.of(1L)).get(1L).telegramBlocked()).isTrue();
+    }
+
     @Test void laterAcceptanceIsStrongerThanAnOldRejection() {
         restart();
         prefs.setNotifyHour(1L, 10);

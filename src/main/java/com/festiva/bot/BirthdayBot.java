@@ -12,6 +12,7 @@ import com.festiva.metrics.MetricsSender;
 import com.festiva.metrics.TelegramPollingMetrics;
 import com.festiva.notification.NotificationSender;
 import com.festiva.state.UserStateService;
+import com.festiva.user.api.AccountDeletionAction;
 import com.festiva.user.api.UserPreferenceService;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
@@ -238,6 +239,8 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
                 && sessions.getState(userId) != BotState.IDLE) {
             sessions.clearState(userId);
         }
+        // Drop private queries before a confirmed removal, even if a database or reply step fails.
+        if (action.startsWith(AccountDeletionAction.CONFIRM_DELETE + ":")) history.forget(userId);
         String search = history.search(userId, message);
         EditMessageText edit = callbackQueryHandler.handle(callback, search);
         if (edit == null) return;
@@ -269,13 +272,14 @@ public class BirthdayBot implements LongPollingUpdateConsumer, NotificationSende
         if (sent != null && sent.getMessageId() != null)
             history.remember(userId, sent.getMessageId(), reply, markup, after);
         if (userId > 0 && chatId == userId && text != null && text.matches("/start(?:@\\w+)?(?:\\s.*)?")) {
-            offerHolidaySetup(userId);
+            Integer sentAt = update.getMessage().getDate();
+            offerHolidaySetup(userId, sentAt == null ? 0 : sentAt);
         }
     }
 
-    private void offerHolidaySetup(long user) {
+    private void offerHolidaySetup(long user, long startedAt) {
         try {
-            String setup = userPreferenceService.beginHolidaySetup(user);
+            String setup = userPreferenceService.beginHolidaySetup(user, startedAt);
             if (setup == null) return;
             var screen = com.festiva.holiday.HolidaySetup.first(setup, userPreferenceService.getLanguage(user));
             telegramClient.execute(com.festiva.command.MessageBuilder.html(user, screen.text, screen.markup));
