@@ -15,8 +15,6 @@ public interface FriendMongoRepository extends MongoRepository<Friend, String> {
 
     java.util.Optional<Friend> findByIdAndTelegramUserId(String id, long telegramUserId);
 
-    void deleteByIdAndTelegramUserId(String id, long telegramUserId);
-
     void deleteByTelegramUserId(long telegramUserId);
 
     long countByTelegramUserId(long telegramUserId);

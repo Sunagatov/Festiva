@@ -64,13 +64,21 @@ class FriendCallbackServiceTest extends MessagesTestSupport {
     void confirmRemoveCallback_deletesFriendAndClearsState() {
         Friend alice = new Friend("Alice", LocalDate.of(1990, 1, 1));
         alice.setId("id-alice");
-        when(friendService.findOwnedFriend("id-alice", 1L)).thenReturn(Optional.of(alice));
+        when(friendService.deleteFriendById("id-alice", 1L)).thenReturn(Optional.of(alice));
 
         when(userStateService.consumeRemoval(1L, "CONFIRM_REMOVE_id-alice", "example")).thenReturn(true);
         CallbackResult result = service.handle("CONFIRM_REMOVE_id-alice:example", 1L, Lang.EN);
 
         verify(friendService).deleteFriendById("id-alice", 1L);
         assertThat(result.text).contains(Messages.get(Lang.EN, Messages.FRIEND_REMOVED, "Alice"));
+    }
+
+    @Test
+    void confirmationCannotReportSuccessWhenTheOwnedTargetDisappeared() {
+        when(userStateService.consumeRemoval(1L, "CONFIRM_REMOVE_id-alice", "example")).thenReturn(true);
+        when(friendService.deleteFriendById("id-alice", 1L)).thenReturn(Optional.empty());
+        var result = service.handle("CONFIRM_REMOVE_id-alice:example", 1L, Lang.RU);
+        assertThat(result.text).isEqualTo(Messages.get(Lang.RU, Messages.SESSION_EXPIRED));
     }
 
     @Test

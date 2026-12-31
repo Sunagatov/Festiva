@@ -144,9 +144,12 @@ public class FriendService {
     }
 
     // Match ownership at write time. Never upsert an expired target or replace unrelated fields.
+    private static Query owned(String id, long user) {
+        return Query.query(Criteria.where("id").is(id).and("telegramUserId").is(user));
+    }
+
     private Optional<Friend> edit(String id, long user, Update changes) {
-        var target = Query.query(Criteria.where("id").is(id).and("telegramUserId").is(user));
-        return Optional.ofNullable(mongo.findAndModify(target, changes,
+        return Optional.ofNullable(mongo.findAndModify(owned(id, user), changes,
                 FindAndModifyOptions.options().returnNew(true), Friend.class));
     }
 
@@ -174,8 +177,8 @@ public class FriendService {
         return edit(id, user, field("reminderMask", mask));
     }
 
-    public void deleteFriendById(String id, long telegramUserId) {
-        friendRepository.deleteByIdAndTelegramUserId(id, telegramUserId);
+    public Optional<Friend> deleteFriendById(String id, long telegramUserId) {
+        return Optional.ofNullable(mongo.findAndRemove(owned(id, telegramUserId), Friend.class));
     }
 
     public Optional<Friend> findOwnedFriend(String id, long telegramUserId) {

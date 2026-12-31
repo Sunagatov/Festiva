@@ -254,13 +254,12 @@ public class FriendCallbackService {
     }
 
     private CallbackResult handleConfirmRemove(long userId, String id, Lang lang) {
-        Friend friend = friendService.findOwnedFriend(id, userId).orElse(null);
+        Friend friend = friendService.deleteFriendById(id, userId).orElse(null);
         if (friend == null) {
             return sessionExpired(lang);
         }
 
         String name = friend.getName();
-        friendService.deleteFriendById(id, userId);
         return new CallbackResult(Messages.get(lang, Messages.FRIEND_REMOVED, HtmlEscaper.escape(name)), MessageBuilder.addAndListMarkup(lang));
     }
 

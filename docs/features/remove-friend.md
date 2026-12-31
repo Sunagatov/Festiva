@@ -2,7 +2,7 @@
 
 > **Status:** `Stable`
 > **Command:** `/remove`
-> **Handlers:** `RemoveCommandHandler.java`, `CallbackQueryHandler.java` (`handleRemove`, `handleConfirmRemove`, `handleCancelRemove`)
+> **Handlers:** `RemoveCommandHandler.java`, `FriendCallbackService.java`
 
 ---
 
@@ -30,7 +30,7 @@ Deletion is irreversible — there is no undo.
 4. On confirm: friend is permanently deleted from DB; state is cleared.
 5. On cancel: no deletion occurs; state is cleared.
 6. Deletion is by friend `id` (MongoDB `_id`) — safe against stale names.
-7. Ownership is verified before deletion — friend's `telegramUserId` must match the caller.
+7. The delete query must match both the friend ID and the caller’s Telegram user ID.
 
 ---
 
@@ -137,8 +137,9 @@ User sends: /remove with no friends
 confirmation includes the name and birthday so namesakes can be distinguished.
 The Yes and No buttons carry the ID and a one-time token for the active
 removal request. Cancelling or replacing it invalidates the earlier buttons.
-Old prompts without a token expire. A successful confirmation consumes the
-request and rechecks ownership before deleting the matching ID.
+Old prompts without a token expire. Confirmation consumes the request and
+uses one owner-scoped MongoDB find-and-remove operation. Only the request
+that removed the document can report success. A missing match expires.
 
 Deletion has no undo. The operation clears the conversation state and leaves
 other friends intact. Never log names, user IDs or confirmation tokens.

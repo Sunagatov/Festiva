@@ -14,6 +14,7 @@ import org.bson.Document;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,12 +49,17 @@ class FriendServiceIntegrationTest extends IntegrationTestBase {
 
     @Test
     @DisplayName("Removal requires the matching owner and friend id")
-    void deleteOwnedFriend() {
+    void deleteOwnedFriend() throws Exception {
         friendService.addFriend(1L, new Friend("Alice", LocalDate.of(1990, 1, 1)));
         String id = friendService.getFriends(1L).getFirst().getId();
-        friendService.deleteFriendById(id, 2L);
+        assertThat(friendService.deleteFriendById(id, 2L)).isEmpty();
         assertThat(friendService.getFriends(1L)).hasSize(1);
-        friendService.deleteFriendById(id, 1L);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = executor.submit(() -> friendService.deleteFriendById(id, 1L));
+            var second = executor.submit(() -> friendService.deleteFriendById(id, 1L));
+            var removed = java.util.stream.Stream.concat(first.get().stream(), second.get().stream());
+            assertThat(removed).extracting(Friend::getId).containsExactly(id);
+        }
         assertThat(friendService.getFriends(1L)).isEmpty();
     }
 
