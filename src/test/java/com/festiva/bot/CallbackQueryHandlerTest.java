@@ -255,24 +255,24 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     @Test
     @DisplayName("MORE_SETTINGS callback → dispatches through more callback handler")
     void moreCallback_dispatchesThroughMoreHandler() {
-        when(moreCallbackHandler.handle(MoreCommandHandler.CALLBACK_SETTINGS, 1L, 1L, Lang.EN))
+        when(moreCallbackHandler.handle(MoreCommandHandler.CALLBACK_SETTINGS, 1L, Lang.EN))
                 .thenReturn(new CallbackResult("settings", InlineKeyboardMarkup.builder().keyboard(List.of()).build()));
 
         EditMessageText result = handler.handle(callback(MoreCommandHandler.CALLBACK_SETTINGS));
 
-        verify(moreCallbackHandler).handle(MoreCommandHandler.CALLBACK_SETTINGS, 1L, 1L, Lang.EN);
+        verify(moreCallbackHandler).handle(MoreCommandHandler.CALLBACK_SETTINGS, 1L, Lang.EN);
         assertThat(result.getText()).contains("settings");
     }
 
     @Test
     @DisplayName("MORE_BACK callback → re-renders more hub")
     void moreBackCallback_rerendersMoreHub() {
-        when(moreCallbackHandler.handle(MoreCommandHandler.CALLBACK_BACK, 1L, 1L, Lang.EN))
+        when(moreCallbackHandler.handle(MoreCommandHandler.CALLBACK_BACK, 1L, Lang.EN))
                 .thenReturn(new CallbackResult(Messages.get(Lang.EN, Messages.MORE_HEADER), MoreCommandHandler.keyboard(Lang.EN)));
 
         EditMessageText result = handler.handle(callback(MoreCommandHandler.CALLBACK_BACK));
 
-        verify(moreCallbackHandler).handle(MoreCommandHandler.CALLBACK_BACK, 1L, 1L, Lang.EN);
+        verify(moreCallbackHandler).handle(MoreCommandHandler.CALLBACK_BACK, 1L, Lang.EN);
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.MORE_HEADER));
         assertThat(result.getReplyMarkup()).isNotNull();
     }
@@ -333,7 +333,7 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     @Test
     @DisplayName("BULK_CSV callback → enters bulk-add state and shows upload prompt")
     void bulkCsvCallback_entersBulkAddState() {
-        when(bulkAddHandler.promptPaste(1L, 1L, Lang.EN))
+        when(bulkAddHandler.promptPaste(1L, Lang.EN))
                 .thenReturn(org.telegram.telegrambots.meta.api.methods.send.SendMessage.builder()
                         .chatId(1L)
                         .parseMode("HTML")
@@ -343,7 +343,7 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         EditMessageText result = handler.handle(callback(BulkAddCommandHandler.CALLBACK_CSV));
 
         verify(bulkAddHandler).sendCsvTemplate(1L, Lang.EN);
-        verify(bulkAddHandler).promptPaste(1L, 1L, Lang.EN);
+        verify(bulkAddHandler).promptPaste(1L, Lang.EN);
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.BULK_ADD_PROMPT));
     }
 
@@ -493,13 +493,23 @@ class CallbackQueryHandlerTest extends com.festiva.i18n.MessagesTestSupport {
         verify(holidays, times(1)).handle("H:home", 1, Lang.EN);
     }
 
+    @Test void settingsFromAnotherChatAreRejectedBeforePreferenceOrSessionAccess() {
+        for (long chat : new long[]{-2L, 2L, 0L}) {
+            var query = callback("SETTINGS_HOUR_9");
+            var message = query.getMessage();
+            when(message.getChatId()).thenReturn(chat);
+            assertThat(handler.handle(query)).isNull();
+        }
+        verifyNoInteractions(userPreferenceService, userStateService);
+    }
+
     private CallbackQuery callback(String data) {
         User user = mock(User.class);
         when(user.getId()).thenReturn(1L);
 
         MaybeInaccessibleMessage message = mock(MaybeInaccessibleMessage.class);
         when(message.getChatId()).thenReturn(1L);
-        when(message.getMessageId()).thenReturn(1);
+        lenient().when(message.getMessageId()).thenReturn(1);
 
         CallbackQuery cq = mock(CallbackQuery.class);
         when(cq.getFrom()).thenReturn(user);

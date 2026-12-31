@@ -1,6 +1,9 @@
 package com.festiva.bot;
 
 import com.festiva.command.CommandHandler;
+import com.festiva.command.CommandRouter;
+import com.festiva.command.handler.DefaultCommandHandler;
+import com.festiva.user.api.UserPreferenceService;
 import com.festiva.command.handler.MoreCommandHandler;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
@@ -23,6 +26,12 @@ import static org.mockito.Mockito.when;
 @SuppressWarnings("unused")
 class MoreCallbackHandlerTest extends MessagesTestSupport {
 
+    private MoreCallbackHandler withHandler(CommandHandler handler, UserStateService states) {
+        var preferences = mock(UserPreferenceService.class);
+        var router = new CommandRouter(states, preferences, List.of(handler, new DefaultCommandHandler(preferences)));
+        return new MoreCallbackHandler(router, states);
+    }
+
     @Test
     @DisplayName("more callback → dispatches to existing command handler")
     void handle_dispatchesToExistingHandler() {
@@ -31,9 +40,9 @@ class MoreCallbackHandlerTest extends MessagesTestSupport {
         when(searchHandler.handle(any())).thenReturn(SendMessage.builder().chatId(1L).text("search").build());
 
         UserStateService userStateService = mock(UserStateService.class);
-        MoreCallbackHandler handler = new MoreCallbackHandler(List.of(searchHandler), userStateService);
+        MoreCallbackHandler handler = withHandler(searchHandler, userStateService);
 
-        CallbackResult result = handler.handle(MoreCommandHandler.CALLBACK_SEARCH, 1L, 1L, Lang.EN);
+        CallbackResult result = handler.handle(MoreCommandHandler.CALLBACK_SEARCH, 1L, Lang.EN);
 
         verify(searchHandler).handle(any());
         verify(userStateService).clearState(1L);
@@ -49,9 +58,9 @@ class MoreCallbackHandlerTest extends MessagesTestSupport {
         when(exportHandler.handle(any())).thenReturn(null);
 
         UserStateService userStateService = mock(UserStateService.class);
-        MoreCallbackHandler handler = new MoreCallbackHandler(List.of(exportHandler), userStateService);
+        MoreCallbackHandler handler = withHandler(exportHandler, userStateService);
 
-        CallbackResult result = handler.handle(MoreCommandHandler.CALLBACK_EXPORT, 1L, 1L, Lang.EN);
+        CallbackResult result = handler.handle(MoreCommandHandler.CALLBACK_EXPORT, 1L, Lang.EN);
 
         verify(exportHandler).handle(any());
         verify(userStateService).clearState(1L);
@@ -66,9 +75,9 @@ class MoreCallbackHandlerTest extends MessagesTestSupport {
         when(searchHandler.command()).thenReturn("/search");
 
         UserStateService userStateService = mock(UserStateService.class);
-        MoreCallbackHandler handler = new MoreCallbackHandler(List.of(searchHandler), userStateService);
+        MoreCallbackHandler handler = withHandler(searchHandler, userStateService);
 
-        CallbackResult result = handler.handle(MoreCommandHandler.CALLBACK_BACK, 1L, 1L, Lang.EN);
+        CallbackResult result = handler.handle(MoreCommandHandler.CALLBACK_BACK, 1L, Lang.EN);
 
         verify(searchHandler, never()).handle(any());
         verify(userStateService).clearState(1L);

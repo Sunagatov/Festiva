@@ -83,18 +83,21 @@ public class CallbackQueryHandler {
 
         String data = callbackQuery.getData();
         MaybeInaccessibleMessage message = callbackQuery.getMessage();
-        if (data == null || message == null) {
+        if (data == null || message == null || callbackQuery.getFrom() == null) {
             return null;
         }
 
-        long chatId = message.getChatId();
+        Long sender = callbackQuery.getFrom().getId();
+        if (sender == null || sender <= 0 || !sender.equals(message.getChatId()) || message.getMessageId() == null) {
+            return null;
+        }
+        long userId = sender;
         int messageId = message.getMessageId();
-        long userId = callbackQuery.getFrom().getId();
         Lang lang = languageOf(userId);
 
         if (userStateService.getState(userId) == BotState.WAITING_FOR_SEARCH
                 && (data.startsWith("BV:LIST:") || data.startsWith("LIST_"))) userStateService.clearState(userId);
-        CallbackResult result = dispatch(data, chatId, userId, lang, search);
+        CallbackResult result = dispatch(data, userId, lang, search);
         if (result == null) {
             return null;
         }
@@ -103,7 +106,7 @@ public class CallbackQueryHandler {
         }
 
         EditMessageText.EditMessageTextBuilder<?, ?> builder = EditMessageText.builder()
-                .chatId(chatId)
+                .chatId(userId)
                 .messageId(messageId)
                 .parseMode("HTML")
                 .text(result.text != null ? result.text : "");
@@ -113,20 +116,19 @@ public class CallbackQueryHandler {
         return builder.build();
     }
 
-    private CallbackResult dispatch(String data, long chatId, long userId, Lang lang, String search) {
+    private CallbackResult dispatch(String data, long userId, Lang lang, String search) {
         if (data.startsWith(AccountDeletionAction.CONFIRM_DELETE) || data.startsWith(AccountDeletionAction.CANCEL_DELETE)) {
-            return chatId == userId ? handleAccountDecision(data, userId, lang) : null;
+            return handleAccountDecision(data, userId, lang);
         }
         if (data.startsWith(ImportIcsCommandHandler.CALLBACK_ICS_CONFIRM)
                 || data.startsWith(ImportIcsCommandHandler.CALLBACK_ICS_CANCEL)) {
-            return chatId == userId ? handleImportDecision(data, userId, lang) : null;
+            return handleImportDecision(data, userId, lang);
         }
         if (data.startsWith("UP:")) {
-            if (chatId != userId) return null;
             if (UpcomingEventsHandler.isPage(data)) userStateService.clearState(userId);
             return events.browse(data, userId, lang);
         }
-        if (data.startsWith("H:")) return chatId == userId ? holidays.handle(data, userId, lang) : null;
+        if (data.startsWith("H:")) return holidays.handle(data, userId, lang);
         CallbackResult r;
         if (data.startsWith("FD:" + BirthdayView.PREFIX)) return birthdayFilters.browse(data, userId, lang);
         if (data.startsWith("FD:" + SearchCommandHandler.SEARCH_PAGE_PREFIX))
@@ -142,7 +144,7 @@ public class CallbackQueryHandler {
         if ((r = friendCallbackService.handle(data, userId, lang)) != null) {
             return r;
         }
-        if ((r = dispatchMisc(data, chatId, userId, lang)) != null) {
+        if ((r = dispatchMisc(data, userId, lang)) != null) {
             return r;
         }
 
@@ -152,7 +154,7 @@ public class CallbackQueryHandler {
         return null;
     }
 
-    private CallbackResult dispatchMisc(String data, long chatId, long userId, Lang lang) {
+    private CallbackResult dispatchMisc(String data, long userId, Lang lang) {
         CallbackResult r;
         if (data.startsWith(TodayCommandHandler.TODAY_PAGE_PREFIX)) {
             return handleTodayPage(data, userId, lang);
@@ -182,7 +184,7 @@ public class CallbackQueryHandler {
         if (data.startsWith(UpcomingBirthdaysCommandHandler.UPCOMING_PAGE_PREFIX)) {
             return handleUpcomingPage(data, userId, lang);
         }
-        if ((r = moreCallbackHandler.handle(data, chatId, userId, lang)) != null) {
+        if ((r = moreCallbackHandler.handle(data, userId, lang)) != null) {
             return r;
         }
         if ((r = userLanguageCallbackService.handle(data, userId)) != null) {
@@ -214,11 +216,11 @@ public class CallbackQueryHandler {
                 return new CallbackResult(Messages.get(lang, Messages.ABOUT), null);
             }
             case BulkAddCommandHandler.CALLBACK_PASTE -> {
-                return new CallbackResult(bulkAddHandler.promptPaste(chatId, userId, lang));
+                return new CallbackResult(bulkAddHandler.promptPaste(userId, lang));
             }
             case BulkAddCommandHandler.CALLBACK_CSV -> {
-                bulkAddHandler.sendCsvTemplate(chatId, lang);
-                return new CallbackResult(bulkAddHandler.promptPaste(chatId, userId, lang));
+                bulkAddHandler.sendCsvTemplate(userId, lang);
+                return new CallbackResult(bulkAddHandler.promptPaste(userId, lang));
             }
             case BulkAddCommandHandler.CALLBACK_ICS -> {
                 userStateService.setState(userId, BotState.WAITING_FOR_ICS_FILE);

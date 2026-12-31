@@ -4,7 +4,6 @@ import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
-import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserPreferenceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -17,7 +16,6 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMa
 @SuppressWarnings("unused")
 public class AboutCommandHandler implements CommandHandler {
 
-    private final UserStateService userStateService;
     private final UserPreferenceService userPreferenceService;
 
     @Override
@@ -30,8 +28,6 @@ public class AboutCommandHandler implements CommandHandler {
         Lang language = userPreferenceService.getLanguage(userId);
         String text = Messages.get(language, Messages.ABOUT);
         InlineKeyboardMarkup markup = MessageBuilder.withBackToMore(language, MessageBuilder.coffeeMarkup(language));
-
-        userStateService.clearState(userId);
 
         return MessageBuilder.html(chatId, text, markup);
     }

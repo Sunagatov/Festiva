@@ -105,9 +105,9 @@ public class BulkAddCommandHandler implements StatefulCommandHandler {
         }
     }
 
-    public SendMessage promptPaste(long chatId, long userId, Lang lang) {
+    public SendMessage promptPaste(long userId, Lang lang) {
         userStateService.setState(userId, BotState.WAITING_FOR_BULK_ADD);
-        return MessageBuilder.html(chatId, Messages.get(lang, Messages.BULK_ADD_PROMPT), Navigation.backMarkup(lang, "NAV:add"));
+        return MessageBuilder.html(userId, Messages.get(lang, Messages.BULK_ADD_PROMPT), Navigation.backMarkup(lang, "NAV:add"));
     }
 
     @Override

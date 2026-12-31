@@ -110,6 +110,11 @@ saved change. Check the timestamp on every access, including cache hits.
 Reading a prompt must not renew it. Missing or future timestamps cannot
 authorize a pending edit. MongoDB TTL cleanup may lag behind these checks.
 
+CommandRouter resets the conversation before dispatching a recognized
+navigation command. Inline shortcuts that map to commands use the same router.
+Avoid resetting state again in the rendering handler. The callback handler
+checks the private chat owner before reading preferences or changing state.
+
 Be careful with:
 
 - clearing state after success/cancel/error
@@ -121,6 +126,9 @@ Account, friend and personal-date removal share one outstanding confirmation
 per user. A single-use token binds the buttons to that prompt and target.
 Restarting or replacing the session invalidates the prompt.
 
+An uncached confirmation from another message must not cancel the active
+prompt. Persisted quick-add and ICS previews can still be confirmed after
+restart when their token, state and lifetime are valid.
 ICS confirmation and cancellation require the matching preview ID.
 Pending ICS previews expire one hour after creation, even when continued activity
 keeps the conversational state cached. Confirmation checks the stored creation

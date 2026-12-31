@@ -3,7 +3,6 @@ package com.festiva.command.handler;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
 import com.festiva.i18n.MessagesTestSupport;
-import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserPreferenceService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,7 +17,6 @@ import org.telegram.telegrambots.meta.api.objects.message.Message;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DisplayName("MoreCommandHandler")
@@ -26,7 +24,6 @@ import static org.mockito.Mockito.when;
 @SuppressWarnings("unused")
 class MoreCommandHandlerTest extends MessagesTestSupport {
 
-    @Mock UserStateService userStateService;
     @Mock UserPreferenceService userPreferenceService;
     @InjectMocks MoreCommandHandler handler;
 
@@ -37,7 +34,6 @@ class MoreCommandHandlerTest extends MessagesTestSupport {
 
         SendMessage result = handler.handle(update());
 
-        verify(userStateService).clearState(1L);
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.MORE_HEADER));
         var markup = (org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup) result.getReplyMarkup();
         assertThat(markup).isNotNull();

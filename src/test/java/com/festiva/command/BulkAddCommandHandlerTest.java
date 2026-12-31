@@ -83,7 +83,7 @@ class BulkAddCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("promptPaste → sets WAITING_FOR_BULK_ADD and returns prompt with /cancel")
     void promptPaste_setsStateAndContainsCancelHint() {
-        var result = handler.promptPaste(1L, 1L, Lang.EN);
+        var result = handler.promptPaste(1L, Lang.EN);
         verify(userStateService).setState(1L, BotState.WAITING_FOR_BULK_ADD);
         assertThat(result.getText()).contains("/cancel");
         var markup = (org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup) result.getReplyMarkup();

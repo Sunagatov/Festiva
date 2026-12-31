@@ -5,7 +5,6 @@ import com.festiva.command.CommandHandler;
 import com.festiva.command.MessageBuilder;
 import com.festiva.i18n.Lang;
 import com.festiva.i18n.Messages;
-import com.festiva.state.UserStateService;
 import com.festiva.user.api.UserPreferenceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -54,7 +53,6 @@ public class MoreCommandHandler implements CommandHandler {
             Map.entry(CALLBACK_ABOUT, "/about")
     );
 
-    private final UserStateService userStateService;
     private final UserPreferenceService userPreferenceService;
 
     @Override
@@ -67,8 +65,6 @@ public class MoreCommandHandler implements CommandHandler {
         long chatId = update.getMessage().getChatId();
         long userId = update.getMessage().getFrom().getId();
         Lang lang = userPreferenceService.getLanguage(userId);
-
-        userStateService.clearState(userId);
 
         return MessageBuilder.html(chatId, Messages.get(lang, Messages.MORE_HEADER), keyboard(lang));
     }
