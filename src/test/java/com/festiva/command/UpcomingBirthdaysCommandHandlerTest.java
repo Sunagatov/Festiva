@@ -28,6 +28,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("unused")
 class UpcomingBirthdaysCommandHandlerTest extends com.festiva.i18n.MessagesTestSupport {
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 31);
+
 
     @Mock FriendService friendService;
     @Mock UserPreferenceService userPreferenceService;
@@ -36,14 +38,13 @@ class UpcomingBirthdaysCommandHandlerTest extends com.festiva.i18n.MessagesTestS
 
     @BeforeEach
     void setup() {
-        lenient().when(userDateService.todayFor(anyLong())).thenReturn(LocalDate.now());
+        lenient().when(userDateService.todayFor(anyLong())).thenReturn(TODAY);
     }
 
     @Test
     @DisplayName("friend with birthday in 5 days → appears in upcoming list")
     void friendWithin30Days_appearsInList() {
-        LocalDate today = LocalDate.now();
-        Friend friend = new Friend("Alice", today.plusDays(5).minusYears(25));
+        Friend friend = new Friend("Alice", TODAY.plusDays(5).minusYears(25));
         when(userPreferenceService.getLanguage(1L)).thenReturn(Lang.EN);
         when(friendService.getFriends(1L)).thenReturn(List.of(friend));
 
@@ -56,8 +57,7 @@ class UpcomingBirthdaysCommandHandlerTest extends com.festiva.i18n.MessagesTestS
     @Test
     @DisplayName("friend with birthday in 31 days → excluded from upcoming list")
     void friendOutside30Days_excludedFromList() {
-        LocalDate today = LocalDate.now();
-        Friend friend = new Friend("Bob", today.plusDays(31).minusYears(25));
+        Friend friend = new Friend("Bob", TODAY.plusDays(31).minusYears(25));
         when(userPreferenceService.getLanguage(1L)).thenReturn(Lang.EN);
         when(friendService.getFriends(1L)).thenReturn(List.of(friend));
 

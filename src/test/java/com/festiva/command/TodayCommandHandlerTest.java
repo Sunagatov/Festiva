@@ -30,6 +30,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("unused")
 class TodayCommandHandlerTest extends MessagesTestSupport {
+    private static final LocalDate TODAY = LocalDate.of(2026, 6, 15);
+
 
     @Mock FriendService friendService;
     @Mock UserPreferenceService userPreferenceService;
@@ -39,14 +41,14 @@ class TodayCommandHandlerTest extends MessagesTestSupport {
     @BeforeEach
     void defaultLang() {
         lenient().when(userPreferenceService.getLanguage(anyLong())).thenReturn(Lang.EN);
-        lenient().when(userDateService.todayFor(anyLong())).thenReturn(LocalDate.now());
+        lenient().when(userDateService.todayFor(anyLong())).thenReturn(TODAY);
     }
 
     @Test
     @DisplayName("no birthdays today → returns today-none message")
     void noBirthdaysToday_returnsNoneMessage() {
         when(friendService.getFriends(1L)).thenReturn(List.of(
-                new Friend("Alice", LocalDate.now().plusDays(1).minusYears(30))));
+                new Friend("Alice", TODAY.plusDays(1).minusYears(30))));
 
         SendMessage result = handler.handle(update());
 
@@ -57,7 +59,7 @@ class TodayCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("birthday today → returns friend's name in message")
     void birthdayToday_returnsFriendName() {
         when(friendService.getFriends(1L)).thenReturn(List.of(
-                new Friend("Bob", LocalDate.now().minusYears(25))));
+                new Friend("Bob", TODAY.minusYears(25))));
 
         SendMessage result = handler.handle(update());
 
@@ -70,7 +72,7 @@ class TodayCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("birthday today → result contains celebration message")
     void birthdayToday_containsCelebrationMessage() {
         when(friendService.getFriends(1L)).thenReturn(List.of(
-                new Friend("Bob", LocalDate.now().minusYears(25))));
+                new Friend("Bob", TODAY.minusYears(25))));
         String text = handler.handle(update()).getText();
         assertThat(text).contains(Messages.get(Lang.EN, Messages.TODAY_CELEBRATE));
         assertThat(text).contains(Messages.get(Lang.EN, Messages.TODAY_HINT));

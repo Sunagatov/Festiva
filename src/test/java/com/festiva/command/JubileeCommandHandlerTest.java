@@ -29,6 +29,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("unused")
 class JubileeCommandHandlerTest extends com.festiva.i18n.MessagesTestSupport {
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 31);
+
 
     @Mock FriendService friendService;
     @Mock UserPreferenceService userPreferenceService;
@@ -38,14 +40,13 @@ class JubileeCommandHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     @BeforeEach
     void defaults() {
         lenient().when(userPreferenceService.getLanguage(anyLong())).thenReturn(Lang.EN);
-        lenient().when(userDateService.todayFor(anyLong())).thenReturn(LocalDate.now());
+        lenient().when(userDateService.todayFor(anyLong())).thenReturn(TODAY);
     }
 
     @Test
     @DisplayName("friend turning a multiple of 5 → appears in jubilee list")
     void jubileeFriend_appearsInList() {
-        LocalDate today = LocalDate.now();
-        Friend friend = new Friend("Alice", today.plusDays(1).minusYears(30));
+        Friend friend = new Friend("Alice", TODAY.plusDays(1).minusYears(30));
         when(friendService.getFriends(1L)).thenReturn(List.of(friend));
 
         var result = handler.handle(update());
@@ -58,8 +59,7 @@ class JubileeCommandHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     @Test
     @DisplayName("friend turning a non-multiple of 5 → excluded from jubilee list")
     void nonJubileeFriend_excludedFromList() {
-        LocalDate today = LocalDate.now();
-        Friend friend = new Friend("Bob", today.minusDays(1).minusYears(30));
+        Friend friend = new Friend("Bob", TODAY.minusDays(1).minusYears(30));
         when(friendService.getFriends(1L)).thenReturn(List.of(friend));
 
         String text = handler.handle(update()).getText();
@@ -86,8 +86,7 @@ class JubileeCommandHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     @Test
     @DisplayName("no jubilees → jubilee-none contains /upcomingbirthdays hint")
     void noJubilees_containsUpcomingHint() {
-        LocalDate today = LocalDate.now();
-        Friend friend = new Friend("Bob", today.minusDays(1).minusYears(30));
+        Friend friend = new Friend("Bob", TODAY.minusDays(1).minusYears(30));
         when(friendService.getFriends(1L)).thenReturn(List.of(friend));
         assertThat(handler.handle(update()).getText()).contains("/upcomingbirthdays");
     }
@@ -95,8 +94,7 @@ class JubileeCommandHandlerTest extends com.festiva.i18n.MessagesTestSupport {
     @Test
     @DisplayName("jubilee friend RU → returns RU message")
     void jubileeFriend_ru_returnsRuMessage() {
-        LocalDate today = LocalDate.now();
-        Friend friend = new Friend("Alice", today.plusDays(1).minusYears(30));
+        Friend friend = new Friend("Alice", TODAY.plusDays(1).minusYears(30));
         when(userPreferenceService.getLanguage(1L)).thenReturn(Lang.RU);
         when(friendService.getFriends(1L)).thenReturn(List.of(friend));
         assertThat(handler.handle(update()).getText()).contains("Alice");

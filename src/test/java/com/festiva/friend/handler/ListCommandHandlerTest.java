@@ -29,6 +29,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("unused")
 class ListCommandHandlerTest extends MessagesTestSupport {
+    private static final LocalDate TODAY = LocalDate.of(2026, 6, 15);
+
 
     @Mock FriendService friendService;
     @Mock UserPreferenceService userPreferenceService;
@@ -38,7 +40,7 @@ class ListCommandHandlerTest extends MessagesTestSupport {
     @BeforeEach
     void defaults() {
         lenient().when(userPreferenceService.getLanguage(anyLong())).thenReturn(Lang.EN);
-        lenient().when(userDateService.todayFor(anyLong())).thenReturn(LocalDate.now());
+        lenient().when(userDateService.todayFor(anyLong())).thenReturn(TODAY);
     }
 
     @Test
@@ -60,8 +62,7 @@ class ListCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("friend whose birthday already passed this year → shows 'turned' label")
     void birthdayPassed_showsTurnedLabel() {
-        LocalDate today = LocalDate.now();
-        Friend friend = new Friend("Alice", today.minusDays(1).minusYears(30));
+        Friend friend = new Friend("Alice", TODAY.minusDays(1).minusYears(30));
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(List.of(friend));
 
         String text = handler.handle(update()).getText();
@@ -81,8 +82,7 @@ class ListCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("friend whose birthday is still ahead this year → shows 'will turn' label")
     void birthdayAhead_showsWillTurnLabel() {
-        LocalDate today = LocalDate.now();
-        Friend friend = new Friend("Bob", today.plusDays(1).minusYears(30));
+        Friend friend = new Friend("Bob", TODAY.plusDays(1).minusYears(30));
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(List.of(friend));
 
         String text = handler.handle(update()).getText();
@@ -97,10 +97,19 @@ class ListCommandHandlerTest extends MessagesTestSupport {
     }
 
     @Test
+    void januaryBirthdayIsStillInTheCelebratedSectionOnNewYearsEve() {
+        when(userDateService.todayFor(1L)).thenReturn(LocalDate.of(2026, 12, 31));
+        var friend = new Friend("Example", LocalDate.of(1997, 1, 1));
+
+        assertThat(handler.buildText(List.of(friend), Lang.EN, true, 0, 1L, true))
+                .contains(Messages.get(Lang.EN, Messages.LIST_CELEBRATED_HEADER), " 29")
+                .doesNotContain(Messages.get(Lang.EN, Messages.LIST_UPCOMING_HEADER), "turns");
+    }
+
+    @Test
     @DisplayName("friend whose birthday is today → shows 'turned' label, not 'will turn'")
     void birthdayToday_showsTurnedLabel() {
-        LocalDate today = LocalDate.now();
-        Friend friend = new Friend("Carol", today.minusYears(30));
+        Friend friend = new Friend("Carol", TODAY.minusYears(30));
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(List.of(friend));
 
         String text = handler.handle(update()).getText();
@@ -118,9 +127,8 @@ class ListCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("mixed list → only today's birthday gets cake highlight")
     void mixedList_onlyTodayGetsCakeHighlight() {
-        LocalDate today = LocalDate.now();
-        Friend todayFriend = new Friend("Carol", today.minusYears(30));
-        Friend upcomingFriend = new Friend("Bob", today.plusDays(1).minusYears(30));
+        Friend todayFriend = new Friend("Carol", TODAY.minusYears(30));
+        Friend upcomingFriend = new Friend("Bob", TODAY.plusDays(1).minusYears(30));
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(List.of(todayFriend, upcomingFriend));
 
         String text = handler.handle(update()).getText();
@@ -149,8 +157,7 @@ class ListCommandHandlerTest extends MessagesTestSupport {
     @Test
     @DisplayName("relationship is shown with its own emoji on the name line")
     void relationship_shownWithItsEmoji() {
-        LocalDate today = LocalDate.now();
-        Friend friend = new Friend("Galiya", today.plusDays(1).minusYears(30),
+        Friend friend = new Friend("Galiya", TODAY.plusDays(1).minusYears(30),
                 com.festiva.friend.entity.Relationship.AUNT);
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(List.of(friend));
 
@@ -190,7 +197,7 @@ class ListCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("with friends → keyboard has sort buttons")
     void withFriends_keyboardHasSortButtons() {
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(List.of(
-                new Friend("Alice", LocalDate.now().plusDays(1).minusYears(30))));
+                new Friend("Alice", TODAY.plusDays(1).minusYears(30))));
         var markup = (org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup)
                 handler.handle(update()).getReplyMarkup();
         assertThat(markup).isNotNull();

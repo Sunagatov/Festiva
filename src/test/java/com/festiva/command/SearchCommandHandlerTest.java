@@ -31,6 +31,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("unused")
 class SearchCommandHandlerTest extends MessagesTestSupport {
+    private static final LocalDate TODAY = LocalDate.of(2026, 6, 15);
+
 
     @Mock FriendService friendService;
     @Mock UserStateService userStateService;
@@ -41,7 +43,7 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
     @BeforeEach
     void defaultLang() {
         lenient().when(userPreferenceService.getLanguage(anyLong())).thenReturn(Lang.EN);
-        lenient().when(userDateService.todayFor(anyLong())).thenReturn(LocalDate.now());
+        lenient().when(userDateService.todayFor(anyLong())).thenReturn(TODAY);
     }
 
     @Test
@@ -83,7 +85,7 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("handleState no match → state kept open for retry")
     void handleState_noMatch_stateKeptOpen() {
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(
-                List.of(new Friend("Bob", LocalDate.now().minusYears(25))));
+                List.of(new Friend("Bob", TODAY.minusYears(25))));
         handler.handleState(update("xyz"));
         verifyNoInteractions(userStateService);
     }
@@ -92,7 +94,7 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("handleState match → clears state")
     void handleState_match_clearsState() {
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(
-                List.of(new Friend("Alice", LocalDate.now().minusYears(25))));
+                List.of(new Friend("Alice", TODAY.minusYears(25))));
         handler.handleState(update("alice"));
         verify(userStateService).clearState(1L);
     }
@@ -101,7 +103,7 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("handleState match → results contain next-step hint")
     void handleState_match_containsNextStepHint() {
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(
-                List.of(new Friend("Alice", LocalDate.now().minusYears(25))));
+                List.of(new Friend("Alice", TODAY.minusYears(25))));
         var result = handler.handleState(update("alice"));
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.SEARCH_RESULTS_HINT));
         assertThat(result.getReplyMarkup()).isNotNull();
@@ -112,7 +114,7 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("handleState match → original query casing preserved in results header")
     void handleState_match_preservesQueryCasing() {
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(
-                List.of(new Friend("Alice", LocalDate.now().minusYears(25))));
+                List.of(new Friend("Alice", TODAY.minusYears(25))));
         assertThat(handler.handleState(update("ALI")).getText())
                 .contains(Messages.get(Lang.EN, Messages.SEARCH_RESULTS, "ALI"));
     }
@@ -130,7 +132,7 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("handleState with matching name → returns friend in results")
     void handleState_matchingName_returnsFriend() {
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(
-                List.of(new Friend("Alice", LocalDate.now().minusYears(25))));
+                List.of(new Friend("Alice", TODAY.minusYears(25))));
 
         var result = handler.handleState(update("ali"));
         assertThat(result.getText()).contains("Alice");
@@ -141,7 +143,7 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("handleState with no match → returns search-none message")
     void handleState_noMatch_returnsNone() {
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(
-                List.of(new Friend("Bob", LocalDate.now().minusYears(25))));
+                List.of(new Friend("Bob", TODAY.minusYears(25))));
 
         var result = handler.handleState(update("xyz"));
         assertThat(result.getText()).contains(Messages.get(Lang.EN, Messages.SEARCH_NONE, "xyz"));
@@ -151,7 +153,7 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("handleState escapes query and friend name for Telegram HTML")
     void handleState_escapesDynamicHtml() {
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(
-                List.of(new Friend("<b>Alice & Bob</b>", LocalDate.now().minusYears(25))));
+                List.of(new Friend("<b>Alice & Bob</b>", TODAY.minusYears(25))));
 
         String text = handler.handleState(update("<b>")).getText();
 
@@ -164,7 +166,7 @@ class SearchCommandHandlerTest extends MessagesTestSupport {
     @DisplayName("handleState paginates broad results")
     void handleState_manyMatches_paginatesResults() {
         List<Friend> friends = java.util.stream.IntStream.range(0, 11)
-                .mapToObj(i -> new Friend("Alice " + i, LocalDate.now().minusYears(25)))
+                .mapToObj(i -> new Friend("Alice " + i, TODAY.minusYears(25)))
                 .toList();
         when(friendService.getFriendsSortedByDayMonth(1L)).thenReturn(friends);
 
