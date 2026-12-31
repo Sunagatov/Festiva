@@ -15,6 +15,10 @@ public enum ReminderInterval {
 
     ReminderInterval(int bit) { this.bit = bit; }
 
+    public boolean selected(int mask) {
+        return (mask & bit) != 0;
+    }
+
     public static int checked(int mask) {
         if (mask <= 0 || (mask & ~ALL) != 0) throw new IllegalArgumentException("Invalid intervals");
         return mask;
@@ -28,7 +32,7 @@ public enum ReminderInterval {
         int mask = effective(friend.getReminderMask(), pref == null ? null : pref.getReminderMask());
         LocalDate birthday = friend.nextBirthday(today);
         for (var interval : values()) {
-            if ((mask & interval.bit) == 0) continue;
+            if (!interval.selected(mask)) continue;
             LocalDate target = switch (interval) {
                 case MONTH -> birthday.minusMonths(1);
                 case WEEK -> birthday.minusDays(7);

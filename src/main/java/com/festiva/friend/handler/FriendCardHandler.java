@@ -134,12 +134,13 @@ public class FriendCardHandler {
         if (days != 0) text += "\n🎈 " + when;
         if (f.hasYear()) text += (days == 0 ? "\n🎈 " : " · ") + get(lang, days == 0 ? "card_age" : "card_next_age",
                 Messages.yearsRu(lang, f.getNextAge(today)));
+        int mask = 0;
         if (!f.isNotifyEnabled()) text += "\n\n" + get(lang, "muted");
         else {
-            int mask = ReminderInterval.effective(f.getReminderMask(), prefs.reminderMask(user));
+            mask = effectiveMask(user, f.getReminderMask());
             var selected = new java.util.StringJoiner(", ");
             for (var interval : ReminderInterval.values())
-                if ((mask & interval.bit) != 0)
+                if (interval.selected(mask))
                     selected.add(get(lang, "interval_" + interval.name()).toLowerCase(lang.locale()));
             text += "\n\n" + get(lang, "card_schedule") + " · " + selected;
         }
@@ -147,13 +148,17 @@ public class FriendCardHandler {
         var chat = new InlineKeyboardRow();
         FriendCards.addChat(chat, f, lang);
         if (!chat.isEmpty()) rows.add(chat);
-        if (days == 0 && f.isNotifyEnabled() && journal.canSnooze(user, f.getId(), today))
+        if (days == 0 && ReminderInterval.TODAY.selected(mask) && journal.canSnooze(user, f.getId(), today))
             rows.add(new InlineKeyboardRow(button(get(lang, "snooze"), "SZ:pick:" + f.getId() + ":" + today.toEpochDay())));
         rows.add(new InlineKeyboardRow(button(get(lang, "change"), "FC:edit" + suffix),
                 button(get(lang, f.isNotifyEnabled() ? "intervals" : "muted"), "FC:times" + suffix)));
         String back = origin.startsWith("BD_") ? "SZ:back:" + f.getId() + ":" + origin.substring(3) : origin;
         rows.add(back(lang, back));
         return new CallbackResult(text, InlineKeyboardMarkup.builder().keyboard(rows).build());
+    }
+
+    private int effectiveMask(long user, Integer individual) {
+        return ReminderInterval.effective(individual, individual == null ? prefs.reminderMask(user) : null);
     }
 
     private CallbackResult intervals(long user, Friend f, Lang lang, String action, String suffix) {
@@ -170,14 +175,14 @@ public class FriendCardHandler {
             return result(get(lang, "saved") + (global || f.isNotifyEnabled() ? "" : "\n" + get(lang, "muted")),
                     back(lang, back));
         }
-        int mask = action.equals("times") ? ReminderInterval.effective(individual, prefs.reminderMask(user))
+        int mask = action.equals("times") ? effectiveMask(user, individual)
                 : Integer.parseInt(action.substring(1));
         if (mask < 0 || mask > ReminderInterval.ALL) return expired(lang);
         String title = global ? get(lang, "all_intervals") : get(lang, "personal_intervals") + "\n" + HtmlEscaper.escape(f.getName());
         String help = !global && individual == null && action.equals("times") ? get(lang, "inherits") : get(lang, "multiple");
         List<InlineKeyboardRow> rows = new ArrayList<>();
         for (ReminderInterval option : ReminderInterval.values()) {
-            String label = ((mask & option.bit) == 0 ? "" : "✅ ") + get(lang, "interval_" + option.name());
+            String label = (option.selected(mask) ? "✅ " : "") + get(lang, "interval_" + option.name());
             rows.add(new InlineKeyboardRow(button(label, "FC:d" + (mask ^ option.bit) + suffix)));
         }
         if (!global) {

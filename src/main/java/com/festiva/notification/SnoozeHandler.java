@@ -62,6 +62,9 @@ public class SnoozeHandler {
             String name = HtmlEscaper.escape(friend.getName());
             if ("done".equals(p[1]))
                 return journal.congratulated(parent) ? new CallbackResult(get(lang, "done", name), card) : expired(lang);
+            Integer personal = friend.getReminderMask();
+            int mask = ReminderInterval.effective(personal, personal == null ? preferences.reminderMask(user) : null);
+            if (!ReminderInterval.TODAY.selected(mask)) return expired(lang);
             if (("pick".equals(p[1]) || "back".equals(p[1])) && !journal.canSnooze(user, friend.getId(), today))
                 return expired(lang);
             if ("pick".equals(p[1])) {
@@ -91,7 +94,7 @@ public class SnoozeHandler {
             rows.add(new InlineKeyboardRow(button(get(lang, "congratulated"), "SZ:done:" + p[2] + ":" + p[3])));
             return new CallbackResult(get(lang, "snoozed", name, TIME.format(target)),
                     InlineKeyboardMarkup.builder().keyboard(rows).build());
-        } catch (DateTimeException | NumberFormatException invalid) {
+        } catch (DateTimeException | IllegalArgumentException invalid) {
             return expired(lang);
         }
     }

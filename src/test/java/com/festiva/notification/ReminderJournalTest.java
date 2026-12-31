@@ -2,6 +2,9 @@ package com.festiva.notification;
 
 import com.festiva.MongoFixture;
 import com.festiva.friend.entity.Friend;
+import com.festiva.friend.handler.FriendCardHandler;
+import com.festiva.state.UserStateService;
+import com.festiva.user.api.UserDateService;
 import com.festiva.user.UserPreference;
 import com.festiva.i18n.Lang;
 import org.bson.Document;
@@ -204,6 +207,7 @@ class ReminderJournalTest extends ReminderTestSupport {
         when(friends.getFriendsByUserIds(anyList())).thenReturn(Map.of(1L, List.of(f)));
         when(friends.findOwnedFriend("test", 1)).thenReturn(Optional.of(f));
         when(prefs.getTimezone(1)).thenReturn("UTC");
+        when(prefs.reminderMask(1)).thenReturn(null);
         when(sender.send(anyLong(), anyString(), any())).thenReturn(accepted).thenReturn(false);
         scan();
         return new SnoozeHandler(friends, prefs, journal);
@@ -297,6 +301,41 @@ class ReminderJournalTest extends ReminderTestSupport {
         verify(sender).send(eq(1L), contains("Private synthetic name"), any());
         verifyNoMoreInteractions(sender);
         verify(prefs).markLastNotifiedDate(1L, tick.toLocalDate());
+    }
+
+    @Test void snoozeCardAndOldButtonsRespectTheCurrentBirthdayDaySetting() {
+        var handler = withBirthday(true);
+        var friend = friends.findOwnedFriend("test", 1).orElseThrow();
+        var dates = mock(UserDateService.class);
+        when(dates.todayFor(1)).thenReturn(date);
+        var cards = new FriendCardHandler(journal, friends, null, dates, prefs, null, mock(UserStateService.class));
+        var tap = date.atTime(9, 4).toInstant(ZoneOffset.UTC);
+        String suffix = ":test:" + date.toEpochDay();
+        String pick = "SZ:pick" + suffix;
+        String target = handler.handle(pick, 1, Lang.EN, tap).markup.getKeyboard().getFirst().getFirst().getCallbackData();
+
+        for (Lang lang : Lang.values()) {
+            when(prefs.reminderMask(1)).thenReturn(ReminderInterval.WEEK.bit);
+            for (Integer personal : Arrays.asList(null, ReminderInterval.MONTH.bit)) {
+                friend.setReminderMask(personal);
+                if (personal != null) when(prefs.reminderMask(1)).thenReturn(ReminderInterval.DEFAULT);
+                var card = cards.handle("FC:open:test:TODAY_PAGE_0", 1, lang);
+                assertThat(card.markup.getKeyboard()).flatExtracting(row -> row)
+                        .noneMatch(button -> pick.equals(button.getCallbackData()));
+                for (String action : List.of(pick, "SZ:back" + suffix, target))
+                    assertThat(handler.handle(action, 1, lang, tap).markup).isNull();
+                assertThat(journal.canSnooze(1, "test", date)).isTrue();
+            }
+        }
+
+        when(prefs.reminderMask(1)).thenReturn(ReminderInterval.WEEK.bit);
+        friend.setReminderMask(ReminderInterval.TODAY.bit);
+        assertThat(cards.handle("FC:open:test:TODAY_PAGE_0", 1, Lang.EN).markup.getKeyboard())
+                .flatExtracting(row -> row).anyMatch(button -> pick.equals(button.getCallbackData()));
+        assertThat(handler.handle(target, 1, Lang.EN, tap).markup).isNotNull();
+        friend.setReminderMask(null);
+        assertThat(handler.handle("SZ:done" + suffix, 1, Lang.EN, tap).markup).isNotNull();
+        verify(sender).send(anyLong(), anyString(), any());
     }
 
     @Test void staleSnoozeMenusCannotOfferAnUnavailableFollowUp() {

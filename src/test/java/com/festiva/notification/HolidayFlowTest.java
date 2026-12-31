@@ -227,13 +227,34 @@ class HolidayFlowTest extends MessagesTestSupport {
         assertThat(mongo.findById(1L, UserPreference.class)).isNull();
     }
 
-    @Test void birthdayAndHolidayCanShareAUserAndDayWithoutReplayingEither() {
+    private void arrangeBirthdayAndHoliday() {
         tap("on:newyear");
         var f = new Friend("Fixture", LocalDate.of(2000, 12, 31));
         f.setId("test");
         when(friends.getAllUserIds()).thenReturn(List.of(1L));
         when(friends.getFriendsByUserIds(List.of(1L))).thenReturn(Map.of(1L, List.of(f)));
         when(sender.send(anyLong(), anyString(), any())).thenReturn(true);
+    }
+
+    @Test void failedBirthdayMarkerDoesNotStrandAnIndependentHolidayOrReplayAfterRestart() {
+        arrangeBirthdayAndHoliday();
+        var healthy = preferences;
+        preferences = spy(healthy);
+        doThrow(new IllegalStateException()).when(preferences).markLastNotifiedDate(1, LocalDate.of(2026, 12, 31));
+        tick("2026-12-31T09:00Z");
+        assertThat(mongo.getCollection("reminder_scans").find().first())
+                .containsEntry("state", "FAILED").containsEntry("failures", 1)
+                .containsEntry("expected", 2).containsEntry("accepted", 2);
+        preferences = healthy;
+        tick("2026-12-31T09:00Z");
+        assertThat(mongo.getCollection("reminder_scans").countDocuments(new Document("state", "SUCCESS"))).isOne();
+        verify(sender).send(eq(1L), contains("Fixture"), any());
+        verify(sender).send(eq(1L), contains("New Year"), isNull());
+        verifyNoMoreInteractions(sender);
+    }
+
+    @Test void birthdayAndHolidayCanShareAUserAndDayWithoutReplayingEither() {
+        arrangeBirthdayAndHoliday();
         tick("2026-12-31T09:00Z");
         tick("2026-12-31T09:00Z");
         verify(sender).send(eq(1L), contains("Fixture"), any());

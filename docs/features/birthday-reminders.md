@@ -34,7 +34,11 @@ friend names are HTML-escaped. The card button opens the matching record.
 
 ## One same-day follow-up
 
-An accepted birthday reminder offers an explicit snooze. The bot shows exact
+An accepted reminder on the birthday offers an explicit snooze. The card and
+time picker require the day-of interval in the current personal schedule or,
+if inherited, the owner's schedule. An old time button rechecks eligibility
+before saving. The owner can still cancel a pending follow-up after removing
+the day-of interval. The bot shows exact
 local times on the next quarter-hour at least one or three hours away, plus
 18:00 if still ahead. Only times on the same local day are offered. Choosing a
 time writes one pending follow-up on the accepted day-of occurrence. Marking
@@ -91,6 +95,8 @@ A top-level database-read failure also leaves the run unsuccessful.
 A completed birthday send updates the existing preference. For a legacy owner
 without preferences, the bot creates the first marker only if the owner still
 has a friend. This protects deletion during an in-flight send.
+A failed marker write fails the scan. Already planned holidays can still claim
+their own deliveries, and the accepted birthday receipt prevents a replay.
 
 Event reminders use the owner's time zone and an optional separate local hour.
 Existing documents with no hour or pause flag inherit the birthday hour and remain

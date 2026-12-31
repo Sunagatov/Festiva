@@ -209,8 +209,14 @@ public class BirthdayReminder {
             if (!delivery.snooze() && result != DeliveryResult.SENT) markDay = false;
         }
         if (markDay) {
-            userPreferenceService.markLastNotifiedDate(userId, today);
-            stats.notifiedUsers++;
+            try {
+                userPreferenceService.markLastNotifiedDate(userId, today);
+                stats.notifiedUsers++;
+            } catch (RuntimeException markerFailure) {
+                // Accepted receipts still prevent replay. Leave independent holiday claims eligible.
+                stats.processingFailures++;
+                log.error("birthday_day_marker_failed");
+            }
         }
         // A birthday completion marker must never suppress a holiday (or vice versa).
         if (!events.isEmpty()) deliverEvents(userId, new HolidayViews(lang, today, pref.getHolidays()), events, friends, stats, scan);
